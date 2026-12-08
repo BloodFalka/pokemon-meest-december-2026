@@ -41,11 +41,6 @@ body { background: radial-gradient(ellipse at 68% 4%, #fff0a3, transparent 42rem
   background: linear-gradient(115deg,#fff6c8,#ffe77f) padding-box, var(--foil) border-box;
 }
 .rarity-panel { background: #fffdf5; border-color: var(--line); }
-.rarity-tile { background: #fff4ce; border: 1px solid #f1e3aa; }
-.rarity-tile[data-rarity="AR"], .rarity-tile[data-rarity="SAR"], .rarity-tile[data-rarity="SR"] {
-  border-color: transparent;
-  background: linear-gradient(135deg,#fff6d9,#fff9ec) padding-box, var(--foil) border-box;
-}
 .rarity-bar { background: #f1e4b5; }
 .rarity-bought { background: #6b4aa7; }
 .rarity-pending { background: #db6335; }
@@ -176,13 +171,14 @@ body::before {
 .site-header::before {
   position: absolute;
   z-index: -1;
-  inset: 0;
+  inset: -65% -18%;
   content: "";
   pointer-events: none;
-  background: var(--foil-spectrum) calc(100% - var(--header-light-x,70%)) var(--header-light-y,46%) / 220% 190%;
-  mask-image: radial-gradient(ellipse 54% 145% at var(--header-light-x,70%) var(--header-light-y,46%),#000 8%,#000c 44%,transparent 93%);
+  background: var(--foil-spectrum) 45% 50% / 155% 100%;
+  mask-image: radial-gradient(ellipse 44% 55% at 54% 50%, #000 10%, #000c 48%, transparent 96%);
   mix-blend-mode: screen;
-  opacity: var(--header-foil-opacity,.42);
+  opacity: .56;
+  animation: header-prism-cycle 14s ease-in-out infinite alternate;
 }
 .site-header::after {
   position: absolute;
@@ -191,11 +187,24 @@ body::before {
   content: "";
   pointer-events: none;
   background:
-    radial-gradient(ellipse at var(--header-light-x,70%) var(--header-light-y,46%),#fff8eab3 2%,#fff4bb44 22%,transparent 53%),
-    url("./anniversary-foil.png") var(--header-light-x,70%) var(--header-light-y,46%) / 450px auto repeat;
-  mix-blend-mode: screen;
-  opacity: var(--header-glare-opacity,.38);
-  mask-image: radial-gradient(ellipse 64% 145% at var(--header-light-x,70%) var(--header-light-y,46%),#000 15%,#000b 52%,transparent 98%);
+    radial-gradient(ellipse at 68% 42%, #fff8eaa0 2%, #fff4bb44 24%, transparent 63%),
+    url("./anniversary-foil.png") 68% 48% / 450px auto repeat;
+  mix-blend-mode: overlay;
+  opacity: .52;
+  mask-image: radial-gradient(ellipse 67% 130% at 64% 43%, #000 17%, #000b 53%, transparent 98%);
+  animation: header-foil-glow 7s ease-in-out infinite alternate;
+}
+@keyframes header-prism-cycle {
+  0% { transform: translate3d(-23%, 1%, 0) rotate(-5deg); opacity: .44; }
+  53% { opacity: .77; }
+  100% { transform: translate3d(17%, -2%, 0) rotate(4deg); opacity: .61; }
+}
+@keyframes header-foil-glow {
+  from { opacity: .31; }
+  to { opacity: .68; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-header::before, .site-header::after { animation: none; }
 }
 .masthead { min-height: 78px; }
 .brand {

@@ -193,9 +193,89 @@
 }
 .totals .combined-total :is(dt, span) { color: #f0dec3; }
 .totals .combined-total dd { color: #ffdc6e; }
+[data-rarity] {
+  --rarity-ink: #3f4954;
+  --rarity-bg: #e8ecf1;
+  --rarity-border: #aeb8c3;
+  --rarity-fill: var(--rarity-bg);
+}
+[data-rarity="U"] {
+  --rarity-ink: #215638;
+  --rarity-bg: #ddf7e6;
+  --rarity-border: #74bf8f;
+}
+[data-rarity="R"] {
+  --rarity-ink: #124b87;
+  --rarity-bg: #dceeff;
+  --rarity-border: #74aee6;
+}
+[data-rarity="RR"] {
+  --rarity-ink: #005967;
+  --rarity-bg: #d7f4fa;
+  --rarity-border: #55b6c9;
+}
+[data-rarity="AR"] {
+  --rarity-ink: #5d2a91;
+  --rarity-bg: #eee0ff;
+  --rarity-border: #ad80d4;
+}
+[data-rarity="CHR"] {
+  --rarity-ink: #853254;
+  --rarity-bg: #fce1ee;
+  --rarity-border: #d97dab;
+}
+[data-rarity="SR"] {
+  --rarity-ink: #873706;
+  --rarity-bg: #ffe5ce;
+  --rarity-border: #e99c5d;
+}
+[data-rarity="SAR"] {
+  --rarity-ink: #684400;
+  --rarity-bg: #ffedab;
+  --rarity-border: #d2a345;
+  --rarity-fill: linear-gradient(120deg, #ffebad, #fff8d6 48%, #ffdc79);
+}
+[data-rarity="Pikachu Rare"] {
+  --rarity-ink: #565608;
+  --rarity-bg: #faffbf;
+  --rarity-border: #c5ca55;
+}
+[data-rarity="Промо"] {
+  --rarity-ink: #863838;
+  --rarity-bg: #ffdede;
+  --rarity-border: #df908b;
+}
+[data-rarity="Репринт 30th"] {
+  --rarity-ink: #5a366b;
+  --rarity-bg: #f0e4f2;
+  --rarity-border: #9f82b1;
+  --rarity-fill: linear-gradient(115deg, #e4f6f7, #f2e4ff 53%, #fff1c9);
+}
+[data-rarity="Базова енергія"] {
+  --rarity-ink: #3b5557;
+  --rarity-bg: #e3f0ed;
+  --rarity-border: #91b6a8;
+}
+.rarity-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border: 1px solid var(--rarity-border);
+  border-radius: 5px;
+  background: var(--rarity-fill);
+  color: var(--rarity-ink);
+  font-size: .75rem;
+  font-weight: 770;
+  line-height: 1.2;
+}
+.included-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
+.included-meta .rarity-badge { font-size: .7rem; }
 .rarity-panel { margin-bottom: 15px; padding: 13px 15px 11px; }
 .rarity-header { margin-bottom: 9px; }
-.rarity-grid .rarity-tile { padding: 0; }
+.rarity-tile[data-rarity] {
+  padding: 0;
+  border: 1px solid var(--rarity-border);
+  background: linear-gradient(145deg, var(--rarity-bg), #fffdf6 95%);
+}
 .rarity-trigger {
   display: grid;
   align-content: start;
@@ -209,9 +289,10 @@
   color: var(--ink);
   background: transparent;
 }
-.rarity-trigger:hover { background: #f3dffa72; }
-.rarity-trigger[aria-pressed="true"] { background: #f4dcff; box-shadow: inset 0 0 0 2px #9c57bf; }
-.rarity-title { min-height: 25px; }
+.rarity-trigger:hover { background: var(--rarity-bg); }
+.rarity-trigger[aria-pressed="true"] { background: var(--rarity-fill); box-shadow: inset 0 0 0 2px var(--rarity-ink); }
+.rarity-title { gap: 4px; min-height: 25px; }
+.rarity-title .rarity-badge { min-width: 0; padding-inline: 4px; overflow-wrap: anywhere; }
 .rarity-bar { display: flex; }
 .rarity-other { margin-top: 8px; }
 
@@ -305,7 +386,7 @@
   font-size: .79rem;
   font-weight: 750;
 }
-#active-rarity { border-color: #dcbfec; background: #f7e8fd; }
+#active-rarity[data-rarity] { color: var(--rarity-ink); border-color: var(--rarity-border); background: var(--rarity-fill); }
 #active-rarity::after { content: " ×"; }
 #reset-filters:hover { background: #f5e5f5; border-color: #ead1f0; }
 .results-bar [hidden] { display: none; }
@@ -318,19 +399,9 @@
   box-shadow: 0 3px 9px #7c521514;
 }
 .entry.is-set { --entry-accent: #bc9ad5; background: linear-gradient(105deg,#fbf0fb,#fffefa 30%); }
-.entry[data-card-rarity] { --entry-accent: #d3a4e7; }
-.entry[data-card-rarity="SAR"], .entry[data-card-rarity="SR"] { --entry-accent: #a982d6; }
 .entry.is-pending { --entry-accent: #e5b364; }
 .entry .entry-copy h2 { margin-bottom: 6px; }
 .entry .line-cost strong { color: #292016; font-weight: 820; }
-.card-rarity {
-  padding: 1px 6px;
-  border-radius: 5px;
-  color: #5b2883;
-  background: #f1e2f9;
-  font-weight: 770;
-}
-.entry[data-card-rarity="AR"] .card-rarity { color: #633b22; background: #f9eccf; }
 .entry > .details-section { background: #fff9eb; }
 .entry > .details-section[open] { background: #fffdf6; }
 .entry > .details-section > summary {

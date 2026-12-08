@@ -25,6 +25,12 @@ const paidPendingLabel = "Оплачено · очікує викупу";
 const isPending = (lot) => ["Замовлення в закупівлі", "Очікує оплати", paidPendingLabel].includes(lot.status);
 const showOwnerDetails = () => ownership.isReady() && (state.owner === "all" || state.owner === "free");
 const cardRows = consolidateCards(collection.rows);
+const rarityTitles = new Map([
+  ["C","Common"], ["U","Uncommon"], ["R","Rare"], ["RR","Double Rare"],
+  ["AR","Art Rare"], ["CHR","Character Rare"], ["SR","Super Rare"], ["SAR","Special Art Rare"],
+]);
+const regularRarities = new Set(["C","U","R"]);
+const rarityLabel = (rarity) => regularRarities.has(rarity) ? rarityTitles.get(rarity) : rarity;
 
 function consolidateCards(rows) {
   const standalone = new Map();
@@ -223,9 +229,20 @@ function cardIdentity(card) {
   const image = photos[photoKey(card)];
   if (image) name.append(photoButton(image,"Зображення карти "+card.name+(card.number ? " "+card.number : ""),"thumb-small card-art"));
   const copy = element("div");
-  copy.append(cardTitle("strong",card.name,card.qty),element("span","card-number",card.set+" "+(card.number ?? "без номера")));
+  const meta = element("div","included-meta");
+  meta.append(element("span","card-number",card.set+" "+(card.number ?? "без номера")));
+  if (card.rarity) meta.append(rarityBadge(card.rarity));
+  copy.append(cardTitle("strong",card.name,card.qty),meta);
   name.append(copy);
   return name;
+}
+
+function rarityBadge(rarity) {
+  const label = element("span","rarity-badge",rarityLabel(rarity));
+  label.dataset.rarity = rarity;
+  const fullTitle = rarityTitles.get(rarity);
+  if (fullTitle && !regularRarities.has(rarity)) label.title = fullTitle;
+  return label;
 }
 
 function listOfCards(cards, label, className, section) {
@@ -321,10 +338,10 @@ function cardEntry(row, viewedLots) {
   const {first,last} = dateSpan(row.lots);
   const date = first === last ? last + " грудня" : first + "–" + last + " грудня";
   const variant = row.grouped && row.quantity !== row.fullQuantity ? row.quantity+" із "+row.fullQuantity+" карт набору" : row.variant;
-  const rarity = !row.grouped && ["AR","SAR","SR","CHR","RR","Промо","Репринт 30th"].includes(variant);
-  if (rarity) entry.dataset.cardRarity = variant;
-  meta.append(element("span","edition",row.set), element("span","",row.number ?? "Без номера"),
-    element("span",rarity ? "card-rarity" : "",variant),element("span","entry-date",date));
+  meta.append(element("span","edition",row.set),element("span","",row.number ?? "Без номера"));
+  if (row.rarity) meta.append(rarityBadge(row.rarity));
+  if (variant && variant !== row.rarity) meta.append(element("span","",variant));
+  meta.append(element("span","entry-date",date));
   copy.append(meta);
   const actions = element("div","lot-actions");
   const pending = row.lots.filter(({id})=>isPending(collection.lots[id]));
@@ -383,8 +400,15 @@ function lotEntry(id, lot) {
   const head = element("div","entry-head");
   head.append(photoButton(lotPhoto(lot),"Фото Mercari — " + lot.title,"thumb-main lot-art"));
   const copy = element("div","entry-copy");
+  const meta = element("p","meta");
+  const rarities = new Set(lot.cards.map((card)=>card.rarity));
+  if (rarities.size === 1) {
+    const [rarity] = rarities;
+    if (rarity) meta.append(rarityBadge(rarity));
+  }
+  meta.append(element("span","entry-date",lot.day+" грудня"));
   copy.append(element("h2","",lot.title),
-    element("p","meta",lot.day+" грудня"),
+    meta,
     element("span","status"+(pending?" pending":""),lot.status));
   const actions = element("div","lot-actions");
   actions.append(mercariLink(lot));
@@ -432,13 +456,20 @@ function lotWithCards(lot,cards) {
 }
 
 function viewedRow(row, lots) {
+  const rarities = new Set();
   const refs = row.lots.map(({id})=>{
     const lot = lots.get(id);
     if (!lot) return {id,quantity:0};
-    const quantity = row.grouped ? lot.quantity : lot.cards.find((card)=>photoKey(card) === photoKey(row))?.qty ?? 0;
-    return {id,quantity};
+    if (row.grouped) {
+      for (const card of lot.cards) rarities.add(card.rarity);
+      return {id,quantity:lot.quantity};
+    }
+    const card = lot.cards.find((item)=>photoKey(item) === photoKey(row));
+    if (card) rarities.add(card.rarity);
+    return {id,quantity:card?.qty ?? 0};
   }).filter(({quantity})=>quantity>0);
   return {...row,lots:refs,allLots:row.lots,fullQuantity:row.quantity,
+    rarity:rarities.size === 1 ? rarities.values().next().value : null,
     pending:refs.every(({id})=>isPending(lots.get(id))),
     quantity:refs.reduce((sum,{quantity})=>sum+quantity,0),
     amount:refs.reduce((sum,{id,quantity})=>sum+quantity*lots.get(id).unit,0)};
@@ -538,8 +569,9 @@ function render({keepOrder = false} = {}) {
     badge.textContent = ownerQuantities[badge.parentElement.dataset.owner];
   }
   rarityChip.hidden = !state.rarity;
-  rarityChip.textContent = state.rarity;
-  rarityChip.setAttribute("aria-label","Прибрати фільтр рідкості "+state.rarity);
+  rarityChip.dataset.rarity = state.rarity;
+  rarityChip.textContent = rarityLabel(state.rarity);
+  rarityChip.setAttribute("aria-label","Прибрати фільтр рідкості "+rarityLabel(state.rarity));
   resetFilters.hidden = Object.entries(initialFilters).every(([key,value])=>state[key] === value);
   document.querySelector("#share-owners").hidden = !ownership.isEditable();
   document.querySelector("#import-owners").hidden = !ownership.isEditable() || !ownership.canImport || !free;
@@ -572,10 +604,6 @@ function filterRarity(rarity) {
 function renderRarities(lots) {
   const rarities = new Map();
   const featured = ["AR","SAR","SR","CHR","RR","Промо"];
-  const labels = new Map([
-    ["AR","Art Rare"],["SAR","Special Art Rare"],["SR","Super Rare"],["CHR","Character Rare"],
-    ["RR","Double Rare"],["C","Common"],["U","Uncommon"],["R","Rare"],
-  ]);
   for (const lot of lots) {
     const state = isPending(lot) ? "pending" : "bought";
     for (const card of lot.cards) {
@@ -605,9 +633,7 @@ function renderRarities(lots) {
         focusCatalog();
       });
       const heading = element("span","rarity-title");
-      const label = element("span","rarity-label",rarity);
-      if (labels.has(rarity)) label.title = labels.get(rarity);
-      heading.append(label,element("strong","rarity-total",bought+pending));
+      heading.append(rarityBadge(rarity),element("strong","rarity-total",bought+pending));
       const bar = element("span","rarity-bar");
       bar.setAttribute("aria-hidden","true");
       for (const [color,n] of [["rarity-bought",bought],["rarity-pending",pending]]) {
@@ -654,58 +680,6 @@ resetFilters.addEventListener("click",()=>{
   render();
   catalogControls.focus({preventScroll:true});
 });
-
-function connectHeaderFoil(header) {
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const rest = {x:70,y:46,intensity:0};
-  let position = {...rest};
-  let target = rest;
-  let frame = 0;
-
-  function draw() {
-    let moving = false;
-    for (const key of ["x","y","intensity"]) {
-      const distance = target[key]-position[key];
-      if (Math.abs(distance) < .002) position[key] = target[key];
-      else {
-        position[key] += distance*.24;
-        moving = true;
-      }
-    }
-    header.style.setProperty("--header-light-x",position.x+"%");
-    header.style.setProperty("--header-light-y",position.y+"%");
-    header.style.setProperty("--header-foil-opacity",String(.42+position.intensity*.46));
-    header.style.setProperty("--header-glare-opacity",String(.38+position.intensity*.35));
-    frame = moving ? window.requestAnimationFrame(draw) : 0;
-  }
-
-  function follow(event) {
-    if (reducedMotion.matches) return;
-    const rect = header.getBoundingClientRect();
-    const percent = (offset,size)=>Math.max(0,Math.min(100,offset*100/size));
-    target = {x:percent(event.clientX-rect.left,rect.width),y:percent(event.clientY-rect.top,rect.height),intensity:1};
-    if (!frame) frame = window.requestAnimationFrame(draw);
-  }
-
-  function reset() {
-    target = rest;
-    if (!frame) frame = window.requestAnimationFrame(draw);
-  }
-
-  header.addEventListener("pointermove",follow);
-  header.addEventListener("pointerdown",follow);
-  header.addEventListener("pointerleave",reset);
-  header.addEventListener("pointercancel",reset);
-  reducedMotion.addEventListener("change",()=>{
-    if (!reducedMotion.matches) return;
-    window.cancelAnimationFrame(frame);
-    frame = 0;
-    position = {...rest};
-    target = rest;
-    draw();
-  });
-}
-connectHeaderFoil(document.querySelector(".site-header"));
 
 document.querySelector("#share-owners").addEventListener("click",async()=>{
   if (!ownership.isEditable()) return;
