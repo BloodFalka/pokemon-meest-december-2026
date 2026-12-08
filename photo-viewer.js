@@ -36,6 +36,8 @@
 
   let pose = {x:0,y:0};
   let target = pose;
+  let velocity = {x:0,y:0};
+  let previousFrame = null;
   let animation = 0;
   let dragId = null;
   let sensorPose = {x:0,y:0};
@@ -43,31 +45,55 @@
   let sensorTimer = 0;
   let sensorListening = false;
   let permission = null;
+  let permissionRequest;
   let openSequence = 0;
 
   function paintPose() {
     const {x,y} = pose;
     const energy = Math.min(1,Math.hypot(x,y));
-    surface.style.setProperty("--tilt-x", -y*15 + "deg");
-    surface.style.setProperty("--tilt-y", x*17 + "deg");
-    surface.style.setProperty("--light-x", 50 + x*39 + "%");
-    surface.style.setProperty("--light-y", 50 + y*41 + "%");
-    surface.style.setProperty("--shadow-x", -x*20 + "px");
-    surface.style.setProperty("--shadow-y", 24 - y*12 + "px");
-    surface.style.setProperty("--foil-opacity", .08 + energy*.26);
-    surface.style.setProperty("--glare-opacity", .1 + energy*.52);
+    surface.style.setProperty("--tilt-x", -y*23/(1+.24*x*x) + "deg");
+    surface.style.setProperty("--tilt-y", x*27/(1+.24*y*y) + "deg");
+    surface.style.setProperty("--roll", x*y*1.8 + "deg");
+    surface.style.setProperty("--lift", -energy*7 + "px");
+    surface.style.setProperty("--depth", energy*22 + "px");
+    surface.style.setProperty("--light-x", 50 + x*42 + "%");
+    surface.style.setProperty("--light-y", 50 + y*42 + "%");
+    surface.style.setProperty("--foil-x", 50 - x*48 + "%");
+    surface.style.setProperty("--foil-y", 50 + y*44 + "%");
+    surface.style.setProperty("--shadow-x", -x*22 + "px");
+    surface.style.setProperty("--shadow-y", 24 + energy*9 - y*10 + "px");
+    surface.style.setProperty("--foil-opacity", .12 + energy*.60);
+    surface.style.setProperty("--glare-opacity", .08 + energy*.31);
   }
 
-  function animate() {
-    const x = target.x-pose.x;
-    const y = target.y-pose.y;
-    if (!canTilt() || Math.max(Math.abs(x),Math.abs(y)) < .003) {
-      animation = 0;
+  function stopAnimation() {
+    window.cancelAnimationFrame(animation);
+    animation = 0;
+    previousFrame = null;
+    velocity = {x:0,y:0};
+  }
+
+  function animate(timestamp) {
+    const distance = Math.hypot(target.x-pose.x,target.y-pose.y);
+    if (!canTilt() || (distance < .002 && Math.hypot(velocity.x,velocity.y) < .022)) {
+      stopAnimation();
       pose = target;
       paintPose();
       return;
     }
-    pose = {x:pose.x+x*.23, y:pose.y+y*.23};
+
+    const seconds = previousFrame === null ? 1/60 : Math.min((timestamp-previousFrame)/1000,.034);
+    previousFrame = timestamp;
+    // Critical damping keeps the motion responsive without a rebound at the edges.
+    const frequency = target.x || target.y ? 23 : 15;
+    const decay = Math.exp(-frequency*seconds);
+    for (const axis of ["x","y"]) {
+      const offset = pose[axis]-target[axis];
+      const rate = velocity[axis]+frequency*offset;
+      const next = target[axis]+(offset+rate*seconds)*decay;
+      pose[axis] = clamp(next);
+      velocity[axis] = next === pose[axis] ? (velocity[axis]-frequency*rate*seconds)*decay : 0;
+    }
     paintPose();
     animation = window.requestAnimationFrame(animate);
   }
@@ -121,11 +147,12 @@
     }
     const radians = angle*Math.PI/180;
     const difference = (value,center) => ((value-center+540)%360)-180;
+    const response = (delta) => clamp(Math.sign(delta)*Math.max(0,Math.abs(delta)-1.5)/24);
     const x = difference(event.gamma,sensorCenter.gamma);
     const y = difference(event.beta,sensorCenter.beta);
     sensorPose = {
-      x:clamp((x*Math.cos(radians)+y*Math.sin(radians))/22),
-      y:clamp((y*Math.cos(radians)-x*Math.sin(radians))/22),
+      x:response(x*Math.cos(radians)+y*Math.sin(radians)),
+      y:response(y*Math.cos(radians)-x*Math.sin(radians)),
     };
     if (dragId === null) tilt(sensorPose.x,sensorPose.y);
   }
@@ -143,7 +170,8 @@
     if (!touchScreen.matches || !window.isSecureContext || !sensor || !canTilt()) return;
     if (permission === null && typeof sensor.requestPermission === "function") {
       try {
-        permission = await sensor.requestPermission();
+        permissionRequest ??= sensor.requestPermission();
+        permission = await permissionRequest;
       } catch {
         permission = "denied";
       }
@@ -161,8 +189,7 @@
   });
   dialog.addEventListener("close",()=>{
     stopSensor();
-    window.cancelAnimationFrame(animation);
-    animation = 0;
+    stopAnimation();
     dragId = null;
     pose = {x:0,y:0};
     target = pose;
@@ -172,8 +199,7 @@
     if (!dialog.open || !reducedMotion.matches) return;
     stopSensor();
     hint.textContent = "";
-    window.cancelAnimationFrame(animation);
-    animation = 0;
+    stopAnimation();
     pose = target = {x:0,y:0};
     paintPose();
   });
