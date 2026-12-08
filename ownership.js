@@ -66,6 +66,9 @@
   const local = imported ?? fromStorage();
   const shareKey = params.get("shared");
   const shared = /^[A-Za-z0-9_-]{32}$/.test(shareKey ?? "");
+  window.addEventListener("hashchange",()=>{
+    if (new URLSearchParams(location.hash.slice(1)).get("shared") !== shareKey) location.reload();
+  });
   const data = shared || !local ? new Uint8Array(2*limits.length) : local;
   const endpoint = "https://pokemon-meest-shared.abiboblf.chatgpt.site/distribution";
   const publicCatalog = "https://bloodfalka.github.io/pokemon-meest-december-2026/";

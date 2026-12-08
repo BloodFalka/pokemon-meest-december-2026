@@ -1,0 +1,120 @@
+:root { --card-ratio: 63 / 88; }
+.listing { gap: 13px; }
+.entry {
+  background: #fffefa;
+  border-radius: 17px;
+  box-shadow: 0 3px 10px #78481a0c, 0 1px 1px #78481a0e;
+}
+.entry.is-pending { background: #fffaf0; }
+.entry-head {
+  --cover-width: clamp(76px, 24vw, 103px);
+  grid-template-columns: var(--cover-width) minmax(0, 1fr);
+  grid-template-areas: "photo main" "photo price";
+  gap: 9px 13px;
+  align-items: start;
+  padding: 13px;
+}
+.entry-head > .thumb-main {
+  grid-area: photo;
+  width: 100%;
+  height: auto;
+  align-self: center;
+}
+.entry-copy { grid-area: main; min-width: 0; }
+.thumbnail.card-art, .thumbnail.lot-art, .thumbnail.card-art:not(.missing):hover, .thumbnail.lot-art:not(.missing):hover {
+  background: transparent;
+  box-shadow: none;
+}
+.thumbnail.card-art { aspect-ratio: var(--card-ratio); border-radius: 5.5% / 4%; }
+.thumbnail.card-art img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.thumbnail.lot-art { aspect-ratio: 1; }
+.thumbnail.lot-art img { border-radius: 8px; }
+.thumbnail.missing { color: var(--quiet); font-size: .75rem; line-height: 1.2; }
+.entry h2 { font-size: 1.06rem; line-height: 1.18; margin: 0 0 5px; }
+.entry .meta { gap: 3px 6px; font-size: .79rem; }
+.entry .lot-actions { gap: 5px 9px; margin-block: 6px 0; font-size: .78rem; }
+.entry-copy .status { display: inline-block; padding: 2px 7px; border-radius: 5px; background: #ebf4df; }
+.entry-copy .status.pending { background: #ffebcc; }
+.entry-copy .status.pending::before { background: #bb522e; }
+.entry-copy .lot-actions a { font-weight: 650; }
+.entry-copy .owner-actions { margin-top: 8px; }
+.owner-actions button { min-height: 35px; padding-inline: 8px; }
+.owner-actions .owner-remove { min-width: 33px; }
+.entry .line-cost {
+  grid-area: price;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
+  text-align: left;
+}
+.entry .line-cost strong { font-size: 1.12rem; }
+.entry .line-cost .quantity { font-size: .78rem; }
+.entry .line-cost .unit {
+  flex: 0 0 100%;
+  max-width: none;
+  margin-top: 0;
+  line-height: 1.28;
+  font-size: .77rem;
+}
+.entry > .details-section {
+  padding: 0 13px;
+  background: #fdf7e8;
+  border-color: #ecddb5;
+}
+.entry > .details-section > summary {
+  width: 100%;
+  min-height: 40px;
+  padding: 10px 0;
+  font-size: .84rem;
+}
+.entry > .details-section[open] { padding-bottom: 9px; }
+.lot-list { grid-template-columns: repeat(auto-fit,minmax(min(244px,100%),1fr)); }
+.lot {
+  grid-template-columns: clamp(65px,21vw,91px) minmax(0,1fr);
+  gap: 7px 11px;
+  padding: 10px;
+  border-radius: 13px;
+  background: #fffdf6;
+}
+.lot .thumbnail { width: 100%; height: auto; align-self: center; }
+.lot-copy { min-width: 0; }
+.lot h3 { font-size: .91rem; line-height: 1.22; }
+.lot .lot-cards > summary { padding-block: 5px; }
+.included-name .thumb-small { width: 42px; height: auto; }
+.included .owner-actions { margin-left: 51px; }
+.toolbar { gap: 8px; }
+.search { min-height: 47px; }
+.search input { font-size: 1rem; }
+.switch button { min-height: 40px; }
+@media (max-width: 690px) {
+  .shell { width: calc(100% - 22px); }
+  .toolbar .switch { align-self: stretch; }
+  .switch button { flex: 1; }
+  .owner-bar { padding: 10px 11px; }
+  .owner-switch button { min-height: 37px; padding-inline: 8px; }
+  .filters .list-options { justify-content: flex-start; }
+  #result-count { margin-left: auto; }
+}
+@media (max-width: 360px) {
+  .entry-head { gap: 8px 10px; padding: 11px; }
+  .entry > .details-section { padding-inline: 11px; }
+  .owner-actions button { padding-inline: 7px; }
+}
+@media (min-width: 691px) {
+  .entry-head {
+    --cover-width: 104px;
+    grid-template-columns: var(--cover-width) minmax(0,1fr) minmax(115px, max-content);
+    grid-template-areas: "photo main price";
+    gap: 16px;
+    align-items: center;
+    padding: 13px 17px 13px 14px;
+  }
+  .entry .line-cost { display: grid; justify-items: end; align-content: center; text-align: right; gap: 4px; }
+  .entry .line-cost strong { font-size: 1.25rem; }
+  .entry .line-cost .unit { max-width: 220px; }
+  .entry h2 { font-size: 1.22rem; }
+  .entry > .details-section { padding-inline: 17px; }
+  .entry > .details-section > summary { padding-block: 8px; min-height: 37px; }
+  .lot { grid-template-columns: 100px minmax(0,1fr); }
+}

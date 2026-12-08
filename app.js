@@ -124,6 +124,7 @@ function photoButton(url, label, className = "", fallback) {
       displayedUrl = fallback;
       img.src = fallback;
       img.alt = "Фото відповідного лота Mercari";
+      button.classList.replace("card-art","lot-art");
       button.setAttribute("aria-label",img.alt);
       return;
     }
@@ -150,7 +151,7 @@ photoDialog.addEventListener("click", (event) => {
 function cardIdentity(card) {
   const name = element("div","included-name");
   const image = photos[photoKey(card)];
-  if (image) name.append(photoButton(image.url,"Зображення карти "+card.name+(card.number ? " "+card.number : ""),"thumb-small"));
+  if (image) name.append(photoButton(image.url,"Зображення карти "+card.name+(card.number ? " "+card.number : ""),"thumb-small card-art"));
   const copy = element("div");
   copy.append(cardTitle("strong",card.name,card.qty),element("span","card-number",card.set+" "+(card.number ?? "без номера")));
   name.append(copy);
@@ -203,8 +204,8 @@ function cardsInSet(lots, viewedLots) {
 
 function lotPanel(lot, quantity, showContents, section) {
   const panel = element("article", "lot");
-  panel.append(photoButton(lot.photo, "Фото Mercari — " + lot.title));
-  const copy = element("div");
+  panel.append(photoButton(lot.photo, "Фото Mercari — " + lot.title,"lot-art"));
+  const copy = element("div","lot-copy");
   copy.append(element("h3", "", lot.title),
     element("p", "status" + (isPending(lot) ? " pending" : ""), lot.day + " грудня · " + lot.status),
     element("p", "", lot.quantity + " карт · " + currency.format(lot.amount)),
@@ -230,10 +231,10 @@ function cardEntry(row, viewedLots) {
   head.append(photoButton(
     cardPhoto?.url ?? firstLot.photo,
     cardPhoto ? "Зображення карти " + row.name + " " + row.number : "Фото лота Mercari — " + firstLot.title,
-    "thumb-main",
+    "thumb-main " + (cardPhoto ? "card-art" : "lot-art"),
     firstLot.photo,
   ));
-  const copy = element("div");
+  const copy = element("div","entry-copy");
   const setCards = row.grouped ? cardsInSet(row.lots,viewedLots) : null;
   const copies = setCards
     ? (row.quantity === row.fullQuantity && setCards.every(({qty})=>qty === 2) ? 2 : 1)
@@ -294,10 +295,10 @@ function cardEntry(row, viewedLots) {
 
 function lotEntry(id, lot) {
   const pending = isPending(lot);
-  const entry = element("article","entry" + (pending ? " is-pending" : ""));
+  const entry = element("article","entry lot-entry" + (pending ? " is-pending" : ""));
   const head = element("div","entry-head");
-  head.append(photoButton(lot.photo,"Фото Mercari — " + lot.title,"thumb-main"));
-  const copy = element("div");
+  head.append(photoButton(lot.photo,"Фото Mercari — " + lot.title,"thumb-main lot-art"));
+  const copy = element("div","entry-copy");
   copy.append(element("h2","",lot.title),
     element("p","meta",lot.day+" грудня"),
     element("span","status"+(pending?" pending":""),lot.status));
