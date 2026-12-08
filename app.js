@@ -580,7 +580,7 @@ const importOwners = document.querySelector("#import-owners");
 if (ownership.shared) {
   syncStatus.hidden = false;
   importOwners.hidden = !ownership.canImport;
-  document.querySelector("#share-owners").textContent = "Копіювати спільне посилання";
+  document.querySelector("#share-owners").hidden = false;
   ownership.startSync((message, changed) => {
     syncStatus.textContent = message;
     if (changed) rerenderAllocation();
