@@ -6,7 +6,12 @@ const loadedThumbnails = new Set();
 const ownership = window.cardOwnership;
 const lotEntries = Object.entries(collection.lots);
 const sortControl = document.querySelector("#sort");
-const state = { view: "cards", status: "all", owner:"all", sort: sortControl.value, query: "" };
+const initialFilters = {status:"all", owner:"all", sort:sortControl.value, query:"", rarity:""};
+const state = {view:"cards", ...initialFilters};
+const searchInput = document.querySelector("#search");
+const catalogControls = document.querySelector("#catalog-controls");
+const rarityChip = document.querySelector("#active-rarity");
+const resetFilters = document.querySelector("#reset-filters");
 const listing = document.querySelector("#listing");
 const setDialog = document.querySelector("#set-dialog");
 const currency = new Intl.NumberFormat("uk-UA", { style: "currency", currency: "USD" });
@@ -293,6 +298,7 @@ function dateSpan(lots) {
 
 function cardEntry(row, viewedLots) {
   const entry = element("article", "entry" + (row.pending ? " is-pending" : ""));
+  entry.classList.toggle("is-set",Boolean(row.grouped));
   const context = cardEntryKey(row);
   entry.dataset.renderKey = context;
   const head = element("div", "entry-head");
@@ -315,8 +321,10 @@ function cardEntry(row, viewedLots) {
   const {first,last} = dateSpan(row.lots);
   const date = first === last ? last + " грудня" : first + "–" + last + " грудня";
   const variant = row.grouped && row.quantity !== row.fullQuantity ? row.quantity+" із "+row.fullQuantity+" карт набору" : row.variant;
+  const rarity = !row.grouped && ["AR","SAR","SR","CHR","RR","Промо","Репринт 30th"].includes(variant);
+  if (rarity) entry.dataset.cardRarity = variant;
   meta.append(element("span","edition",row.set), element("span","",row.number ?? "Без номера"),
-    element("span","",variant),element("span","entry-date",date));
+    element("span",rarity ? "card-rarity" : "",variant),element("span","entry-date",date));
   copy.append(meta);
   const actions = element("div","lot-actions");
   const pending = row.lots.filter(({id})=>isPending(collection.lots[id]));
@@ -415,6 +423,10 @@ function viewedLot(id, lot) {
     const stock = [ownership.key(id,card)];
     return {...card,stock,qty:ownership.quantity(stock,state.owner)};
   }).filter(({qty})=>qty>0);
+  return lotWithCards(lot,cards);
+}
+
+function lotWithCards(lot,cards) {
   const quantity = cards.reduce((sum,card)=>sum+card.qty,0);
   return {...lot,cards,quantity,amount:quantity*lot.unit};
 }
@@ -478,8 +490,11 @@ function render({keepOrder = false} = {}) {
     return [...result].sort((a,b)=>placement(a)-placement(b));
   }
   const projected = new Map(lotEntries.map(([id,lot])=>[id,viewedLot(id,lot)]));
-  const visible = new Map([...projected].filter(([,lot])=>
-    state.status === "all" || isPending(lot) === (state.status === "pending")));
+  const visible = new Map();
+  for (const [id,lot] of projected) {
+    if (state.status !== "all" && isPending(lot) !== (state.status === "pending")) continue;
+    visible.set(id,state.rarity ? lotWithCards(lot,lot.cards.filter((card)=>card.rarity === state.rarity)) : lot);
+  }
   const {max,anton,free} = ownership.counts(ownership.totalKeys);
   let shown;
   const results = document.createDocumentFragment();
@@ -517,6 +532,15 @@ function render({keepOrder = false} = {}) {
   for (const button of document.querySelectorAll(".owner-switch [data-owner]:not([data-owner='all'])")) {
     button.disabled = !ownership.isReady();
   }
+  const ownerQuantities = {max,anton,free};
+  for (const badge of document.querySelectorAll(".filter-count")) {
+    badge.hidden = !ownership.isReady();
+    badge.textContent = ownerQuantities[badge.parentElement.dataset.owner];
+  }
+  rarityChip.hidden = !state.rarity;
+  rarityChip.textContent = state.rarity;
+  rarityChip.setAttribute("aria-label","Прибрати фільтр рідкості "+state.rarity);
+  resetFilters.hidden = Object.entries(initialFilters).every(([key,value])=>state[key] === value);
   document.querySelector("#share-owners").hidden = !ownership.isEditable();
   document.querySelector("#import-owners").hidden = !ownership.isEditable() || !ownership.canImport || !free;
   renderOverview([...projected.values()]);
@@ -533,6 +557,16 @@ function connectSwitch(attribute) {
       render();
     });
   }
+}
+
+function focusCatalog() {
+  catalogControls.focus({preventScroll:true});
+  catalogControls.scrollIntoView({block:"start"});
+}
+
+function filterRarity(rarity) {
+  state.rarity = rarity === state.rarity ? "" : rarity;
+  render();
 }
 
 function renderRarities(lots) {
@@ -563,11 +597,18 @@ function renderRarities(lots) {
       const {bought,pending} = rarities.get(rarity) ?? {bought:0,pending:0};
       const row = element("li","rarity-tile");
       row.dataset.rarity = rarity;
-      const heading = element("div","rarity-title");
+      const trigger = element("button","rarity-trigger");
+      trigger.type = "button";
+      trigger.setAttribute("aria-pressed",String(state.rarity === rarity));
+      trigger.addEventListener("click",()=>{
+        filterRarity(rarity);
+        focusCatalog();
+      });
+      const heading = element("span","rarity-title");
       const label = element("span","rarity-label",rarity);
       if (labels.has(rarity)) label.title = labels.get(rarity);
       heading.append(label,element("strong","rarity-total",bought+pending));
-      const bar = element("div","rarity-bar");
+      const bar = element("span","rarity-bar");
       bar.setAttribute("aria-hidden","true");
       for (const [color,n] of [["rarity-bought",bought],["rarity-pending",pending]]) {
         if (!n) continue;
@@ -578,7 +619,8 @@ function renderRarities(lots) {
       const split = element("span","rarity-split");
       if (bought) split.append(element("span","",bought+" викуплено"));
       if (pending) split.append(element("span","rarity-pending-text",pending+" у закупівлі"));
-      row.append(heading,bar,split);
+      trigger.append(heading,bar,split);
+      row.append(trigger);
       grid.append(row);
     }
   }
@@ -591,10 +633,79 @@ sortControl.addEventListener("change", ({target}) => {
   state.sort = target.value;
   render();
 });
-document.querySelector("#search").addEventListener("input", ({target}) => {
+searchInput.addEventListener("input", ({target}) => {
   state.query = byName(target.value).trim();
   render();
 });
+document.querySelector("#catalog-jump").addEventListener("click",focusCatalog);
+rarityChip.addEventListener("click",()=>{
+  filterRarity("");
+  catalogControls.focus({preventScroll:true});
+});
+resetFilters.addEventListener("click",()=>{
+  Object.assign(state,initialFilters);
+  sortControl.value = state.sort;
+  searchInput.value = "";
+  for (const key of ["owner","status"]) {
+    for (const button of document.querySelectorAll("[data-"+key+"]")) {
+      button.setAttribute("aria-pressed",String(state[key] === button.dataset[key]));
+    }
+  }
+  render();
+  catalogControls.focus({preventScroll:true});
+});
+
+function connectHeaderFoil(header) {
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const rest = {x:70,y:46,intensity:0};
+  let position = {...rest};
+  let target = rest;
+  let frame = 0;
+
+  function draw() {
+    let moving = false;
+    for (const key of ["x","y","intensity"]) {
+      const distance = target[key]-position[key];
+      if (Math.abs(distance) < .002) position[key] = target[key];
+      else {
+        position[key] += distance*.24;
+        moving = true;
+      }
+    }
+    header.style.setProperty("--header-light-x",position.x+"%");
+    header.style.setProperty("--header-light-y",position.y+"%");
+    header.style.setProperty("--header-foil-opacity",String(.42+position.intensity*.46));
+    header.style.setProperty("--header-glare-opacity",String(.38+position.intensity*.35));
+    frame = moving ? window.requestAnimationFrame(draw) : 0;
+  }
+
+  function follow(event) {
+    if (reducedMotion.matches) return;
+    const rect = header.getBoundingClientRect();
+    const percent = (offset,size)=>Math.max(0,Math.min(100,offset*100/size));
+    target = {x:percent(event.clientX-rect.left,rect.width),y:percent(event.clientY-rect.top,rect.height),intensity:1};
+    if (!frame) frame = window.requestAnimationFrame(draw);
+  }
+
+  function reset() {
+    target = rest;
+    if (!frame) frame = window.requestAnimationFrame(draw);
+  }
+
+  header.addEventListener("pointermove",follow);
+  header.addEventListener("pointerdown",follow);
+  header.addEventListener("pointerleave",reset);
+  header.addEventListener("pointercancel",reset);
+  reducedMotion.addEventListener("change",()=>{
+    if (!reducedMotion.matches) return;
+    window.cancelAnimationFrame(frame);
+    frame = 0;
+    position = {...rest};
+    target = rest;
+    draw();
+  });
+}
+connectHeaderFoil(document.querySelector(".site-header"));
 
 document.querySelector("#share-owners").addEventListener("click",async()=>{
   if (!ownership.isEditable()) return;

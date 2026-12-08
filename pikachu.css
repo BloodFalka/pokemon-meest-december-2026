@@ -9,13 +9,12 @@
   --pending-ink: #9b3821;
   --yellow: #ffda35;
   --foil: conic-gradient(from 135deg, #ffd447, #ff9ac9, #a888ff, #83e7ed, #fff18d, #ffd447);
+  --foil-spectrum: linear-gradient(118deg, transparent 12%, #a560ff 26%, #ff4fbc 33%, #ff914b 39%,
+    #ffe99b 46%, #b4fb59 52%, #62f9eb 58%, #5794ff 65%, #c961f4 72%, transparent 89%);
 }
 body { background: radial-gradient(ellipse at 68% 4%, #fff0a3, transparent 42rem); }
 .site-header {
   color: var(--ink);
-  border-bottom: 2px solid #bf8b19;
-  background: linear-gradient(104deg, #ffe96a, #ffcf1b 73%, #ffdd4b);
-  box-shadow: 0 3px 0 #f2ae411a;
 }
 .masthead { min-height: 72px; }
 .brand { font-size: clamp(.95rem,3vw,1.12rem); font-weight: 820; gap: 12px; }
@@ -33,17 +32,6 @@ body { background: radial-gradient(ellipse at 68% 4%, #fff0a3, transparent 42rem
   box-shadow: 0 2px 0 #b3781b29;
 }
 .brand-emblem img { display: block; width: 62px; height: 43px; object-fit: contain; }
-.brand-emblem::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-  pointer-events: none;
-  transform: translateX(-110%);
-  background: linear-gradient(105deg,transparent 20%,#f5bbff85 42%,#fffbecc9 54%,#9dfaf380 61%,transparent 80%);
-  mix-blend-mode: screen;
-}
-.brand:hover .brand-emblem::after { animation: foil-sweep .65s ease-out both; }
-@keyframes foil-sweep { to { transform: translateX(110%); } }
 .source-link { color: #522a17; text-align: right; }
 .overline { color: #943425; }
 .totals div { background: #fffdf5; box-shadow: 0 2px 0 #a5740b10; }
@@ -180,12 +168,10 @@ body::before {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-block-end: 3px solid #c88717;
+  border: 0;
   background:
-    linear-gradient(90deg, #ffe071ef, #fff0a48c 27%, #fff0a029 43%, #f6b0ee4a 70%, #ffda527d),
-    url("./anniversary-foil.png") 50% 42% / 580px auto repeat,
-    linear-gradient(110deg, #f6a51b, #ffed66 29%, #fbbbda 51%, #ad93e0 69%, #d9faff 80%, #ffd734 95%);
-  box-shadow: 0 3px 0 #d49e4b45, inset 0 1px #fff8c9;
+    linear-gradient(104deg, #ffe05e 0%, #ffe895 26%, #fbd5ee 53%, #c9baf6 69%, #d9f6fa 83%, #ffe78d 100%);
+  box-shadow: 0 7px 24px #8e5a241a;
 }
 .site-header::before {
   position: absolute;
@@ -193,11 +179,10 @@ body::before {
   inset: 0;
   content: "";
   pointer-events: none;
-  background: linear-gradient(112deg, #fff6c931, transparent 28%, #fffbd1b0 44%, #ffffffd0 49%, #ffbaff65 54%, transparent 69%);
-  background-size: 220% 100%;
-  background-position: 155% 0;
+  background: var(--foil-spectrum) calc(100% - var(--header-light-x,70%)) var(--header-light-y,46%) / 220% 190%;
+  mask-image: radial-gradient(ellipse 54% 145% at var(--header-light-x,70%) var(--header-light-y,46%),#000 8%,#000c 44%,transparent 93%);
   mix-blend-mode: screen;
-  animation: anniversary-shine 11s ease-in-out infinite;
+  opacity: var(--header-foil-opacity,.42);
 }
 .site-header::after {
   position: absolute;
@@ -205,21 +190,14 @@ body::before {
   inset: 0;
   content: "";
   pointer-events: none;
-  background: url("./anniversary-foil.png") 28px 57% / 430px auto repeat;
+  background:
+    radial-gradient(ellipse at var(--header-light-x,70%) var(--header-light-y,46%),#fff8eab3 2%,#fff4bb44 22%,transparent 53%),
+    url("./anniversary-foil.png") var(--header-light-x,70%) var(--header-light-y,46%) / 450px auto repeat;
   mix-blend-mode: screen;
-  opacity: .45;
-  animation: foil-glitter 6s ease-in-out infinite alternate;
-  mask-image: linear-gradient(90deg, transparent, #000 31%, #000 89%, transparent);
+  opacity: var(--header-glare-opacity,.38);
+  mask-image: radial-gradient(ellipse 64% 145% at var(--header-light-x,70%) var(--header-light-y,46%),#000 15%,#000b 52%,transparent 98%);
 }
-@keyframes anniversary-shine {
-  0%, 16% { background-position: 150% 0; }
-  69%, 100% { background-position: -45% 0; }
-}
-@keyframes foil-glitter {
-  from { opacity: .25; }
-  to { opacity: .82; }
-}
-.masthead { min-height: 81px; }
+.masthead { min-height: 78px; }
 .brand {
   padding: 5px 13px 5px 5px;
   border: 1px solid #ffe89b;
@@ -238,7 +216,4 @@ body::before {
   color: var(--ink);
   font-size: .83rem;
   font-weight: 700;
-}
-@media (prefers-reduced-motion: reduce) {
-  .site-header::before, .site-header::after { animation: none; }
 }

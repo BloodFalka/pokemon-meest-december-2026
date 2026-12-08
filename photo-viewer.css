@@ -199,8 +199,7 @@ dialog { overscroll-behavior: contain; }
   pointer-events: none;
 }
 #photo-dialog.is-card .photo-face::before {
-  background: linear-gradient(118deg, transparent 12%, #a560ff 26%, #ff4fbc 33%, #ff914b 39%,
-    #ffe99b 46%, #b4fb59 52%, #62f9eb 58%, #5794ff 65%, #c961f4 72%, transparent 89%);
+  background: var(--foil-spectrum);
   background-position: var(--foil-x, 50%) var(--foil-y, 50%);
   background-size: 220% 205%;
   mask-image: radial-gradient(ellipse at var(--light-x, 50%) var(--light-y, 50%), #000 12%, #000d 47%, #0004 79%, transparent 100%);
