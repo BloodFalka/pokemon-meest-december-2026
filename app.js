@@ -7,7 +7,6 @@ const lotEntries = Object.entries(collection.lots);
 const sortControl = document.querySelector("#sort");
 const state = { view: "cards", status: "all", owner:"all", sort: sortControl.value, query: "" };
 const listing = document.querySelector("#listing");
-const photoDialog = document.querySelector("#photo-dialog");
 const setDialog = document.querySelector("#set-dialog");
 const currency = new Intl.NumberFormat("uk-UA", { style: "currency", currency: "USD" });
 const perCard = new Intl.NumberFormat("uk-UA", {
@@ -160,21 +159,31 @@ function mercariLink(lot) {
   return link;
 }
 
-function photoButton(url, label, className = "", fallback) {
+function lotPhoto(lot) {
+  return {url:lot.photo, thumb:lot.photoThumb};
+}
+
+function photoButton(photo, label, className = "", fallback) {
   const button = element("button", "thumbnail " + className);
   button.type = "button";
   button.setAttribute("aria-label", label);
   const img = element("img");
-  img.src = url;
   img.alt = label;
   img.loading = "lazy";
   img.decoding = "async";
   img.referrerPolicy = "no-referrer";
-  let displayedUrl = url;
+  let displayed = photo;
+  let currentSrc = photo.thumb ?? photo.url;
   img.addEventListener("error", () => {
-    if (fallback && displayedUrl !== fallback) {
-      displayedUrl = fallback;
-      img.src = fallback;
+    if (currentSrc !== displayed.url) {
+      currentSrc = displayed.url;
+      img.src = currentSrc;
+      return;
+    }
+    if (fallback && displayed !== fallback) {
+      displayed = fallback;
+      currentSrc = fallback.thumb ?? fallback.url;
+      img.src = currentSrc;
       img.alt = "Фото відповідного лота Mercari";
       button.classList.replace("card-art","lot-art");
       button.setAttribute("aria-label",img.alt);
@@ -185,25 +194,18 @@ function photoButton(url, label, className = "", fallback) {
     button.classList.add("missing");
     button.disabled = true;
   });
+  img.src = currentSrc;
   button.append(img);
   button.addEventListener("click", () => {
-    const largePhoto = document.querySelector("#large-photo");
-    largePhoto.src = displayedUrl;
-    largePhoto.alt = img.alt;
-    document.querySelector("#photo-caption").textContent = img.alt;
-    photoDialog.showModal();
+    window.photoViewer.open(displayed.url, img.alt, button.classList.contains("card-art"));
   });
   return button;
 }
 
-photoDialog.addEventListener("click", (event) => {
-  if (event.target === photoDialog) photoDialog.close();
-});
-
 function cardIdentity(card) {
   const name = element("div","included-name");
   const image = photos[photoKey(card)];
-  if (image) name.append(photoButton(image.url,"Зображення карти "+card.name+(card.number ? " "+card.number : ""),"thumb-small card-art"));
+  if (image) name.append(photoButton(image,"Зображення карти "+card.name+(card.number ? " "+card.number : ""),"thumb-small card-art"));
   const copy = element("div");
   copy.append(cardTitle("strong",card.name,card.qty),element("span","card-number",card.set+" "+(card.number ?? "без номера")));
   name.append(copy);
@@ -257,7 +259,7 @@ function cardsInSet(lots, viewedLots, allLots) {
 function lotPanel(id, lot, quantity, showContents, section) {
   const panel = element("article", "lot");
   panel.dataset.renderKey = id;
-  panel.append(photoButton(lot.photo, "Фото Mercari — " + lot.title,"lot-art"));
+  panel.append(photoButton(lotPhoto(lot), "Фото Mercari — " + lot.title,"lot-art"));
   const copy = element("div","lot-copy");
   copy.append(element("h3", "", lot.title),
     element("p", "status" + (isPending(lot) ? " pending" : ""), lot.day + " грудня · " + lot.status),
@@ -285,11 +287,12 @@ function cardEntry(row, viewedLots) {
   const head = element("div", "entry-head");
   const firstLot = collection.lots[row.lots[0].id];
   const cardPhoto = photos[photoKey(row)];
+  const lotImage = lotPhoto(firstLot);
   head.append(photoButton(
-    cardPhoto?.url ?? firstLot.photo,
+    cardPhoto ?? lotImage,
     cardPhoto ? "Зображення карти " + row.name + " " + row.number : "Фото лота Mercari — " + firstLot.title,
     "thumb-main " + (cardPhoto ? "card-art" : "lot-art"),
-    firstLot.photo,
+    cardPhoto ? lotImage : undefined,
   ));
   const copy = element("div","entry-copy");
   const setCards = row.grouped ? cardsInSet(row.lots,viewedLots,row.allLots) : null;
@@ -359,7 +362,7 @@ function lotEntry(id, lot) {
   const entry = element("article","entry lot-entry" + (pending ? " is-pending" : ""));
   entry.dataset.renderKey = "lot|" + id;
   const head = element("div","entry-head");
-  head.append(photoButton(lot.photo,"Фото Mercari — " + lot.title,"thumb-main lot-art"));
+  head.append(photoButton(lotPhoto(lot),"Фото Mercari — " + lot.title,"thumb-main lot-art"));
   const copy = element("div","entry-copy");
   copy.append(element("h2","",lot.title),
     element("p","meta",lot.day+" грудня"),
