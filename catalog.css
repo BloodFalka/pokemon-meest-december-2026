@@ -21,6 +21,31 @@
   align-self: center;
 }
 .entry-copy { grid-area: main; min-width: 0; }
+.thumbnail { position: relative; }
+.thumbnail::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: var(--card-ratio);
+  transform: translateX(-50%);
+  border-radius: 5.5% / 4%;
+  background: #273557 url("./photos/pokemon-card-back-ja.webp") center / cover no-repeat;
+  content: "";
+  pointer-events: none;
+  transition: opacity .16s ease-out;
+}
+.thumbnail img {
+  position: relative;
+  opacity: 0;
+  transition: opacity .16s ease-out;
+}
+.thumbnail.image-ready::before { opacity: 0; }
+.thumbnail.image-ready img { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .thumbnail::before, .thumbnail img { transition: none; }
+}
 .thumbnail.card-art, .thumbnail.lot-art, .thumbnail.card-art:not(.missing):hover, .thumbnail.lot-art:not(.missing):hover {
   background: transparent;
   box-shadow: none;

@@ -111,6 +111,7 @@ dialog { overscroll-behavior: contain; }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 #photo-dialog.is-card .photo-frame:active { cursor: grabbing; }
+#photo-dialog.is-card .photo-frame[aria-disabled="false"]:not(:active) { cursor: pointer; }
 @supports (width: 1cqw) {
   #photo-dialog.is-card .photo-frame {
     width: min(calc(100cqw - 28px), calc((100cqh - 68px) * .7159), 450px);
@@ -144,12 +145,10 @@ dialog { overscroll-behavior: contain; }
   transform-style: preserve-3d;
 }
 #photo-dialog.is-card .photo-surface[data-photo-state="ready"] .photo-turn {
-  transform: rotateY(180deg);
-  animation: photo-flip .78s cubic-bezier(.34,.18,.24,1) both;
+  transition: transform .69s cubic-bezier(.34,.18,.24,1);
 }
-@keyframes photo-flip {
-  0%, 12% { transform: rotateY(0deg); }
-  100% { transform: rotateY(180deg); }
+#photo-dialog.is-card .photo-surface[data-photo-state="ready"][data-photo-face="front"] .photo-turn {
+  transform: rotateY(180deg);
 }
 #photo-dialog.is-card .photo-face {
   position: absolute;
@@ -240,5 +239,5 @@ dialog { overscroll-behavior: contain; }
 @media (prefers-reduced-motion: reduce) {
   #photo-dialog.is-card .photo-frame { animation: none; }
   #photo-dialog.is-card .photo-surface { transform: none; will-change: auto; }
-  #photo-dialog.is-card .photo-surface[data-photo-state="ready"] .photo-turn { animation: none; }
+  #photo-dialog.is-card .photo-surface[data-photo-state="ready"] .photo-turn { transition: none; }
 }

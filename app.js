@@ -2,6 +2,7 @@
 
 const collection = window.pokemonCollection;
 const photos = window.cardPhotos ?? {};
+const loadedThumbnails = new Set();
 const ownership = window.cardOwnership;
 const lotEntries = Object.entries(collection.lots);
 const sortControl = document.querySelector("#sort");
@@ -173,28 +174,38 @@ function photoButton(photo, label, className = "", fallback) {
   img.decoding = "async";
   img.referrerPolicy = "no-referrer";
   let displayed = photo;
-  let currentSrc = photo.thumb ?? photo.url;
+  let currentSrc;
+  function loadPreview(src) {
+    currentSrc = src;
+    button.classList.toggle("image-ready",loadedThumbnails.has(src));
+    img.src = src;
+  }
+  img.addEventListener("load",()=>{
+    loadedThumbnails.add(currentSrc);
+    button.classList.add("image-ready");
+  });
   img.addEventListener("error", () => {
+    loadedThumbnails.delete(currentSrc);
     if (currentSrc !== displayed.url) {
-      currentSrc = displayed.url;
-      img.src = currentSrc;
+      loadPreview(displayed.url);
       return;
     }
     if (fallback && displayed !== fallback) {
       displayed = fallback;
-      currentSrc = fallback.thumb ?? fallback.url;
-      img.src = currentSrc;
       img.alt = "Фото відповідного лота Mercari";
       button.classList.replace("card-art","lot-art");
       button.setAttribute("aria-label",img.alt);
+      loadPreview(fallback.thumb ?? fallback.url);
       return;
     }
     img.remove();
-    button.textContent = "Фото недоступне";
     button.classList.add("missing");
+    button.classList.remove("image-ready");
+    button.setAttribute("aria-label",label+" · фото недоступне");
+    button.title = "Фото недоступне";
     button.disabled = true;
   });
-  img.src = currentSrc;
+  loadPreview(photo.thumb ?? photo.url);
   button.append(img);
   button.addEventListener("click", () => {
     window.photoViewer.open(displayed.url, img.alt, button.classList.contains("card-art"));

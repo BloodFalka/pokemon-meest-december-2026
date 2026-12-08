@@ -32,15 +32,18 @@
   const hint = dialog.querySelector("#photo-hint");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const touchScreen = window.matchMedia("(any-pointer: coarse)");
+  const tapTolerance = 9;
   const clamp = (value) => Math.max(-1, Math.min(1, value));
-  const canTilt = () => dialog.open && dialog.classList.contains("is-card") && !reducedMotion.matches;
+  const isCard = () => dialog.classList.contains("is-card");
+  const canTilt = () => dialog.open && isCard() && !reducedMotion.matches;
 
   let pose = {x:0,y:0};
   let target = pose;
   let velocity = {x:0,y:0};
   let previousFrame = null;
   let animation = 0;
-  let dragId = null;
+  let gesture = null;
+  let ignoreClick = false;
   let sensorPose = {x:0,y:0};
   let sensorCenter = null;
   let sensorTimer = 0;
@@ -48,6 +51,7 @@
   let permission = null;
   let permissionRequest;
   let openSequence = 0;
+  let revealTimer = 0;
 
   function paintPose() {
     const {x,y} = pose;
@@ -111,26 +115,38 @@
   }
 
   stage.addEventListener("pointermove",(event)=>{
-    if (event.pointerType !== "touch" || event.pointerId === dragId) fromPointer(event);
+    const movingCard = event.pointerId === gesture?.id;
+    if (movingCard && Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y) > tapTolerance) ignoreClick = true;
+    if (event.pointerType !== "touch" || movingCard) fromPointer(event);
   });
   stage.addEventListener("pointerleave",()=>{
-    if (dragId === null) tilt(sensorPose.x,sensorPose.y);
+    if (!gesture) tilt(sensorPose.x,sensorPose.y);
   });
   frame.addEventListener("pointerdown",(event)=>{
-    if (!canTilt() || event.pointerType === "mouse" || dragId !== null) return;
-    dragId = event.pointerId;
-    frame.setPointerCapture(dragId);
-    fromPointer(event);
+    if (!dialog.open || !isCard() || !event.isPrimary || event.button !== 0 || gesture) return;
+    gesture = {id:event.pointerId, x:event.clientX, y:event.clientY};
+    ignoreClick = false;
+    frame.setPointerCapture(event.pointerId);
+    if (event.pointerType !== "mouse") fromPointer(event);
   });
   function endDrag(event) {
-    if (dragId !== event.pointerId) return;
-    dragId = null;
-    tilt(sensorPose.x,sensorPose.y);
+    if (gesture?.id !== event.pointerId) return;
+    if (event.type !== "pointerup" || Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y) > tapTolerance) ignoreClick = true;
+    gesture = null;
+    if (event.pointerType !== "mouse") tilt(sensorPose.x,sensorPose.y);
   }
   frame.addEventListener("pointerup",endDrag);
   frame.addEventListener("pointercancel",endDrag);
   frame.addEventListener("lostpointercapture",endDrag);
+  frame.addEventListener("click",(event)=>{
+    if (!event.detail || !ignoreClick) flipCard();
+  });
   frame.addEventListener("keydown",(event)=>{
+    if (isCard() && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      if (!event.repeat) flipCard();
+      return;
+    }
     const steps = {ArrowUp:[0,-.22],ArrowDown:[0,.22],ArrowLeft:[-.22,0],ArrowRight:[.22,0]};
     const step = steps[event.key];
     if (!canTilt() || !step) return;
@@ -144,7 +160,7 @@
     if (sensorCenter?.angle !== angle) {
       sensorCenter = {angle, beta:event.beta, gamma:event.gamma};
       window.clearTimeout(sensorTimer);
-      hint.textContent = "Нахиляй телефон або проведи пальцем по карті";
+      updateHint();
     }
     const radians = angle*Math.PI/180;
     const difference = (value,center) => ((value-center+540)%360)-180;
@@ -155,7 +171,7 @@
       x:response(x*Math.cos(radians)+y*Math.sin(radians)),
       y:response(y*Math.cos(radians)-x*Math.sin(radians)),
     };
-    if (dragId === null) tilt(sensorPose.x,sensorPose.y);
+    if (!gesture) tilt(sensorPose.x,sensorPose.y);
   }
 
   function stopSensor() {
@@ -191,12 +207,14 @@
   dialog.addEventListener("close",()=>{
     if (dialog.open) return;
     ++openSequence;
+    window.clearTimeout(revealTimer);
     image.removeAttribute("src");
     image.alt = "";
     setPhotoState("idle");
     stopSensor();
     stopAnimation();
-    dragId = null;
+    gesture = null;
+    ignoreClick = false;
     pose = {x:0,y:0};
     target = pose;
     paintPose();
@@ -204,20 +222,48 @@
   reducedMotion.addEventListener("change",()=>{
     if (!dialog.open || !reducedMotion.matches) return;
     stopSensor();
-    hint.textContent = "";
+    updateHint();
     stopAnimation();
     pose = target = {x:0,y:0};
     paintPose();
   });
 
+  function updateHint() {
+    if (!isCard()) {
+      hint.textContent = "";
+      return;
+    }
+    const touch = touchScreen.matches;
+    const flip = surface.dataset.photoState === "ready"
+      ? (touch ? "Торкнися, щоб перевернути" : "Клацни, щоб перевернути")
+      : "";
+    const movement = reducedMotion.matches ? "" : touch
+      ? (sensorCenter ? "Нахиляй телефон" : "Проведи пальцем для нахилу")
+      : "Рухай курсором для нахилу";
+    hint.textContent = [flip,movement].filter(Boolean).join(" · ");
+  }
+
+  function showFace(face) {
+    surface.dataset.photoFace = face;
+    frame.setAttribute("aria-pressed",String(face === "back"));
+    image.setAttribute("aria-hidden",String(face === "back"));
+  }
+
+  function flipCard() {
+    if (!dialog.open || !isCard() || surface.dataset.photoState !== "ready") return;
+    window.clearTimeout(revealTimer);
+    showFace(surface.dataset.photoFace === "front" ? "back" : "front");
+  }
+
   function setPhotoState(state) {
     surface.dataset.photoState = state;
     const loading = state === "loading";
-    const isCard = dialog.classList.contains("is-card");
     stage.setAttribute("aria-busy",String(loading));
-    photoStatus.classList.toggle("visually-hidden",loading && isCard);
+    photoStatus.classList.toggle("visually-hidden",loading && isCard());
     photoStatus.textContent = loading ? "Завантажую фото…"
       : state === "failed" ? "Не вдалося завантажити фото." : "";
+    if (isCard()) frame.setAttribute("aria-disabled",String(state !== "ready"));
+    updateHint();
   }
 
   async function loadPhoto(src,sequence) {
@@ -228,23 +274,37 @@
       if (dialog.open && sequence === openSequence) setPhotoState("failed");
       return;
     }
-    if (dialog.open && sequence === openSequence) setPhotoState("ready");
+    if (!dialog.open || sequence !== openSequence) return;
+    setPhotoState("ready");
+    if (!isCard()) return;
+    if (reducedMotion.matches) showFace("front");
+    else revealTimer = window.setTimeout(()=>{
+      if (dialog.open && sequence === openSequence) showFace("front");
+    },100);
   }
 
-  function open(src,label,isCard) {
+  function open(src,label,card) {
     const sequence = ++openSequence;
-    dialog.classList.toggle("is-card",isCard);
-    frame.tabIndex = isCard ? 0 : -1;
-    if (isCard) frame.setAttribute("aria-label","Нахил карти клавішами зі стрілками");
-    else frame.removeAttribute("aria-label");
+    dialog.classList.toggle("is-card",card);
+    frame.tabIndex = card ? 0 : -1;
+    if (card) {
+      frame.setAttribute("role","button");
+      frame.setAttribute("aria-label","Задник карти");
+      frame.setAttribute("aria-describedby","photo-hint");
+      showFace("back");
+    } else {
+      frame.removeAttribute("role");
+      frame.removeAttribute("aria-label");
+      frame.removeAttribute("aria-describedby");
+      frame.removeAttribute("aria-pressed");
+      frame.removeAttribute("aria-disabled");
+      image.removeAttribute("aria-hidden");
+    }
     caption.textContent = label.replace(/^(Зображення карти |Фото (лота )?Mercari [—–-] )/u,"");
     image.alt = label;
     setPhotoState("loading");
-    hint.textContent = isCard && !reducedMotion.matches
-      ? (touchScreen.matches ? "Проведи пальцем по карті" : "Рухай курсором над картою")
-      : "";
     dialog.showModal();
-    if (isCard) void enableSensor(sequence);
+    if (card) void enableSensor(sequence);
     void loadPhoto(src,sequence);
   }
 
