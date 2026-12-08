@@ -14,7 +14,8 @@ const perCard = new Intl.NumberFormat("uk-UA", {
 });
 const byName = (value) => String(value ?? "").normalize("NFKC").toLowerCase();
 const photoKey = ({set, number, name}) => set + " " + (number ?? name);
-const isPending = (lot) => ["Замовлення в закупівлі", "Очікує оплати"].includes(lot.status);
+const paidPendingLabel = "Оплачено · очікує викупу";
+const isPending = (lot) => ["Замовлення в закупівлі", "Очікує оплати", paidPendingLabel].includes(lot.status);
 const canAllocate = () => state.owner === "all" || state.owner === "free";
 const cardRows = consolidateCards(collection.rows);
 
@@ -252,8 +253,10 @@ function cardEntry(row, viewedLots) {
     actions.append(element("span","status",waitingAtWarehouse ? "Очікується на складі" : "Викуплено"));
   }
   const unpaid = pending.filter(({id})=>collection.lots[id].status === "Очікує оплати");
+  const paidPending = pending.filter(({id})=>collection.lots[id].status === paidPendingLabel);
   if (unpaid.length) actions.append(element("span","status pending","Очікує оплати"));
-  if (pending.length > unpaid.length) actions.append(element("span","status pending","У закупівлі"));
+  if (paidPending.length) actions.append(element("span","status pending",paidPendingLabel));
+  if (pending.length > unpaid.length + paidPending.length) actions.append(element("span","status pending","У закупівлі"));
   if (row.lots.length === 1) actions.append(mercariLink(firstLot));
   copy.append(actions);
   if (!row.grouped && canAllocate()) {
