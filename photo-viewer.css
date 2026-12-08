@@ -44,6 +44,8 @@ dialog { overscroll-behavior: contain; }
   backdrop-filter: blur(18px) saturate(145%);
 }
 .photo-header {
+  position: relative;
+  z-index: 1;
   width: min(100%, 900px);
   display: flex;
   align-items: center;
@@ -77,7 +79,7 @@ dialog { overscroll-behavior: contain; }
   font-size: 1.85rem;
 }
 #photo-dialog .close-photo:hover { background: #f6d78945; }
-#photo-dialog button:focus-visible, .photo-frame:focus-visible .photo-surface {
+#photo-dialog button:focus-visible, .photo-frame:focus-visible .photo-face {
   outline: 2px solid #ffe690;
   outline-offset: 3px;
 }
@@ -127,15 +129,44 @@ dialog { overscroll-behavior: contain; }
 #photo-dialog.is-card .photo-surface {
   width: 100%;
   height: 100%;
+  overflow: visible;
+  transform: translate3d(0,var(--lift, 0px),var(--depth, 0px))
+    rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) rotateZ(var(--roll, 0deg));
+  transform-style: preserve-3d;
+  pointer-events: none;
+  will-change: transform;
+}
+.photo-face-back { display: none; }
+#photo-dialog.is-card .photo-turn {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+#photo-dialog.is-card .photo-surface[data-photo-state="ready"] .photo-turn {
+  transform: rotateY(180deg);
+  animation: photo-flip .78s cubic-bezier(.34,.18,.24,1) both;
+}
+@keyframes photo-flip {
+  0%, 12% { transform: rotateY(0deg); }
+  100% { transform: rotateY(180deg); }
+}
+#photo-dialog.is-card .photo-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
   isolation: isolate;
   border-radius: 5.5% / 4%;
   box-shadow: var(--shadow-x, 0px) var(--shadow-y, 24px) 58px #100a19c7,
     0 0 0 1px #ffe9bd84;
-  transform: translate3d(0,var(--lift, 0px),var(--depth, 0px))
-    rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) rotateZ(var(--roll, 0deg));
-  pointer-events: none;
-  will-change: transform;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
+#photo-dialog.is-card .photo-face-back {
+  display: block;
+  transform: translateZ(.5px);
+}
+#photo-dialog.is-card .photo-face-front { transform: rotateY(180deg) translateZ(.5px); }
 #large-photo {
   display: block;
   width: auto;
@@ -146,34 +177,21 @@ dialog { overscroll-behavior: contain; }
   border-radius: inherit;
   pointer-events: none;
 }
-.photo-back { display: none; }
 .photo-surface:not([data-photo-state="ready"]) #large-photo { visibility: hidden; }
-#photo-dialog.is-card .photo-back {
-  position: absolute;
-  display: block;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: inherit;
-}
 @supports (width: 1cqw) {
   #large-photo { max-width: min(100cqw, 900px); max-height: calc(100cqh - 24px); }
 }
-#photo-dialog.is-card #large-photo {
-  position: relative;
-  visibility: visible;
+#photo-dialog.is-card .photo-face img {
+  display: block;
   width: 100%;
   height: 100%;
   max-width: none;
   max-height: none;
   object-fit: cover;
-  opacity: 0;
-  transition: opacity .18s ease-out;
+  border-radius: inherit;
 }
-#photo-dialog.is-card .photo-surface[data-photo-state="ready"] #large-photo { opacity: 1; }
-#photo-dialog.is-card .photo-surface::before,
-#photo-dialog.is-card .photo-surface::after {
+#photo-dialog.is-card .photo-face::before,
+#photo-dialog.is-card .photo-face::after {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -181,7 +199,7 @@ dialog { overscroll-behavior: contain; }
   border-radius: inherit;
   pointer-events: none;
 }
-#photo-dialog.is-card .photo-surface::before {
+#photo-dialog.is-card .photo-face::before {
   background: linear-gradient(118deg, transparent 12%, #a560ff 26%, #ff4fbc 33%, #ff914b 39%,
     #ffe99b 46%, #b4fb59 52%, #62f9eb 58%, #5794ff 65%, #c961f4 72%, transparent 89%);
   background-position: var(--foil-x, 50%) var(--foil-y, 50%);
@@ -190,7 +208,7 @@ dialog { overscroll-behavior: contain; }
   mix-blend-mode: screen;
   opacity: var(--foil-opacity, .12);
 }
-#photo-dialog.is-card .photo-surface::after {
+#photo-dialog.is-card .photo-face::after {
   background:
     radial-gradient(ellipse at var(--light-x, 50%) var(--light-y, 50%), #fff8e993 0%, #fff0912b 24%, transparent 57%),
     url("./anniversary-foil.png") var(--light-x, 50%) var(--light-y, 50%) / 155% auto;
@@ -222,5 +240,5 @@ dialog { overscroll-behavior: contain; }
 @media (prefers-reduced-motion: reduce) {
   #photo-dialog.is-card .photo-frame { animation: none; }
   #photo-dialog.is-card .photo-surface { transform: none; will-change: auto; }
-  #photo-dialog.is-card #large-photo { transition: none; }
+  #photo-dialog.is-card .photo-surface[data-photo-state="ready"] .photo-turn { animation: none; }
 }

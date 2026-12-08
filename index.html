@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./pikachu.css?v=2">
   <link rel="stylesheet" href="./catalog.css?v=7">
-  <link rel="stylesheet" href="./photo-viewer.css?v=10">
+  <link rel="stylesheet" href="./photo-viewer.css?v=11">
   <script defer src="./collection.js?v=8"></script>
   <script defer src="./card-photos.js?v=8"></script>
   <script defer src="./ownership.js?v=7"></script>
@@ -121,8 +121,14 @@
     <div class="photo-stage">
       <div class="photo-frame">
         <div class="photo-surface" data-photo-state="idle">
-          <img class="photo-back" src="./photos/pokemon-card-back-ja.webp" alt="" aria-hidden="true" draggable="false" width="400" height="559">
-          <img id="large-photo" alt="" decoding="async" draggable="false">
+          <div class="photo-turn">
+            <div class="photo-face photo-face-back" aria-hidden="true">
+              <img src="./photos/pokemon-card-back-ja.webp" alt="" draggable="false" width="400" height="559">
+            </div>
+            <div class="photo-face photo-face-front">
+              <img id="large-photo" alt="" decoding="async" draggable="false">
+            </div>
+          </div>
         </div>
       </div>
     </div>
