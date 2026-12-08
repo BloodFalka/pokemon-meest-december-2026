@@ -9,11 +9,11 @@
   <link rel="icon" href="./pokemon-30.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./pikachu.css?v=2">
-  <link rel="stylesheet" href="./catalog.css">
+  <link rel="stylesheet" href="./catalog.css?v=5">
   <script defer src="./collection.js?v=3"></script>
   <script defer src="./card-photos.js"></script>
-  <script defer src="./ownership.js?v=4"></script>
-  <script defer src="./app.js?v=4"></script>
+  <script defer src="./ownership.js?v=5"></script>
+  <script defer src="./app.js?v=5"></script>
 </head>
 <body>
   <header class="site-header">
@@ -119,6 +119,17 @@
     <form method="dialog"><button class="close-photo" aria-label="Закрити посилання">×</button></form>
     <h2 id="share-heading">Посилання на розподіл</h2>
     <input id="share-url" type="url" aria-label="Посилання на розподіл" readonly>
+  </dialog>
+  <dialog id="set-dialog" aria-labelledby="set-title" aria-describedby="set-description">
+    <form method="dialog">
+      <h2 id="set-title">Передати весь набір?</h2>
+      <p id="set-description"></p>
+      <div class="dialog-actions">
+        <button value="cancel" autofocus>Скасувати</button>
+        <button value="remaining">Лише нерозподілені</button>
+        <button value="assign">Передати набір</button>
+      </div>
+    </form>
   </dialog>
 </body>
 </html>

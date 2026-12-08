@@ -101,6 +101,15 @@
     return max+anton+(view === "all" ? free : 0);
   }
 
+  function copyCounts(index) {
+    return [data[2*index],data[2*index+1]];
+  }
+
+  function saveLocal() {
+    try { localStorage.setItem(storageKey,encode(data)); } catch {}
+    if (imported) history.replaceState(null,"",link("all"));
+  }
+
   async function change(keys,person,delta) {
     if (!isEditable() || !Object.hasOwn(offsets,person) || ![1,-1].includes(delta)) return false;
     const selected = keys.find((value)=>{
@@ -110,13 +119,29 @@
     });
     if (selected === undefined) return false;
     const index = stock.get(selected);
-    if (shared) {
-      const before = [data[2*index],data[2*index+1]];
-      return send({type:"change",key:selected,person,delta,before});
-    }
+    if (shared) return send({type:"change",key:selected,person,delta,before:copyCounts(index)});
     data[2*index+offsets[person]] += delta;
-    try { localStorage.setItem(storageKey,encode(data)); } catch {}
-    if (imported) history.replaceState(null,"",link("all"));
+    saveLocal();
+    return true;
+  }
+
+  function setAction(keys,person) {
+    return {type:"assign-set",person,before:[...new Set(keys)].map((key)=>[key,copyCounts(stock.get(key))])};
+  }
+
+  async function assignSet(action) {
+    if (!isEditable()) return false;
+    if (shared) return send(action);
+    const items = action.before.map(([key,before])=>[stock.get(key),before]);
+    const unchanged = items.every(([index,[max,anton]])=>data[2*index] === max && data[2*index+1] === anton);
+    if (!unchanged) return false;
+    for (const [index,[max,anton]] of items) {
+      const keepMax = action.remainingOnly ? max : 0;
+      const keepAnton = action.remainingOnly ? anton : 0;
+      data[2*index] = action.person === "max" ? limits[index]-keepAnton : keepMax;
+      data[2*index+1] = action.person === "anton" ? limits[index]-keepMax : keepAnton;
+    }
+    saveLocal();
     return true;
   }
 
@@ -218,7 +243,7 @@
   }
 
   window.cardOwnership = {
-    key,quantity,change,counts,link,initialView,people,shared,isEditable,startSync,importLocal,
+    key,quantity,change,setAction,assignSet,counts,link,initialView,people,shared,isEditable,startSync,importLocal,
     canImport:local?.some(Boolean) ?? false,totalKeys:[...stock.keys()],
   };
 })();

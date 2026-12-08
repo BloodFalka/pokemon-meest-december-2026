@@ -118,3 +118,19 @@
   .entry > .details-section > summary { padding-block: 8px; min-height: 37px; }
   .lot { grid-template-columns: 100px minmax(0,1fr); }
 }
+
+.included { overflow-anchor: none; }
+.set-actions { align-items: center; }
+.set-action-label { font-size: .77rem; font-weight: 730; color: var(--quiet); margin-right: 3px; }
+#set-dialog button { border-radius: 8px; padding: 6px 12px; min-height: 38px; }
+#set-dialog {
+  width: min(440px,calc(100% - 28px));
+  padding: 20px;
+  color: var(--ink);
+  background: linear-gradient(#fff9e2,#fff9e2) padding-box, var(--foil) border-box;
+}
+#set-dialog h2 { font-size: 1.2rem; margin: 0 0 8px; }
+#set-dialog p { margin: 0 0 16px; }
+#set-dialog .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+#set-dialog button { color: var(--ink); font-weight: 710; background: #fffdf4; border: 1px solid #d2b874; }
+#set-dialog button[value="assign"] { background: #ffdb55; border-color: #c49627; }

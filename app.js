@@ -8,12 +8,14 @@ const sortControl = document.querySelector("#sort");
 const state = { view: "cards", status: "all", owner:ownership.initialView, sort: sortControl.value, query: "" };
 const listing = document.querySelector("#listing");
 const photoDialog = document.querySelector("#photo-dialog");
+const setDialog = document.querySelector("#set-dialog");
 const currency = new Intl.NumberFormat("uk-UA", { style: "currency", currency: "USD" });
 const perCard = new Intl.NumberFormat("uk-UA", {
   style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4,
 });
 const byName = (value) => String(value ?? "").normalize("NFKC").toLowerCase();
 const photoKey = ({set, number, name}) => set + " " + (number ?? name);
+const cardEntryKey = (row) => "card|" + photoKey(row) + "|" + row.variant;
 const paidPendingLabel = "Оплачено · очікує викупу";
 const isPending = (lot) => ["Замовлення в закупівлі", "Очікує оплати", paidPendingLabel].includes(lot.status);
 const canAllocate = () => state.owner === "all" || state.owner === "free";
@@ -84,20 +86,62 @@ function ownerControls(keys, label, scope) {
 }
 
 function rerenderAllocation(focusKey = document.activeElement?.dataset.ownerAction, delta) {
-  const scroll = window.scrollY;
-  render();
+  const activeList = document.activeElement?.closest(".included");
+  render({keepOrder:true});
   if (focusKey) {
     const buttons = [...listing.querySelectorAll("button[data-owner-action]:enabled")];
     const replacement = buttons.find((button)=>button.dataset.ownerAction === focusKey)
       ?? buttons.find((button)=>button.dataset.ownerAction === focusKey.replace(/\|(-?1)$/,"|"+(-delta)));
-    replacement?.focus({preventScroll:true});
+    (replacement ?? (activeList?.isConnected && activeList))?.focus?.({preventScroll:true});
   }
-  window.scrollTo(0,scroll);
 }
 
 async function allocate(keys, person, delta) {
   const focusKey = document.activeElement?.dataset.ownerAction;
   if (await ownership.change(keys,person,delta)) rerenderAllocation(focusKey,delta);
+}
+
+function keysInLots(ids) {
+  return ids.flatMap((id)=>collection.lots[id].cards.map((card)=>ownership.key(id,card)));
+}
+
+function setControls(ids, scope, label) {
+  const keys = keysInLots(ids);
+  const {max,anton,free} = ownership.counts(keys);
+  const total = max + anton + free;
+  const group = element("div","set-actions owner-actions");
+  group.setAttribute("role","group");
+  group.setAttribute("aria-label","Розподіл усього набору " + label);
+  group.append(element("span","set-action-label","Увесь набір · " + total + " шт."));
+  for (const [person,recipient] of [["max","Максу"],["anton","Антону"]]) {
+    const reassigned = person === "max" ? anton : max;
+    const wrap = element("div","owner-person " + person);
+    const button = element("button","owner-add",recipient);
+    button.type = "button";
+    button.disabled = !ownership.isEditable() || (free + reassigned === 0);
+    button.dataset.ownerAction = scope + "|set|" + person;
+    button.setAttribute("aria-label","Передати весь набір " + recipient + " · " + label);
+    button.addEventListener("click",async()=>{
+      const action = ownership.setAction(keys,person);
+      if (reassigned) {
+        setDialog.returnValue = "cancel";
+        setDialog.querySelector('[value="remaining"]').hidden = !free;
+        setDialog.querySelector("#set-description").textContent = label + " · " + total + " шт. "
+          + "Передати " + recipient + ", включно з " + reassigned + " шт., закріпленими за іншим власником?";
+        const answer = new Promise((resolve)=>setDialog.addEventListener("close",()=>{
+          resolve(setDialog.returnValue);
+        },{once:true}));
+        setDialog.showModal();
+        const choice = await answer;
+        if (choice === "cancel") return;
+        action.remainingOnly = choice === "remaining";
+      }
+      if (await ownership.assignSet(action)) rerenderAllocation(button.dataset.ownerAction);
+    });
+    wrap.append(button);
+    group.append(wrap);
+  }
+  return group;
 }
 
 function mercariLink(lot) {
@@ -160,16 +204,15 @@ function cardIdentity(card) {
 
 function listOfCards(cards, label, className, section) {
   const details = element("details", className);
-  details.dataset.section = section;
+  details.dataset.renderKey = section;
   details.append(element("summary", "", label));
   const hasPrices = cards.some((card) => card.prices);
   const list = element("ul", "included" + (hasPrices ? " set-included" : ""));
-  if (hasPrices) {
-    list.tabIndex = 0;
-    list.setAttribute("aria-label","Карти в наборі з цінами за штуку");
-  }
+  list.tabIndex = 0;
+  if (hasPrices) list.setAttribute("aria-label","Карти в наборі з цінами за штуку");
   for (const card of cards) {
     const row = element("li");
+    row.dataset.renderKey = photoKey(card);
     row.append(cardIdentity(card));
     const counter = element("div","included-cost");
     counter.append(element("strong","",card.qty+" шт."));
@@ -186,7 +229,7 @@ function lotContents(lot, section) {
   return listOfCards(lot.cards,"Склад лота","lot-cards",section);
 }
 
-function cardsInSet(lots, viewedLots) {
+function cardsInSet(lots, viewedLots, allLots) {
   const cards = new Map();
   for (const {id} of lots) {
     const lot = viewedLots.get(id);
@@ -199,11 +242,13 @@ function cardsInSet(lots, viewedLots) {
       item.stock.push(...card.stock);
     }
   }
-  return [...cards.values()];
+  const orderedKeys = new Set(allLots.flatMap(({id})=>collection.lots[id].cards.map(photoKey)));
+  return [...orderedKeys].map((key)=>cards.get(key)).filter(Boolean);
 }
 
-function lotPanel(lot, quantity, showContents, section) {
+function lotPanel(id, lot, quantity, showContents, section) {
   const panel = element("article", "lot");
+  panel.dataset.renderKey = id;
   panel.append(photoButton(lot.photo, "Фото Mercari — " + lot.title,"lot-art"));
   const copy = element("div","lot-copy");
   copy.append(element("h3", "", lot.title),
@@ -212,6 +257,9 @@ function lotPanel(lot, quantity, showContents, section) {
     mercariLink(lot));
   if (quantity !== lot.quantity) copy.append(element("p", "", "У цьому рядку " + quantity + " шт."));
   if (lot.note) copy.append(element("p", "", lot.note));
+  if (canAllocate() && collection.lots[id].quantity > 1 && !showContents) {
+    copy.append(setControls([id],section,lot.title));
+  }
   panel.append(copy);
   if (showContents) panel.append(lotContents(lot,section));
   return panel;
@@ -224,9 +272,10 @@ function dateSpan(lots) {
 
 function cardEntry(row, viewedLots) {
   const entry = element("article", "entry" + (row.pending ? " is-pending" : ""));
+  const context = cardEntryKey(row);
+  entry.dataset.renderKey = context;
   const head = element("div", "entry-head");
   const firstLot = collection.lots[row.lots[0].id];
-  const context = "card|" + photoKey(row) + "|" + row.pending;
   const cardPhoto = photos[photoKey(row)];
   head.append(photoButton(
     cardPhoto?.url ?? firstLot.photo,
@@ -235,7 +284,7 @@ function cardEntry(row, viewedLots) {
     firstLot.photo,
   ));
   const copy = element("div","entry-copy");
-  const setCards = row.grouped ? cardsInSet(row.lots,viewedLots) : null;
+  const setCards = row.grouped ? cardsInSet(row.lots,viewedLots,row.allLots) : null;
   const copies = setCards
     ? (row.quantity === row.fullQuantity && setCards.every(({qty})=>qty === 2) ? 2 : 1)
     : row.quantity;
@@ -260,9 +309,13 @@ function cardEntry(row, viewedLots) {
   if (pending.length > unpaid.length + paidPending.length) actions.append(element("span","status pending","У закупівлі"));
   if (row.lots.length === 1) actions.append(mercariLink(firstLot));
   copy.append(actions);
-  if (!row.grouped && canAllocate()) {
-    const keys = row.lots.map(({id})=>ownership.key(id,row));
-    copy.append(ownerControls(keys,row.name,context));
+  if (canAllocate()) {
+    if (row.grouped) {
+      copy.append(setControls(row.allLots.map(({id})=>id),context,row.name));
+    } else {
+      const keys = row.lots.map(({id})=>ownership.key(id,row));
+      copy.append(ownerControls(keys,row.name,context));
+    }
   }
   const cost = element("div", "line-cost");
   cost.append(element("strong","",currency.format(row.amount)), element("span","quantity",row.quantity+" шт."));
@@ -280,12 +333,12 @@ function cardEntry(row, viewedLots) {
   }
   head.append(copy,cost);
   const detail = element("details","details-section");
-  detail.dataset.section = context + "|lots";
+  detail.dataset.renderKey = context + "|lots";
   const detailLabel = row.lots.length > 1 ? "Лоти Mercari ("+row.lots.length+")"
     : row.grouped ? "Фото й оголошення Mercari" : "Фото й склад лота";
   detail.append(element("summary","",detailLabel));
   const lots = element("div","lot-list");
-  for (const {id,quantity} of row.lots) lots.append(lotPanel(viewedLots.get(id),quantity,!row.grouped,context+"|"+id));
+  for (const {id,quantity} of row.lots) lots.append(lotPanel(id,viewedLots.get(id),quantity,!row.grouped,context+"|"+id));
   detail.append(lots);
   entry.append(head);
   if (setCards) entry.append(listOfCards(setCards,"Карти в наборі ("+setCards.length+")","details-section",context+"|set"));
@@ -296,6 +349,7 @@ function cardEntry(row, viewedLots) {
 function lotEntry(id, lot) {
   const pending = isPending(lot);
   const entry = element("article","entry lot-entry" + (pending ? " is-pending" : ""));
+  entry.dataset.renderKey = "lot|" + id;
   const head = element("div","entry-head");
   head.append(photoButton(lot.photo,"Фото Mercari — " + lot.title,"thumb-main lot-art"));
   const copy = element("div","entry-copy");
@@ -305,6 +359,9 @@ function lotEntry(id, lot) {
   const actions = element("div","lot-actions");
   actions.append(mercariLink(lot));
   copy.append(actions);
+  if (canAllocate() && collection.lots[id].quantity > 1) {
+    copy.append(setControls([id],entry.dataset.renderKey,lot.title));
+  }
   const cost = element("div","line-cost");
   cost.append(element("strong","",currency.format(lot.amount)), element("span","quantity",lot.quantity+" шт."),
     element("span","unit",perCard.format(lot.unit)+" / карта"));
@@ -347,15 +404,57 @@ function viewedRow(row, lots) {
     const quantity = row.grouped ? lot.quantity : lot.cards.find((card)=>photoKey(card) === photoKey(row))?.qty ?? 0;
     return {id,quantity};
   }).filter(({quantity})=>quantity>0);
-  return {...row,lots:refs,fullQuantity:row.quantity,
+  return {...row,lots:refs,allLots:row.lots,fullQuantity:row.quantity,
     pending:refs.every(({id})=>isPending(lots.get(id))),
     quantity:refs.reduce((sum,{quantity})=>sum+quantity,0),
     amount:refs.reduce((sum,{id,quantity})=>sum+quantity*lots.get(id).unit,0)};
 }
 
-function render() {
-  const open = new Map([...listing.querySelectorAll("details[open][data-section]")]
-    .map((detail)=>[detail.dataset.section, detail.querySelector(":scope > .included")?.scrollTop ?? 0]));
+const renderKey = (node) => node.dataset.renderKey ?? node.tagName;
+
+function updateChildren(parent, nextChildren, keepPosition) {
+  const desired = [...nextChildren];
+  const current = new Map([...parent.children].map((node)=>[renderKey(node),node]));
+  const keys = new Set(desired.map(renderKey));
+  const scrollList = keepPosition && parent.matches(".included") && parent.scrollTop > 0;
+  const listTop = scrollList ? parent.getBoundingClientRect().top : 0;
+  const anchor = scrollList && [...current.values()].find((node)=>
+    keys.has(renderKey(node)) && node.getBoundingClientRect().bottom > listTop);
+  const anchorTop = anchor ? anchor.getBoundingClientRect().top - listTop : 0;
+  for (const [key,node] of current) if (!keys.has(key)) node.remove();
+
+  let cursor = parent.firstElementChild;
+  for (const next of desired) {
+    const node = current.get(renderKey(next)) ?? next;
+    if (node !== cursor) parent.insertBefore(node,cursor);
+    if (node === next || node.isEqualNode(next)) {
+      cursor = node.nextElementSibling;
+    } else if (node.matches(".entry, .lot-list, .lot, details, .included")) {
+      node.className = next.className;
+      updateChildren(node,next.children,keepPosition);
+      cursor = node.nextElementSibling;
+    } else if (node.matches("summary")) {
+      node.textContent = next.textContent;
+      cursor = node.nextElementSibling;
+    } else {
+      node.replaceWith(next);
+      cursor = next.nextElementSibling;
+    }
+  }
+  if (anchor) {
+    const row = [...parent.children].find((node)=>renderKey(node) === renderKey(anchor));
+    parent.scrollTop += row.getBoundingClientRect().top - parent.getBoundingClientRect().top - anchorTop;
+  }
+}
+
+function render({keepOrder = false} = {}) {
+  const previousOrder = new Map([...listing.children].map((node,index)=>[renderKey(node),index]));
+  function order(items, key, amount, date) {
+    const result = sorted(items,amount,date);
+    if (!keepOrder) return result;
+    const placement = (item) => previousOrder.get(key(item)) ?? previousOrder.size;
+    return [...result].sort((a,b)=>placement(a)-placement(b));
+  }
   const projected = new Map(lotEntries.map(([id,lot])=>[id,viewedLot(id,lot)]));
   const visible = new Map([...projected].filter(([,lot])=>
     state.status === "all" || isPending(lot) === (state.status === "pending")));
@@ -366,24 +465,28 @@ function render() {
       row.name,row.set,row.number,row.variant,
       ...(row.grouped ? row.lots.flatMap(({id}) => visible.get(id).cards.flatMap((card) => [card.name,card.number])) : []),
     ]));
-    for (const row of sorted(shown,(row)=>row.amount,(row)=>dateSpan(row.lots).last)) results.append(cardEntry(row,visible));
+    for (const row of order(shown,cardEntryKey,(row)=>row.amount,(row)=>dateSpan(row.lots).last)) {
+      results.append(cardEntry(row,visible));
+    }
   } else {
     shown = [...visible].filter(([,lot])=>lot.quantity && matches([
       lot.title,...lot.cards.flatMap((card)=>[card.set,card.number,card.name]),
     ]));
-    for (const [id,lot] of sorted(shown,([,lot])=>lot.amount,([,lot])=>lot.day)) results.append(lotEntry(id,lot));
+    for (const [id,lot] of order(shown,([id])=>"lot|"+id,([,lot])=>lot.amount,([,lot])=>lot.day)) {
+      results.append(lotEntry(id,lot));
+    }
   }
   if (!shown.length) results.append(element("p","empty","За цими умовами карт не знайдено."));
-  for (const detail of results.querySelectorAll("details[data-section]")) detail.open = open.has(detail.dataset.section);
-  listing.replaceChildren(results);
-  for (const detail of listing.querySelectorAll("details[open][data-section]")) {
-    const list = detail.querySelector(":scope > .included");
-    if (list) list.scrollTop = open.get(detail.dataset.section);
-  }
+  const nextKeys = new Set([...results.children].map(renderKey));
+  const anchor = keepOrder && window.scrollY > 0 && [...listing.children].find((node)=>
+    nextKeys.has(renderKey(node)) && node.getBoundingClientRect().bottom > 0);
+  const anchorTop = anchor ? anchor.getBoundingClientRect().top : 0;
+  updateChildren(listing,results.children,keepOrder);
   document.querySelector("#result-count").textContent = "Результатів " + shown.length;
   const {max,anton,free} = ownership.counts(ownership.totalKeys);
   document.querySelector("#owner-count").textContent = "Розподілено "+(max+anton)+" із "+(max+anton+free)+" карт";
   renderOverview([...projected.values()]);
+  if (anchor) window.scrollBy(0,anchor.getBoundingClientRect().top-anchorTop);
 }
 
 function connectSwitch(attribute) {
