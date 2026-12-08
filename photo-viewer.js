@@ -28,6 +28,7 @@
   const surface = dialog.querySelector(".photo-surface");
   const image = dialog.querySelector("#large-photo");
   const caption = dialog.querySelector("#photo-caption");
+  const photoStatus = dialog.querySelector("#photo-status");
   const hint = dialog.querySelector("#photo-hint");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const touchScreen = window.matchMedia("(any-pointer: coarse)");
@@ -188,6 +189,11 @@
     if (event.target === dialog || event.target === stage) dialog.close();
   });
   dialog.addEventListener("close",()=>{
+    if (dialog.open) return;
+    ++openSequence;
+    image.removeAttribute("src");
+    image.alt = "";
+    setPhotoState("idle");
     stopSensor();
     stopAnimation();
     dragId = null;
@@ -204,19 +210,42 @@
     paintPose();
   });
 
+  function setPhotoState(state) {
+    surface.dataset.photoState = state;
+    const loading = state === "loading";
+    const isCard = dialog.classList.contains("is-card");
+    stage.setAttribute("aria-busy",String(loading));
+    photoStatus.classList.toggle("visually-hidden",loading && isCard);
+    photoStatus.textContent = loading ? "Завантажую фото…"
+      : state === "failed" ? "Не вдалося завантажити фото." : "";
+  }
+
+  async function loadPhoto(src,sequence) {
+    image.src = src;
+    try {
+      await image.decode();
+    } catch {
+      if (dialog.open && sequence === openSequence) setPhotoState("failed");
+      return;
+    }
+    if (dialog.open && sequence === openSequence) setPhotoState("ready");
+  }
+
   function open(src,label,isCard) {
+    const sequence = ++openSequence;
     dialog.classList.toggle("is-card",isCard);
     frame.tabIndex = isCard ? 0 : -1;
     if (isCard) frame.setAttribute("aria-label","Нахил карти клавішами зі стрілками");
     else frame.removeAttribute("aria-label");
     caption.textContent = label.replace(/^(Зображення карти |Фото (лота )?Mercari [—–-] )/u,"");
     image.alt = label;
-    image.src = src;
+    setPhotoState("loading");
     hint.textContent = isCard && !reducedMotion.matches
       ? (touchScreen.matches ? "Проведи пальцем по карті" : "Рухай курсором над картою")
       : "";
     dialog.showModal();
-    if (isCard) void enableSensor(++openSequence);
+    if (isCard) void enableSensor(sequence);
+    void loadPhoto(src,sequence);
   }
 
   window.photoViewer = {open};
