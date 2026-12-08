@@ -120,6 +120,17 @@
 }
 
 .included { overflow-anchor: none; }
+.owner-actions:empty { display: none; }
+.owner-badge {
+  padding: 2px 7px;
+  color: var(--person-ink);
+  background: var(--person-bg);
+  border: 1px solid var(--person-border);
+  border-radius: 6px;
+  font-size: .78rem;
+  font-weight: 700;
+}
+.owner-switch button:disabled { opacity: .56; cursor: default; }
 .set-actions { align-items: center; }
 .set-action-label { font-size: .77rem; font-weight: 730; color: var(--quiet); margin-right: 3px; }
 #set-dialog button { border-radius: 8px; padding: 6px 12px; min-height: 38px; }

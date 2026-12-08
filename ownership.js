@@ -4,7 +4,6 @@
   const storageKey = "pokemon-december-2026-owners-v1";
   const people = {max:"Макс",anton:"Антон"};
   const offsets = {max:0,anton:1};
-  const modes = new Set(["all","max","anton","assigned","free"]);
   const stock = new Map();
   const lots = new Map();
   const limits = [];
@@ -45,17 +44,6 @@
     }
   }
 
-  function encode(data) {
-    const groups = [];
-    for (const [id,{start,length}] of lots) {
-      const values = data.subarray(2*start,2*(start+length));
-      if (!values.some(Boolean)) continue;
-      const encoded = btoa(String.fromCharCode(...values)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
-      groups.push(id+"~"+encoded);
-    }
-    return groups.join(".");
-  }
-
   function fromStorage() {
     try { return decode(localStorage.getItem(storageKey)); }
     catch { return null; }
@@ -65,21 +53,21 @@
   const imported = decode(params.get("розподіл"));
   const local = imported ?? fromStorage();
   const shareKey = params.get("shared");
-  const shared = /^[A-Za-z0-9_-]{32}$/.test(shareKey ?? "");
+  const hasEditKey = /^[A-Za-z0-9_-]{32}$/.test(shareKey ?? "");
   window.addEventListener("hashchange",()=>{
     if (new URLSearchParams(location.hash.slice(1)).get("shared") !== shareKey) location.reload();
   });
-  const data = shared || !local ? new Uint8Array(2*limits.length) : local;
+  const data = new Uint8Array(2*limits.length);
   const endpoint = "https://pokemon-meest-shared.abiboblf.chatgpt.site/distribution";
   const publicCatalog = "https://bloodfalka.github.io/pokemon-meest-december-2026/";
-  const requested = params.get("перегляд");
-  const initialView = (imported || shared) && modes.has(requested) ? requested : "all";
   let revision = -1;
+  let editable = false;
   let requestInProgress = false;
   let polling = false;
   let announce = () => {};
-  const isEditable = () => !shared || revision >= 0;
-  const synced = "Спільний розподіл · Синхронізовано";
+  const isReady = () => revision >= 0;
+  const isEditable = () => isReady() && editable;
+  const syncLabel = () => editable ? "Спільний розподіл · Синхронізовано" : "Спільний розподіл · Перегляд";
 
   function counts(keys) {
     const result = {max:0,anton:0,free:0};
@@ -105,11 +93,6 @@
     return [data[2*index],data[2*index+1]];
   }
 
-  function saveLocal() {
-    try { localStorage.setItem(storageKey,encode(data)); } catch {}
-    if (imported) history.replaceState(null,"",link("all"));
-  }
-
   async function change(keys,person,delta) {
     if (!isEditable() || !Object.hasOwn(offsets,person) || ![1,-1].includes(delta)) return false;
     const selected = keys.find((value)=>{
@@ -119,37 +102,15 @@
     });
     if (selected === undefined) return false;
     const index = stock.get(selected);
-    if (shared) return send({type:"change",key:selected,person,delta,before:copyCounts(index)});
-    data[2*index+offsets[person]] += delta;
-    saveLocal();
-    return true;
+    return send({type:"change",key:selected,person,delta,before:copyCounts(index)});
   }
 
   function setAction(keys,person) {
     return {type:"assign-set",person,before:[...new Set(keys)].map((key)=>[key,copyCounts(stock.get(key))])};
   }
 
-  async function assignSet(action) {
-    if (!isEditable()) return false;
-    if (shared) return send(action);
-    const items = action.before.map(([key,before])=>[stock.get(key),before]);
-    const unchanged = items.every(([index,[max,anton]])=>data[2*index] === max && data[2*index+1] === anton);
-    if (!unchanged) return false;
-    for (const [index,[max,anton]] of items) {
-      const keepMax = action.remainingOnly ? max : 0;
-      const keepAnton = action.remainingOnly ? anton : 0;
-      data[2*index] = action.person === "max" ? limits[index]-keepAnton : keepMax;
-      data[2*index+1] = action.person === "anton" ? limits[index]-keepMax : keepAnton;
-    }
-    saveLocal();
-    return true;
-  }
-
-  function link(view) {
-    if (shared) return publicCatalog + "#shared=" + shareKey;
-    const url = new URL(location.href);
-    url.hash = new URLSearchParams({"розподіл":encode(data),"перегляд":view}).toString();
-    return url.href;
+  function editLink() {
+    return publicCatalog + "#shared=" + shareKey;
   }
 
   function setBoard(board) {
@@ -166,19 +127,26 @@
   }
 
   async function request(action) {
-    const headers = {Authorization:"Bearer " + shareKey};
+    const headers = {};
+    if (hasEditKey) headers.Authorization = "Bearer " + shareKey;
     if (action) headers["Content-Type"] = "application/json";
-    const response = await fetch(endpoint, {
-      method: action ? "POST" : "GET",
-      headers,
-      body: action ? JSON.stringify(action) : undefined,
-      cache: "no-store",
-      credentials: "omit",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (response.status === 401) throw new Error("Недійсне посилання на спільний розподіл");
-    if (!response.ok && response.status !== 409) throw new Error("Спільний розподіл тимчасово недоступний");
-    return {board:await response.json(),conflict:response.status === 409};
+    const controller = new AbortController();
+    const timeout = window.setTimeout(()=>controller.abort(),8000);
+    try {
+      const response = await fetch(endpoint, {
+        method: action ? "POST" : "GET",
+        headers,
+        body: action ? JSON.stringify(action) : undefined,
+        cache: "no-store",
+        credentials: "omit",
+        signal: controller.signal,
+      });
+      if (response.status === 401) throw new Error("Недійсне посилання на спільний розподіл");
+      if (!response.ok && response.status !== 409) throw new Error("Спільний розподіл тимчасово недоступний");
+      return {board:await response.json(),conflict:response.status === 409};
+    } finally {
+      window.clearTimeout(timeout);
+    }
   }
 
   async function refresh(force = false) {
@@ -187,12 +155,14 @@
     try {
       const {board} = await request();
       if (requestInProgress) return;
+      const permissionChanged = editable !== (board.editable === true);
+      editable = board.editable === true;
       const changed = setBoard(board);
-      if (changed || lastRefreshFailed) announce(synced,changed);
+      if (changed || permissionChanged || lastRefreshFailed) announce(syncLabel(),changed || permissionChanged);
       lastRefreshFailed = false;
     } catch (error) {
       lastRefreshFailed = true;
-      if (!requestInProgress) announce(error.name === "TypeError" || error.name === "TimeoutError"
+      if (!requestInProgress) announce(error.name === "TypeError" || error.name === "AbortError"
         ? "Спільний розподіл тимчасово недоступний" : error.message,false);
     } finally {
       polling = false;
@@ -222,7 +192,7 @@
       }
       const message = action.type === "import" && board.skipped
         ? "Перенесено вільні позиції. Наявний розподіл збережено."
-        : synced;
+        : syncLabel();
       announce(message,false);
       return true;
     } catch {
@@ -243,7 +213,7 @@
   }
 
   window.cardOwnership = {
-    key,quantity,change,setAction,assignSet,counts,link,initialView,people,shared,isEditable,startSync,importLocal,
+    key,quantity,change,setAction,assignSet:send,counts,editLink,people,isReady,isEditable,startSync,importLocal,
     canImport:local?.some(Boolean) ?? false,totalKeys:[...stock.keys()],
   };
 })();

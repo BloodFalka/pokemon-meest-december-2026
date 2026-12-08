@@ -9,11 +9,11 @@
   <link rel="icon" href="./pokemon-30.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./pikachu.css?v=2">
-  <link rel="stylesheet" href="./catalog.css?v=5">
+  <link rel="stylesheet" href="./catalog.css?v=7">
   <script defer src="./collection.js?v=3"></script>
   <script defer src="./card-photos.js"></script>
-  <script defer src="./ownership.js?v=5"></script>
-  <script defer src="./app.js?v=6"></script>
+  <script defer src="./ownership.js?v=7"></script>
+  <script defer src="./app.js?v=7"></script>
 </head>
 <body>
   <header class="site-header">
@@ -54,17 +54,17 @@
           <h2>Кому належать карти</h2>
           <div class="owner-switch" role="group" aria-label="Показати карти власника">
             <button type="button" data-owner="all" aria-pressed="true">Усі карти</button>
-            <button type="button" data-owner="max" aria-pressed="false">Макс</button>
-            <button type="button" data-owner="anton" aria-pressed="false">Антон</button>
-            <button type="button" data-owner="assigned" aria-pressed="false">Обидва</button>
-            <button type="button" data-owner="free" aria-pressed="false">Нерозподілені</button>
+            <button type="button" data-owner="max" aria-pressed="false" disabled>Макс</button>
+            <button type="button" data-owner="anton" aria-pressed="false" disabled>Антон</button>
+            <button type="button" data-owner="assigned" aria-pressed="false" disabled>Обидва</button>
+            <button type="button" data-owner="free" aria-pressed="false" disabled>Нерозподілені</button>
           </div>
         </div>
         <div class="owner-share">
           <p id="owner-count"></p>
           <p id="sync-status" role="status" hidden></p>
           <button type="button" id="import-owners" hidden>Перенести розподіл із цього браузера</button>
-          <button type="button" id="share-owners" hidden>Копіювати спільне посилання</button>
+          <button type="button" id="share-owners" hidden>Копіювати посилання для редагування</button>
           <span id="share-result" role="status"></span>
         </div>
       </div>
