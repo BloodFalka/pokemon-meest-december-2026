@@ -16,6 +16,29 @@ const byName = (value) => String(value ?? "").normalize("NFKC").toLowerCase();
 const photoKey = ({set, number, name}) => set + " " + (number ?? name);
 const isPending = (lot) => ["Замовлення в закупівлі", "Очікує оплати"].includes(lot.status);
 const canAllocate = () => state.owner === "all" || state.owner === "free";
+const cardRows = consolidateCards(collection.rows);
+
+function consolidateCards(rows) {
+  const standalone = new Map();
+  const result = [];
+  for (const row of rows) {
+    if (row.grouped) {
+      result.push(row);
+      continue;
+    }
+    const key = photoKey(row) + "|" + row.variant;
+    const existing = standalone.get(key);
+    if (existing) {
+      existing.lots.push(...row.lots);
+      existing.quantity += row.quantity;
+    } else {
+      const card = {...row, lots:[...row.lots]};
+      standalone.set(key,card);
+      result.push(card);
+    }
+  }
+  return result;
+}
 
 function element(tag, className, label) {
   const node = document.createElement(tag);
@@ -24,9 +47,9 @@ function element(tag, className, label) {
   return node;
 }
 
-function cardTitle(tag, name, hasTwo) {
+function cardTitle(tag, name, copies) {
   const title = element(tag,"",name);
-  if (hasTwo) title.append(" ",element("span","copy-count","×2"));
+  if (copies > 1) title.append(" ",element("span","copy-count","×"+copies));
   return title;
 }
 
@@ -40,7 +63,7 @@ function ownerControls(keys, label, scope) {
     const group = element("div","owner-person "+person);
     const add = element("button","owner-add",name+(counts[person] ? " "+counts[person] : " +"));
     add.type = "button";
-    add.disabled = !free;
+    add.disabled = !free || !ownership.isEditable();
     add.setAttribute("aria-label","Додати "+label+" для "+name);
     add.dataset.ownerAction = scope + "|" + label + "|" + person + "|1";
     add.addEventListener("click",()=>allocate(keys,person,1));
@@ -48,6 +71,7 @@ function ownerControls(keys, label, scope) {
     if (counts[person]) {
       const remove = element("button","owner-remove","−");
       remove.type = "button";
+      remove.disabled = !ownership.isEditable();
       remove.setAttribute("aria-label","Зняти одну копію "+label+" для "+name);
       remove.dataset.ownerAction = scope + "|" + label + "|" + person + "|-1";
       remove.addEventListener("click",()=>allocate(keys,person,-1));
@@ -58,16 +82,21 @@ function ownerControls(keys, label, scope) {
   return row;
 }
 
-function allocate(keys, person, delta) {
-  if (!ownership.change(keys,person,delta)) return;
-  const focusKey = document.activeElement?.dataset.ownerAction;
+function rerenderAllocation(focusKey = document.activeElement?.dataset.ownerAction, delta) {
   const scroll = window.scrollY;
   render();
-  const buttons = [...listing.querySelectorAll("button[data-owner-action]:enabled")];
-  const replacement = buttons.find((button)=>button.dataset.ownerAction === focusKey)
-    ?? buttons.find((button)=>button.dataset.ownerAction === focusKey?.replace(/\|(-?1)$/,"|"+(-delta)));
-  replacement?.focus({preventScroll:true});
+  if (focusKey) {
+    const buttons = [...listing.querySelectorAll("button[data-owner-action]:enabled")];
+    const replacement = buttons.find((button)=>button.dataset.ownerAction === focusKey)
+      ?? buttons.find((button)=>button.dataset.ownerAction === focusKey.replace(/\|(-?1)$/,"|"+(-delta)));
+    replacement?.focus({preventScroll:true});
+  }
   window.scrollTo(0,scroll);
+}
+
+async function allocate(keys, person, delta) {
+  const focusKey = document.activeElement?.dataset.ownerAction;
+  if (await ownership.change(keys,person,delta)) rerenderAllocation(focusKey,delta);
 }
 
 function mercariLink(lot) {
@@ -122,7 +151,7 @@ function cardIdentity(card) {
   const image = photos[photoKey(card)];
   if (image) name.append(photoButton(image.url,"Зображення карти "+card.name+(card.number ? " "+card.number : ""),"thumb-small"));
   const copy = element("div");
-  copy.append(cardTitle("strong",card.name,card.qty === 2),element("span","card-number",card.set+" "+(card.number ?? "без номера")));
+  copy.append(cardTitle("strong",card.name,card.qty),element("span","card-number",card.set+" "+(card.number ?? "без номера")));
   name.append(copy);
   return name;
 }
@@ -205,8 +234,10 @@ function cardEntry(row, viewedLots) {
   ));
   const copy = element("div");
   const setCards = row.grouped ? cardsInSet(row.lots,viewedLots) : null;
-  const hasTwo = setCards ? row.quantity === row.fullQuantity && setCards.every(({qty})=>qty === 2) : row.quantity === 2;
-  copy.append(cardTitle("h2",row.name,hasTwo));
+  const copies = setCards
+    ? (row.quantity === row.fullQuantity && setCards.every(({qty})=>qty === 2) ? 2 : 1)
+    : row.quantity;
+  copy.append(cardTitle("h2",row.name,copies));
   const meta = element("p", "meta");
   const {first,last} = dateSpan(row.lots);
   const date = first === last ? last + " грудня" : first + "–" + last + " грудня";
@@ -319,14 +350,15 @@ function viewedRow(row, lots) {
 }
 
 function render() {
-  const open = new Set([...listing.querySelectorAll("details[open][data-section]")].map((detail)=>detail.dataset.section));
+  const open = new Map([...listing.querySelectorAll("details[open][data-section]")]
+    .map((detail)=>[detail.dataset.section, detail.querySelector(":scope > .included")?.scrollTop ?? 0]));
   const projected = new Map(lotEntries.map(([id,lot])=>[id,viewedLot(id,lot)]));
   const visible = new Map([...projected].filter(([,lot])=>
     state.status === "all" || isPending(lot) === (state.status === "pending")));
   let shown;
   const results = document.createDocumentFragment();
   if (state.view === "cards") {
-    shown = collection.rows.map((row)=>viewedRow(row,visible)).filter((row) => row.quantity && matches([
+    shown = cardRows.map((row)=>viewedRow(row,visible)).filter((row) => row.quantity && matches([
       row.name,row.set,row.number,row.variant,
       ...(row.grouped ? row.lots.flatMap(({id}) => visible.get(id).cards.flatMap((card) => [card.name,card.number])) : []),
     ]));
@@ -340,6 +372,10 @@ function render() {
   if (!shown.length) results.append(element("p","empty","За цими умовами карт не знайдено."));
   for (const detail of results.querySelectorAll("details[data-section]")) detail.open = open.has(detail.dataset.section);
   listing.replaceChildren(results);
+  for (const detail of listing.querySelectorAll("details[open][data-section]")) {
+    const list = detail.querySelector(":scope > .included");
+    if (list) list.scrollTop = open.get(detail.dataset.section);
+  }
   document.querySelector("#result-count").textContent = "Результатів " + shown.length;
   const {max,anton,free} = ownership.counts(ownership.totalKeys);
   document.querySelector("#owner-count").textContent = "Розподілено "+(max+anton)+" із "+(max+anton+free)+" карт";
@@ -431,6 +467,27 @@ document.querySelector("#share-owners").addEventListener("click",async()=>{
     field.select();
   }
 });
+
+const syncStatus = document.querySelector("#sync-status");
+const importOwners = document.querySelector("#import-owners");
+if (ownership.shared) {
+  syncStatus.hidden = false;
+  importOwners.hidden = !ownership.canImport;
+  document.querySelector("#share-owners").textContent = "Копіювати спільне посилання";
+  ownership.startSync((message, changed) => {
+    syncStatus.textContent = message;
+    if (changed) rerenderAllocation();
+  });
+  importOwners.addEventListener("click", async () => {
+    if (await ownership.importLocal()) {
+      importOwners.hidden = true;
+      rerenderAllocation();
+    }
+  });
+} else {
+  syncStatus.hidden = false;
+  syncStatus.textContent = "Розподіл у цьому браузері";
+}
 
 function renderOverview(lots) {
   for (const [label,rows] of [

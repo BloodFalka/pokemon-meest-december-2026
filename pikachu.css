@@ -152,3 +152,93 @@ dialog::backdrop { background: #241716b7; }
 @media (prefers-reduced-motion: reduce) {
   .brand:hover .brand-emblem::after { animation: none; }
 }
+
+/* Anniversary foil keeps the glitter outside the catalogue surfaces. */
+body {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 16% 17%, #ffdd79a8, transparent 35rem),
+    radial-gradient(ellipse at 90% 30%, #ecd1ffc9, transparent 52rem),
+    radial-gradient(ellipse at 5% 63%, #ffceebbd, transparent 53rem),
+    radial-gradient(ellipse at 92% 72%, #bfecebac, transparent 52rem),
+    #fff8e4;
+}
+body::before {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background:
+    url("./anniversary-foil.png") top center / 570px auto repeat,
+    linear-gradient(129deg, #ffde529f 3%, #ffc1e5ae 30%, #fffdf3 48%, #b3e7ffd2 67%, #fff09b8f 93%);
+  opacity: .65;
+  mask-image: linear-gradient(90deg, #000 2%, #0006 29%, #0004 55%, #0009 78%, #000 98%);
+}
+.site-header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-block-end: 3px solid #c88717;
+  background:
+    linear-gradient(90deg, #ffe071ef, #fff0a48c 27%, #fff0a029 43%, #f6b0ee4a 70%, #ffda527d),
+    url("./anniversary-foil.png") 50% 42% / 580px auto repeat,
+    linear-gradient(110deg, #f6a51b, #ffed66 29%, #fbbbda 51%, #ad93e0 69%, #d9faff 80%, #ffd734 95%);
+  box-shadow: 0 3px 0 #d49e4b45, inset 0 1px #fff8c9;
+}
+.site-header::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(112deg, #fff6c931, transparent 28%, #fffbd1b0 44%, #ffffffd0 49%, #ffbaff65 54%, transparent 69%);
+  background-size: 220% 100%;
+  background-position: 155% 0;
+  mix-blend-mode: screen;
+  animation: anniversary-shine 11s ease-in-out infinite;
+}
+.site-header::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background: url("./anniversary-foil.png") 28px 57% / 430px auto repeat;
+  mix-blend-mode: screen;
+  opacity: .45;
+  animation: foil-glitter 6s ease-in-out infinite alternate;
+  mask-image: linear-gradient(90deg, transparent, #000 31%, #000 89%, transparent);
+}
+@keyframes anniversary-shine {
+  0%, 16% { background-position: 150% 0; }
+  69%, 100% { background-position: -45% 0; }
+}
+@keyframes foil-glitter {
+  from { opacity: .25; }
+  to { opacity: .82; }
+}
+.masthead { min-height: 81px; }
+.brand {
+  padding: 5px 13px 5px 5px;
+  border: 1px solid #ffe89b;
+  border-radius: 15px;
+  background: #fff8dce3;
+}
+.intro .as-of, .intro .overline { color: #613b22; }
+.owner-share [hidden] { display: none; }
+#sync-status { margin: 0 0 5px; font-size: .82rem; font-weight: 690; color: #5e3b24; }
+#import-owners {
+  margin: 0 5px 5px 0;
+  border-radius: 8px;
+  border: 1px solid #d4ad60;
+  padding: 5px 9px;
+  background: #fff8dc;
+  color: var(--ink);
+  font-size: .83rem;
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-header::before, .site-header::after { animation: none; }
+}

@@ -63,9 +63,20 @@
 
   const params = new URLSearchParams(location.hash.slice(1));
   const imported = decode(params.get("розподіл"));
-  const data = imported ?? fromStorage() ?? new Uint8Array(2*limits.length);
+  const local = imported ?? fromStorage();
+  const shareKey = params.get("shared");
+  const shared = /^[A-Za-z0-9_-]{32}$/.test(shareKey ?? "");
+  const data = shared || !local ? new Uint8Array(2*limits.length) : local;
+  const endpoint = "https://pokemon-meest-shared.abiboblf.chatgpt.site/distribution";
+  const publicCatalog = "https://bloodfalka.github.io/pokemon-meest-december-2026/";
   const requested = params.get("перегляд");
-  const initialView = imported && modes.has(requested) ? requested : "all";
+  const initialView = (imported || shared) && modes.has(requested) ? requested : "all";
+  let revision = -1;
+  let requestInProgress = false;
+  let polling = false;
+  let announce = () => {};
+  const isEditable = () => !shared || revision >= 0;
+  const synced = "Спільний розподіл · Синхронізовано";
 
   function counts(keys) {
     const result = {max:0,anton:0,free:0};
@@ -87,13 +98,19 @@
     return max+anton+(view === "all" ? free : 0);
   }
 
-  function change(keys,person,delta) {
-    if (!Object.hasOwn(offsets,person) || ![1,-1].includes(delta)) return false;
-    const index = keys.map((value)=>stock.get(value)).find((i)=>{
+  async function change(keys,person,delta) {
+    if (!isEditable() || !Object.hasOwn(offsets,person) || ![1,-1].includes(delta)) return false;
+    const selected = keys.find((value)=>{
+      const i = stock.get(value);
       if (i === undefined) return false;
       return delta === 1 ? data[2*i]+data[2*i+1]<limits[i] : data[2*i+offsets[person]]>0;
     });
-    if (index === undefined) return false;
+    if (selected === undefined) return false;
+    const index = stock.get(selected);
+    if (shared) {
+      const before = [data[2*index],data[2*index+1]];
+      return send({type:"change",key:selected,person,delta,before});
+    }
     data[2*index+offsets[person]] += delta;
     try { localStorage.setItem(storageKey,encode(data)); } catch {}
     if (imported) history.replaceState(null,"",link("all"));
@@ -101,10 +118,104 @@
   }
 
   function link(view) {
+    if (shared) return publicCatalog + "#shared=" + shareKey;
     const url = new URL(location.href);
     url.hash = new URLSearchParams({"розподіл":encode(data),"перегляд":view}).toString();
     return url.href;
   }
 
-  window.cardOwnership = {key,quantity,change,counts,link,initialView,people,totalKeys:[...stock.keys()]};
+  function setBoard(board) {
+    if (!Number.isSafeInteger(board.revision) || board.revision <= revision || !board.assignments) return false;
+    data.fill(0);
+    for (const [key,copies] of Object.entries(board.assignments)) {
+      const index = stock.get(key);
+      if (index === undefined) continue;
+      data[2*index] = copies[0];
+      data[2*index+1] = copies[1];
+    }
+    revision = board.revision;
+    return true;
+  }
+
+  async function request(action) {
+    const headers = {Authorization:"Bearer " + shareKey};
+    if (action) headers["Content-Type"] = "application/json";
+    const response = await fetch(endpoint, {
+      method: action ? "POST" : "GET",
+      headers,
+      body: action ? JSON.stringify(action) : undefined,
+      cache: "no-store",
+      credentials: "omit",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (response.status === 401) throw new Error("Недійсне посилання на спільний розподіл");
+    if (!response.ok && response.status !== 409) throw new Error("Спільний розподіл тимчасово недоступний");
+    return {board:await response.json(),conflict:response.status === 409};
+  }
+
+  async function refresh(force = false) {
+    if ((!force && document.hidden) || requestInProgress || polling) return;
+    polling = true;
+    try {
+      const {board} = await request();
+      if (requestInProgress) return;
+      const changed = setBoard(board);
+      if (changed || lastRefreshFailed) announce(synced,changed);
+      lastRefreshFailed = false;
+    } catch (error) {
+      lastRefreshFailed = true;
+      if (!requestInProgress) announce(error.name === "TypeError" || error.name === "TimeoutError"
+        ? "Спільний розподіл тимчасово недоступний" : error.message,false);
+    } finally {
+      polling = false;
+    }
+  }
+
+  let lastRefreshFailed = false;
+  function startSync(onUpdate) {
+    announce = onUpdate;
+    announce("Підключаю спільний розподіл…",false);
+    document.addEventListener("visibilitychange",()=>refresh());
+    window.addEventListener("focus",()=>refresh());
+    window.setInterval(refresh,4500);
+    void refresh(true);
+  }
+
+  async function send(action) {
+    if (!isEditable() || requestInProgress) return false;
+    requestInProgress = true;
+    announce("Зберігаю розподіл…",false);
+    try {
+      const {board,conflict} = await request(action);
+      const changed = setBoard(board);
+      if (conflict) {
+        announce("Розподіл уже змінився. Перевір і повтори дію.",changed);
+        return false;
+      }
+      const message = action.type === "import" && board.skipped
+        ? "Перенесено вільні позиції. Наявний розподіл збережено."
+        : synced;
+      announce(message,false);
+      return true;
+    } catch {
+      announce("Не вдалося підтвердити збереження. Перевір стан перед повтором.",false);
+      return false;
+    } finally {
+      requestInProgress = false;
+    }
+  }
+
+  function importLocal() {
+    const assignments = {};
+    if (local) for (const [key,index] of stock) {
+      const copies = [local[2*index],local[2*index+1]];
+      if (copies.some(Boolean)) assignments[key] = copies;
+    }
+    return send({type:"import",assignments});
+  }
+
+  window.cardOwnership = {
+    key,quantity,change,counts,link,initialView,people,shared,isEditable,startSync,importLocal,
+    canImport:local?.some(Boolean) ?? false,totalKeys:[...stock.keys()],
+  };
 })();
