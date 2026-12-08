@@ -1,0 +1,110 @@
+"use strict";
+
+(() => {
+  const storageKey = "pokemon-december-2026-owners-v1";
+  const people = {max:"Макс",anton:"Антон"};
+  const offsets = {max:0,anton:1};
+  const modes = new Set(["all","max","anton","assigned","free"]);
+  const stock = new Map();
+  const lots = new Map();
+  const limits = [];
+  const key = (id,card) => id+"|"+card.set+"|"+(card.number ?? card.name);
+  for (const [id,lot] of Object.entries(window.pokemonCollection.lots)) {
+    const start = limits.length;
+    for (const card of lot.cards) {
+      stock.set(key(id,card),limits.length);
+      limits.push(card.qty);
+    }
+    lots.set(Number(id.slice(1)).toString(36),{start,length:lot.cards.length});
+  }
+
+  function decode(value) {
+    try {
+      if (value == null) return null;
+      const data = new Uint8Array(2*limits.length);
+      if (!value) return data;
+      for (const group of value.split(".")) {
+        const [id,encoded] = group.split("~");
+        if (!/^[a-z0-9]+$/.test(id) || !/^[A-Za-z0-9_-]+$/.test(encoded ?? "")) return null;
+        const lot = lots.get(id);
+        if (!lot) continue;
+        const values = atob(encoded.replaceAll("-","+").replaceAll("_","/"));
+        if (values.length !== 2*lot.length) continue;
+        for (let i=0;i<lot.length;i++) {
+          const index = lot.start+i;
+          const max = values.charCodeAt(2*i);
+          const anton = values.charCodeAt(2*i+1);
+          if (max+anton>limits[index]) continue;
+          data[2*index] = max;
+          data[2*index+1] = anton;
+        }
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  function encode(data) {
+    const groups = [];
+    for (const [id,{start,length}] of lots) {
+      const values = data.subarray(2*start,2*(start+length));
+      if (!values.some(Boolean)) continue;
+      const encoded = btoa(String.fromCharCode(...values)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+      groups.push(id+"~"+encoded);
+    }
+    return groups.join(".");
+  }
+
+  function fromStorage() {
+    try { return decode(localStorage.getItem(storageKey)); }
+    catch { return null; }
+  }
+
+  const params = new URLSearchParams(location.hash.slice(1));
+  const imported = decode(params.get("розподіл"));
+  const data = imported ?? fromStorage() ?? new Uint8Array(2*limits.length);
+  const requested = params.get("перегляд");
+  const initialView = imported && modes.has(requested) ? requested : "all";
+
+  function counts(keys) {
+    const result = {max:0,anton:0,free:0};
+    for (const value of keys) {
+      const i = stock.get(value);
+      if (i === undefined) continue;
+      result.max += data[2*i];
+      result.anton += data[2*i+1];
+      result.free += limits[i]-data[2*i]-data[2*i+1];
+    }
+    return result;
+  }
+
+  function quantity(keys,view) {
+    const {max,anton,free} = counts(keys);
+    if (view === "max") return max;
+    if (view === "anton") return anton;
+    if (view === "free") return free;
+    return max+anton+(view === "all" ? free : 0);
+  }
+
+  function change(keys,person,delta) {
+    if (!Object.hasOwn(offsets,person) || ![1,-1].includes(delta)) return false;
+    const index = keys.map((value)=>stock.get(value)).find((i)=>{
+      if (i === undefined) return false;
+      return delta === 1 ? data[2*i]+data[2*i+1]<limits[i] : data[2*i+offsets[person]]>0;
+    });
+    if (index === undefined) return false;
+    data[2*index+offsets[person]] += delta;
+    try { localStorage.setItem(storageKey,encode(data)); } catch {}
+    if (imported) history.replaceState(null,"",link("all"));
+    return true;
+  }
+
+  function link(view) {
+    const url = new URL(location.href);
+    url.hash = new URLSearchParams({"розподіл":encode(data),"перегляд":view}).toString();
+    return url.href;
+  }
+
+  window.cardOwnership = {key,quantity,change,counts,link,initialView,people,totalKeys:[...stock.keys()]};
+})();

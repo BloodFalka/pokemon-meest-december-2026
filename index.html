@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Грудневі покупки карт Pokémon, ціни, фото та оголошення Mercari.">
+  <meta name="referrer" content="no-referrer">
+  <title>Колекція Pokémon · Грудень 2026</title>
+  <link rel="icon" href="./pokemon-30.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./pikachu.css">
+  <script defer src="./collection.js"></script>
+  <script defer src="./card-photos.js"></script>
+  <script defer src="./ownership.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell masthead">
+      <div class="brand"><span class="brand-emblem"><img src="./pokemon-30.svg" alt="Pokémon TCG 30 років"></span> Колекція Pokémon</div>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro" aria-labelledby="heading">
+      <div>
+        <p class="overline">Грудень 2026</p>
+        <h1 id="heading">Покупки карт</h1>
+        <p class="as-of">За даними Meest на 8 грудня 2026 року</p>
+      </div>
+      <dl class="totals">
+        <div><dt>Викуплено</dt><dd id="bought-total"></dd><span id="bought-cards"></span></div>
+        <div class="pending-total"><dt>У закупівлі</dt><dd id="pending-total"></dd><span id="pending-cards"></span></div>
+        <div class="combined-total"><dt>Разом за заявками</dt><dd id="combined-total"></dd><span id="combined-cards"></span></div>
+      </dl>
+    </section>
+    <section class="rarity-panel" aria-labelledby="rarity-heading">
+      <div class="rarity-header">
+        <h2 id="rarity-heading">Карти за рідкістю</h2>
+        <div class="rarity-legend">
+          <span><i class="rarity-bought" aria-hidden="true"></i> Викуплено</span>
+          <span><i class="rarity-pending" aria-hidden="true"></i> У закупівлі</span>
+        </div>
+      </div>
+      <ul id="rarity-grid" class="rarity-grid" aria-label="Основні рідкості"></ul>
+      <details class="rarity-other">
+        <summary>Інші рідкості й типи карт</summary>
+        <ul id="rarity-other" class="rarity-grid"></ul>
+      </details>
+    </section>
+    <section aria-label="Каталог покупок">
+      <div class="owner-bar">
+        <div>
+          <h2>Кому належать карти</h2>
+          <div class="owner-switch" role="group" aria-label="Показати карти власника">
+            <button type="button" data-owner="all" aria-pressed="true">Усі карти</button>
+            <button type="button" data-owner="max" aria-pressed="false">Макс</button>
+            <button type="button" data-owner="anton" aria-pressed="false">Антон</button>
+            <button type="button" data-owner="assigned" aria-pressed="false">Обидва</button>
+            <button type="button" data-owner="free" aria-pressed="false">Нерозподілені</button>
+          </div>
+        </div>
+        <div class="owner-share">
+          <p id="owner-count"></p>
+          <button type="button" id="share-owners">Копіювати посилання на розподіл</button>
+          <span id="share-result" role="status"></span>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="switch" role="group" aria-label="Представлення каталогу">
+          <button type="button" data-view="cards" aria-pressed="true">Карти</button>
+          <button type="button" data-view="lots" aria-pressed="false">Лоти Mercari</button>
+        </div>
+        <label class="search">
+          <span class="visually-hidden">Пошук за назвою, серією або номером</span>
+          <span aria-hidden="true" class="search-mark"></span>
+          <input id="search" type="search" placeholder="Назва, серія або номер карти">
+        </label>
+      </div>
+      <div class="filters">
+        <div class="filter-options" role="group" aria-label="Статус">
+          <button type="button" data-status="all" aria-pressed="true">Усі</button>
+          <button type="button" data-status="bought" aria-pressed="false">Викуплено</button>
+          <button type="button" data-status="pending" aria-pressed="false">У закупівлі</button>
+        </div>
+        <div class="list-options">
+          <label class="sort-label" for="sort">Сортування</label>
+          <div class="sort-control">
+            <select id="sort">
+              <option value="default">Початковий порядок</option>
+              <option value="price-high" selected>Сума від більшої</option>
+              <option value="price-low">Сума від меншої</option>
+              <option value="date-new">Спочатку нові</option>
+              <option value="date-old">Спочатку давніші</option>
+            </select>
+          </div>
+          <p id="result-count" role="status"></p>
+        </div>
+      </div>
+      <div id="listing" class="listing"></div>
+      <noscript>Щоб користуватися списком, увімкніть JavaScript.</noscript>
+    </section>
+  </main>
+  <footer class="shell">
+    <span>Ціни викупу в доларах США</span>
+    <div>
+      <a href="https://app.getcollectr.com/" target="_blank" rel="noopener noreferrer">Зображення Collectr</a>
+      <a href="https://www.30th.pokemon-card.com/product/m6a" target="_blank" rel="noopener noreferrer">Каталог Pokémon</a>
+      <a href="https://jp.mercari.com/" target="_blank" rel="noopener noreferrer">Фото Mercari</a>
+    </div>
+  </footer>
+  <dialog id="photo-dialog" aria-labelledby="photo-caption">
+    <form method="dialog"><button class="close-photo" aria-label="Закрити фото">×</button></form>
+    <figure><img id="large-photo" alt=""><figcaption id="photo-caption"></figcaption></figure>
+  </dialog>
+  <dialog id="share-dialog" aria-labelledby="share-heading">
+    <form method="dialog"><button class="close-photo" aria-label="Закрити посилання">×</button></form>
+    <h2 id="share-heading">Посилання на розподіл</h2>
+    <input id="share-url" type="url" aria-label="Посилання на розподіл" readonly>
+  </dialog>
+</body>
+</html>

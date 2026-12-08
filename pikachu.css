@@ -1,0 +1,154 @@
+:root {
+  --ink: #292016;
+  --quiet: #655330;
+  --paper: #fff8d9;
+  --line: #e8d39b;
+  --indigo: #915703;
+  --indigo-dark: #674009;
+  --pending: #fff1b6;
+  --pending-ink: #9b3821;
+  --yellow: #ffda35;
+  --foil: conic-gradient(from 135deg, #ffd447, #ff9ac9, #a888ff, #83e7ed, #fff18d, #ffd447);
+}
+body { background: radial-gradient(ellipse at 68% 4%, #fff0a3, transparent 42rem); }
+.site-header {
+  color: var(--ink);
+  border-bottom: 2px solid #bf8b19;
+  background: linear-gradient(104deg, #ffe96a, #ffcf1b 73%, #ffdd4b);
+  box-shadow: 0 3px 0 #f2ae411a;
+}
+.masthead { min-height: 72px; }
+.brand { font-size: clamp(.95rem,3vw,1.12rem); font-weight: 820; gap: 12px; }
+.brand-emblem {
+  width: 77px;
+  height: 51px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #ecd06e;
+  border-radius: 12px;
+  background: linear-gradient(145deg,#fffbe3,#fff2ae);
+  box-shadow: 0 2px 0 #b3781b29;
+}
+.brand-emblem img { display: block; width: 62px; height: 43px; object-fit: contain; }
+.brand-emblem::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  transform: translateX(-110%);
+  background: linear-gradient(105deg,transparent 20%,#f5bbff85 42%,#fffbecc9 54%,#9dfaf380 61%,transparent 80%);
+  mix-blend-mode: screen;
+}
+.brand:hover .brand-emblem::after { animation: foil-sweep .65s ease-out both; }
+@keyframes foil-sweep { to { transform: translateX(110%); } }
+.source-link { color: #522a17; text-align: right; }
+.overline { color: #943425; }
+.totals div { background: #fffdf5; box-shadow: 0 2px 0 #a5740b10; }
+.totals .pending-total { border-color: #e7c85f; }
+.totals .combined-total {
+  border: 1px solid transparent;
+  background: linear-gradient(115deg,#fff6c8,#ffe77f) padding-box, var(--foil) border-box;
+}
+.rarity-panel { background: #fffdf5; border-color: var(--line); }
+.rarity-tile { background: #fff4ce; border: 1px solid #f1e3aa; }
+.rarity-tile[data-rarity="AR"], .rarity-tile[data-rarity="SAR"], .rarity-tile[data-rarity="SR"] {
+  border-color: transparent;
+  background: linear-gradient(135deg,#fff6d9,#fff9ec) padding-box, var(--foil) border-box;
+}
+.rarity-bar { background: #f1e4b5; }
+.rarity-bought { background: #6b4aa7; }
+.rarity-pending { background: #db6335; }
+.switch { background: #fff1b7; }
+.switch button[aria-pressed="true"] { border-color: #e3c568; }
+.filter-options button[aria-pressed="true"] { background: #ffe98b; border-color: #d4a42c; }
+.search:focus-within { box-shadow: 0 0 0 2px #ffe279; }
+.entry { box-shadow: 0 2px 0 #b78c1c0e; }
+.entry.is-pending { background: #fffaf0; }
+.edition { background: #fff2b9; }
+.lot { background: #fff9e4; }
+.lot .status.pending { color: var(--pending-ink); }
+.thumbnail { background: #fff2c9; }
+.thumbnail:not(.missing):hover {
+  background: linear-gradient(140deg,#fff5c5,#fff1e5) padding-box, var(--foil) border-box;
+  box-shadow: inset 0 0 0 1px #ffd36e;
+}
+.pending-price { color: var(--pending-ink); font-weight: 740; }
+.line-cost .pending-price { background: #fff0d9; border-radius: 3px; padding-inline: 2px; }
+.owner-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: 0 0 14px;
+  padding: 12px 15px;
+  border: 1px solid #e3c474;
+  border-radius: 15px;
+  background: linear-gradient(105deg,#fff4be,#ffec9b);
+}
+.owner-bar h2 { font-size: 1rem; margin: 0 0 6px; letter-spacing: -.02em; }
+.owner-switch { display: flex; flex-wrap: wrap; gap: 5px; }
+.owner-switch button, #share-owners, .owner-actions button {
+  color: var(--ink);
+  border: 1px solid #e2c67f;
+  font-weight: 700;
+}
+.owner-switch button { border-radius: 8px; padding: 5px 9px; background: #fff9e2; font-size: .84rem; }
+.owner-switch button[aria-pressed="true"] { background: #4a301b; color: #fff9d9; border-color: #4a301b; }
+.owner-share { position: relative; text-align: right; }
+#owner-count { margin: 0 0 5px; font-size: .82rem; color: var(--quiet); }
+#share-owners { background: #ffdd48; border-color: #d7a52c; border-radius: 8px; padding: 5px 9px; font-size: .83rem; }
+#share-result:not(:empty) {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 3px);
+  z-index: 1;
+  color: #fff9d9;
+  background: #4a301b;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: .8rem;
+  white-space: nowrap;
+}
+.owner-actions { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; }
+.owner-person {
+  --person-bg: #fff2bc;
+  --person-ink: #654009;
+  --person-border: #e7c974;
+  display: inline-flex;
+  align-items: stretch;
+}
+.owner-person.anton { --person-bg: #efe4ff; --person-ink: #502579; --person-border: #d3b4ef; }
+.owner-actions button {
+  border: 1px solid var(--person-border);
+  border-radius: 6px;
+  min-height: 29px;
+  padding: 1px 7px;
+  color: var(--person-ink);
+  background: var(--person-bg);
+  font-size: .76rem;
+}
+.owner-actions button:disabled { cursor: default; }
+.owner-actions button:enabled:hover, .owner-switch button:enabled:hover, #share-owners:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.owner-person:has(.owner-remove) .owner-add { border-radius: 6px 0 0 6px; }
+.owner-actions .owner-remove { min-width: 29px; border-left: 0; border-radius: 0 6px 6px 0; }
+.included li:has(.owner-actions) { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 12px; padding-block: 5px; }
+.included .owner-actions { grid-column: 1 / -1; margin: 0 0 2px 39px; }
+dialog {
+  background: linear-gradient(#221a2a,#221a2a) padding-box, var(--foil) border-box;
+  border: 2px solid transparent;
+}
+dialog::backdrop { background: #241716b7; }
+#share-dialog { width: min(520px,calc(100% - 28px)); padding: 19px 17px; }
+#share-dialog h2 { font-size: 1.08rem; margin: 0 46px 12px 0; }
+#share-url { width: 100%; border: 1px solid #e7c974; border-radius: 8px; padding: 7px 9px; background: #fff8e3; }
+@media (max-width: 690px) {
+  .owner-share { text-align: left; }
+  #share-result:not(:empty) { left: 0; right: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand:hover .brand-emblem::after { animation: none; }
+}
