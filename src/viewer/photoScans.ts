@@ -1,10 +1,14 @@
 import { publicAsset } from '../data/format';
 import type { Photo } from '../data/models';
+import { collectionMediaPath, collectionMediaUrls } from '../data/service';
 import type { PhotoGallery } from './models';
 import { galleryImages } from './models';
 
 export function fullScanUrls(photos: Photo[]) {
-  return [...new Set(photos.map(photo => publicAsset(photo.url)))];
+  return [...new Set(photos.flatMap(({url}) => {
+    const path = collectionMediaPath(url);
+    return path ? collectionMediaUrls(path) : [publicAsset(url)];
+  }))];
 }
 
 export function photoScans() {
