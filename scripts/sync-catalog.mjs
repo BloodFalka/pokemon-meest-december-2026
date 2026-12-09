@@ -1,5 +1,8 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import { cardCorpusCatalog } from './cardcorpus.mjs';
+import { extraReferenceSetIds, normalReferenceName, referenceAliases, referenceCardKey } from './catalog-reference.mjs';
+import { pocketSetLogo, restorePocketArt } from './pocket-reference.mjs';
+import { restoreEnglishCardArt, restoreEnglishSetArt } from './tcgdex-recover-art.mjs';
 import { setReleases } from '../src/data/set-releases.ts';
 
 const upstream = 'https://api.tcgdex.net/v2/';
@@ -117,21 +120,22 @@ function readSnapshot(language, id = '', optional = false) {
 }
 
 const corpusEditions = {ja: 'japanese', en: 'english', 'zh-cn': 'zh-hans', 'zh-tw': 'zh-hant', ko: 'korean'};
+// These English promo categories have no dedicated expansion mark. Use an actual printing from each category.
+const englishCoverPreviews = new Map([
+  ['wp', 'https://img.cardcorpus.com/s1/240/2a530e859369c897e034dc39f4e6afdc.avif'],
+  ['jumbo', 'https://img.cardcorpus.com/s1/240/6bdb4b07d96ff95fbb58e8c52764311b.avif'],
+]);
 
-function matchName(value) {
-  return String(value ?? '').normalize('NFKC').toLowerCase().replace(/[\p{Punctuation}\s]/gu, '');
-}
-
-function referenceSets(index, source) {
+function referenceSets(index, source, language) {
   const titleCount = new Map();
   for (const set of source) {
-    const name = matchName(set.name);
+    const name = normalReferenceName(set.name);
     titleCount.set(name, (titleCount.get(name) ?? 0) + 1);
   }
   const codes = new Map(index.map(set => [set.id.toUpperCase(), set]));
   const names = new Map();
   for (const set of index) {
-    for (const name of new Set([matchName(set.name), matchName(set.englishName)])) {
+    for (const name of new Set([normalReferenceName(set.name), normalReferenceName(set.englishName)])) {
       if (!name) continue;
       const matches = names.get(name) ?? [];
       matches.push(set);
@@ -139,9 +143,11 @@ function referenceSets(index, source) {
     }
   }
   return set => {
+    const alias = referenceAliases[language]?.[set.id];
+    if (typeof alias === 'string') return codes.get(alias.toUpperCase());
     const code = codes.get(set.id.toUpperCase());
     if (code) return code;
-    const title = matchName(set.name);
+    const title = normalReferenceName(set.name);
     const matches = names.get(title) ?? [];
     if (matches.length === 1 && titleCount.get(title) === 1) return matches[0];
     const sameCount = matches.filter(reference => reference.cardCount.total === set.cardCount?.total);
@@ -149,27 +155,28 @@ function referenceSets(index, source) {
   };
 }
 
-function addReferenceArt(set, reference) {
+function enrichReference(set, reference, language) {
   if (!reference?.cards?.length || !Array.isArray(set?.cards)) return set;
   if (set.cards.length === 0) {
-    const sameName = matchName(set.name) === matchName(reference.name) || matchName(set.name) === matchName(reference.englishName);
+    const sameName = normalReferenceName(set.name) === normalReferenceName(reference.name)
+      || normalReferenceName(set.name) === normalReferenceName(reference.englishName);
     const sameCount = set.cardCount?.total > 0 && set.cardCount.total === reference.cardCount.total;
     return sameName || sameCount ? {...set, cards: reference.cards} : set;
   }
   const byNumberAndName = new Map();
   const ambiguous = new Set();
-  const key = card => normalNumber(card.localId) + '|' + matchName(card.name);
   for (const card of reference.cards) {
-    const slot = key(card);
+    const slot = referenceCardKey(card, {language, setId: set.id, reference: true});
+    if (!slot) continue;
     if (byNumberAndName.has(slot)) ambiguous.add(slot);
     byNumberAndName.set(slot, card);
   }
   const cards = set.cards.map(card => {
-    if (card.photo) return card;
-    const slot = key(card);
-    const art = byNumberAndName.get(slot);
-    if (!art?.photo || ambiguous.has(slot)) return card;
-    return {...card, photo: art.photo, photoThumb: art.photoThumb};
+    const slot = referenceCardKey(card, {language, setId: set.id});
+    const match = byNumberAndName.get(slot);
+    if (!match || ambiguous.has(slot)) return card;
+    return {...card, photo: card.photo ?? match.photo, photoThumb: card.photo ? card.photoThumb : match.photoThumb,
+      englishName: card.englishName ?? match.englishName, rarity: card.rarity ?? match.rarity};
   });
   return {...set, cards};
 }
@@ -182,11 +189,14 @@ async function metadata() {
     });
     const korean = language === 'ko' ? corpus : undefined;
     const source = korean?.index ?? await sourceIndex(language);
-    const referenceFor = referenceSets(corpus?.index ?? [], source);
-    const index = source.map(set => {
+    const referenceFor = referenceSets(corpus?.index ?? [], source, language);
+    const byId = new Map(source.map(set => [set.id, set]));
+    const index = source.map(original => {
+      const set = language === 'en' ? restoreEnglishSetArt(original, byId) : original;
       const replacement = referenceFor(set);
-      return replacement && !korean
-        ? {...set, referenceLogo: replacement.logo, referenceSymbol: replacement.symbol} : set;
+      const referenceLogo = replacement?.logo ?? (language === 'en' ? pocketSetLogo(set.id) : undefined);
+      return !korean && (referenceLogo || replacement?.symbol)
+        ? {...set, referenceLogo, referenceSymbol: replacement?.symbol} : set;
     });
     const previous = await readSnapshot(language, '', true);
     const old = new Map((previous ?? []).map(({hasChecklist, coverPreview, ...set}) => [set.id, {summary: JSON.stringify(set), hasChecklist, coverPreview}]));
@@ -197,6 +207,7 @@ async function metadata() {
     let written = 0;
     let withoutChecklist = 0;
     let withReferenceArt = 0;
+    let withRarity = 0;
     const checks = new Map();
     const previews = new Map();
     for (const batch of group(targets, 8)) {
@@ -208,23 +219,36 @@ async function metadata() {
           : await json(upstream + language + '/sets/' + encodeURIComponent(id), {}, {optional: true});
         let detail = mergeSupplement(set, release);
         const reference = !korean ? referenceFor(summary) : undefined;
-        if (corpus && reference && Array.isArray(detail?.cards) &&
-          (!detail.cards.length || detail.cards.some(card => !card.photo))) {
+        if (language === 'en') detail = restoreEnglishCardArt(detail);
+        if (corpus && reference && Array.isArray(detail?.cards)) {
           try {
-            detail = addReferenceArt(detail, await corpus.detail(reference.id));
+            const [primary, ...extra] = await Promise.all([reference.id, ...(extraReferenceSetIds[language]?.[id] ?? [])]
+              .map(referenceId => corpus.detail(referenceId)));
+            if (primary) {
+              detail = enrichReference(detail, {...primary, cards: [...primary.cards, ...extra.flatMap(set => set?.cards ?? [])]}, language);
+            }
           } catch (error) {
             console.warn(id + ': reference art unavailable: ' + error.message);
           }
         }
+        if (language === 'en') {
+          try {
+            detail = await restorePocketArt(json, detail);
+          } catch (error) {
+            console.warn(id + ': Pocket scan index unavailable: ' + error.message);
+          }
+        }
         withReferenceArt += detail?.cards?.filter(card => card.photo?.startsWith('https://img.cardcorpus.com/')).length ?? 0;
+        withRarity += detail?.cards?.filter(card => card.rarity).length ?? 0;
         const hasChecklist = !!detail?.cards?.length;
         checks.set(id, hasChecklist);
         if (!hasChecklist) withoutChecklist++;
         if (Array.isArray(detail?.cards)) {
           const preview = detail.cards.find(card => card.photoThumb || card.photo || card.image?.startsWith('https://assets.tcgdex.net/'));
-          const coverPreview = preview?.photoThumb || preview?.photo || (preview?.image ? preview.image + '/low.webp' : undefined);
+          const coverPreview = preview?.photoThumb || preview?.photo || (preview?.image ? preview.image + '/low.webp' : undefined)
+            || (language === 'en' ? englishCoverPreviews.get(id) : undefined);
           previews.set(id, coverPreview);
-          snapshots.set(id, {...detail, id, coverPreview,
+          snapshots.set(id, {...detail, id, coverPreview, logo: summary.logo ?? detail.logo, symbol: summary.symbol ?? detail.symbol,
             referenceLogo: summary.referenceLogo, referenceSymbol: summary.referenceSymbol});
         }
       });
@@ -235,10 +259,12 @@ async function metadata() {
     }
     const published = index.map(set => ({...set,
       hasChecklist: checks.get(set.id) ?? old.get(set.id)?.hasChecklist,
-      coverPreview: previews.get(set.id) ?? old.get(set.id)?.coverPreview,
+      coverPreview: previews.get(set.id) ?? old.get(set.id)?.coverPreview
+        ?? (language === 'en' ? englishCoverPreviews.get(set.id) : undefined),
     }));
     await write('/catalog/import', {language, index: published});
-    console.log(language + ': ' + index.length + ' sets, ' + written + ' checklists updated, ' + withoutChecklist + ' unavailable, ' + withReferenceArt + ' cards with CardCorpus scans');
+    console.log(language + ': ' + index.length + ' sets, ' + written + ' checklists updated, ' + withoutChecklist + ' unavailable, '
+      + withReferenceArt + ' cards with CardCorpus scans, ' + withRarity + ' with rarity data');
   }
 }
 

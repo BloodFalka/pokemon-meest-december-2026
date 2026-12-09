@@ -63,6 +63,7 @@ export async function cardCorpusCatalog(load, catalog) {
         printedNumber: card.number?.printed,
         name: card.name,
         englishName: card.englishName,
+        rarity: typeof card.rarity === 'string' ? card.rarity : undefined,
         photo: picture(imageId, 960),
         photoThumb: picture(imageId, 240),
       };

@@ -7,6 +7,9 @@ on:
       - '.github/workflows/catalog.yml'
       - 'scripts/sync-catalog.mjs'
       - 'scripts/cardcorpus.mjs'
+      - 'scripts/catalog-reference.mjs'
+      - 'scripts/pocket-reference.mjs'
+      - 'scripts/tcgdex-recover-art.mjs'
       - 'src/data/set-releases.ts'
   schedule:
     - cron: '17 5 * * *'
