@@ -10,7 +10,7 @@ import { languageLabels } from './models';
 import type { CatalogSet, ChecklistEntry, Language, LocalCard, SetCard, SetDetail, SetOwner, SetScope, SetSort } from './models';
 
 const collator = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'});
-const dateFormatter = new Intl.DateTimeFormat('uk-UA', {dateStyle: 'medium', timeZone: 'UTC'});
+const shortMonths = ['січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'чер.', 'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'];
 
 const energyIds: Record<string, string> = {
   'Базова трав’яна енергія': 'GRA',
@@ -37,7 +37,12 @@ const tokens = (query: string) => fold(query).split(/\s+/).filter(Boolean);
 const matches = (query: string[], fields: (string | null | undefined)[]) =>
   query.every(term => fields.some(field => fold(field).includes(term)));
 
-export const dateLabel = (date?: string) => date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? dateFormatter.format(new Date(date)) : '';
+export function dateLabel(iso?: string) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== iso) return '';
+  return `${date.getUTCDate()} ${shortMonths[date.getUTCMonth()]} ${iso.slice(0, 4)}`;
+}
 export const imageVariant = (base: string | null | undefined, file: string) =>
   base?.startsWith('https://assets.tcgdex.net/') ? base + file : '';
 

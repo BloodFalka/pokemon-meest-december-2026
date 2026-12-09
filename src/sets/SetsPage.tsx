@@ -17,7 +17,7 @@ import { Wishlist } from '../wishlist/Wishlist';
 import { assignDefaultWishVariants, wishKey } from '../wishlist/store';
 import { CardTile, SetArt, SetProgress, SetTile, setCardPhoto } from './SetCards';
 import { RarityFilter } from './RarityFilter';
-import { checklistRarity, collected, filterChecklist, filterSetIndex, fold, readSetRoute, releaseFor, setEntries, setLogos, setName, setYear, unknownRarity } from './catalog';
+import { checklistRarity, collected, dateLabel, filterChecklist, filterSetIndex, fold, readSetRoute, releaseFor, setEntries, setLogos, setName, setYear, unknownRarity } from './catalog';
 import { editionCodes, languageLabels } from './models';
 import type { Language, LocalCard, SetOwner, SetResults, SetScope, SetSort } from './models';
 import { loadIndex, loadSet } from './tcgdex';
@@ -107,8 +107,7 @@ export function SetsPage() {
     item?.focus({preventScroll: true});
     moreFocus.current = null;
   }, [limit]);
-  const releaseDate = detail?.releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(detail.releaseDate)
-    ? detail.releaseDate.split('-').reverse().join('.') : undefined;
+  const releaseDate = dateLabel(detail?.releaseDate);
   const original = detail?.originalName ?? detail?.name;
   const description = detail ? (detail.lang === 'ja' && detail.id === 'M6a'
     ? '165 номерних карт, 8 базових енергій і 3 RGB Mew'
