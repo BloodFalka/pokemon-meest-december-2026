@@ -1,6 +1,19 @@
 const catalogCardPageSize = 36;
+// Mix the title, the card number in the catalog ID, and rarity into a stable order.
+const catalogCardShuffle = `(
+  length(title) * 2246822519
+  + coalesce(unicode(substr(title, 1, 1)), 0) * 3266489917
+  + coalesce(unicode(substr(title, (length(title) + 1) / 2, 1)), 0) * 668265263
+  + coalesce(unicode(substr(title, -1)), 0) * 374761393
+  + CAST(substr(card_id, length(set_id) + 2) AS INTEGER) * 2654435761
+  + coalesce(unicode(substr(card_id, -1)), 0) * 1597334677
+  + coalesce(unicode(substr(set_id, -1)), 0) * 3812015801
+  + coalesce(unicode(substr(language, 2, 1)), 0) * 122949829
+  + rarity_rank * 1274126177
+) & 4294967295`;
+
 const catalogSearchOrders = new Map([
-  ['best', 'relevance, rarity_rank DESC, title'],
+  ['best', 'relevance, shuffle_order'],
   ['new', "release_date = '', release_date DESC, title"],
   ['old', "release_date = '', release_date ASC, title"],
   ['usd-asc', 'price_usd IS NULL, price_usd ASC, title'],
@@ -138,10 +151,12 @@ async function publicCardSearch(request, url, db) {
     bindings.push(word);
   }
 
-  const ordering = order + ', language, set_id, position, card_id';
+  const ordering = order + (sort === 'best' ? ', language, set_id, card_id' : ', language, set_id, position, card_id');
+  const shuffle = sort === 'best' ? catalogCardShuffle + ' AS shuffle_order,' : '';
   const {results} = await db.prepare(`
     WITH search_input(query) AS (VALUES (?)), matches AS (
-      SELECT language, set_id, card_id, position, title, rarity_rank, release_date, price_usd, price_eur,
+      SELECT language, set_id, card_id, position, title, release_date, price_usd, price_eur,
+        ${shuffle}
         CASE WHEN title = query OR original = query OR lower(card_id) = query THEN 0
              WHEN instr(title, query) = 1 OR instr(original, query) = 1 THEN 1 ELSE 2 END AS relevance,
         count(*) OVER () AS total
