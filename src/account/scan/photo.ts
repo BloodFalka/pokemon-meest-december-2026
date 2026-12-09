@@ -152,7 +152,7 @@ export function findScanGrid(image: HTMLImageElement): ScanBox[] {
       for (let y = row.start; y < row.end; y++) {
         for (let x = column.start; x < column.end; x++) covered += foreground[y * width + x];
       }
-      if (covered < (plain ? .62 : .30) * boxWidth * boxHeight) continue;
+      if (covered < (plain ? .62 : .18) * boxWidth * boxHeight) continue;
       const padX = plain ? 0 : boxWidth * .05;
       const padTop = plain ? 0 : boxHeight * .06;
       const padBottom = plain ? 0 : boxHeight * .10;
