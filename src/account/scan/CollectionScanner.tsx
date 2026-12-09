@@ -148,22 +148,24 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
   async function readEntries(id: string, entries: Entry[], start: number, signal: AbortSignal, review = false) {
     try {
       const {cards} = await readScanCards(entries.map(entry => entry.readingPhoto), signal, review);
-      const needsDetail = review ? [] : cards.flatMap((card, index) => !card.exact && (!card.number || !card.candidates.length) ? [index] : []);
+      if (signal.aborted) return;
+      const ranked = await Promise.all(cards.map((card, index) => rankScanArtwork(card, entries[index].crop, entries[index].readingPhoto, signal)));
+      const needsDetail = review ? [] : ranked.flatMap((card, index) => !card.exact && (!card.number || !card.candidates.length) ? [index] : []);
       if (needsDetail.length && !signal.aborted) {
         const detailed = await readScanCards(needsDetail.map(index => entries[index].readingPhoto), signal, true).catch(() => null);
-        detailed?.cards.forEach((card, offset) => {
+        await Promise.all(detailed?.cards.map(async (card, offset) => {
           const index = needsDetail[offset];
-          if (card.exact) { cards[index] = card; return; }
-          const first = cards[index];
+          if (card.exact) { ranked[index] = card; return; }
+          const first = ranked[index];
           const candidates = new Map<string, CardHit>();
-          for (const hit of [...card.candidates, ...first.candidates]) {
+          for (const hit of [...first.candidates, ...card.candidates]) {
             candidates.set(selectionKey(hit), hit);
           }
-          cards[index] = {...(card.candidates.length ? card : first), candidates: [...candidates.values()].slice(0, 12)};
-        });
+          if (candidates.size === first.candidates.length) return;
+          const result = card.candidates.length ? {...first, ...card} : first;
+          ranked[index] = await rankScanArtwork({...result, candidates: [...candidates.values()].slice(0, 12)}, entries[index].crop, entries[index].readingPhoto, signal);
+        }) ?? []);
       }
-      if (signal.aborted) return;
-      const ranked = await Promise.all(cards.map((card, index) => rankScanArtwork(card, entries[index].crop, signal)));
       if (!signal.aborted) updateEntries(id, start, (entry, index) =>
         ranked[index] ? applyResult(entry, ranked[index]) : {...entry, failed: true}, entries.length);
     } catch (failure) {

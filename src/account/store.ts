@@ -228,6 +228,9 @@ export const detectScanCards = (image: string, signal: AbortSignal, review = fal
 export const readScanCards = (images: string[], signal: AbortSignal, review = false) =>
   sessionRequest<{cards: ScanResult[]}>('/scan/read', {images, review}, signal);
 
+export const compareScanArtwork = (image: string, references: string[], signal: AbortSignal) =>
+  sessionRequest<{index: number}>('/scan/compare', {image, references}, signal);
+
 export function scanSaveRejected(error: unknown) {
   return error instanceof AccountError && error.status >= 400 && error.status < 500;
 }

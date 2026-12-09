@@ -4,7 +4,7 @@ const accountRateWindow = 15 * 60_000;
 const accountRoutes = new Map([
   ['/account/register', 'POST'], ['/account/login', 'POST'], ['/account/logout', 'POST'],
   ['/account/session', 'GET'], ['/account/cards', 'GET'], ['/account/collection', 'POST'], ['/account/favorites', 'POST'],
-  ['/account/scan/detect', 'POST'], ['/account/scan/read', 'POST'], ['/account/scan/collection', 'POST'],
+  ['/account/scan/detect', 'POST'], ['/account/scan/read', 'POST'], ['/account/scan/compare', 'POST'], ['/account/scan/collection', 'POST'],
 ]);
 
 const accountHex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');

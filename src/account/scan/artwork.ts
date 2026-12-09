@@ -1,6 +1,7 @@
 import type { CardHit } from '../../cards/catalog';
 import { catalogMirrorUrls } from '../../data/service';
 import type { ScanResult } from './photo';
+import { compareScanArtwork } from '../store';
 
 const width = 12;
 const height = 16;
@@ -31,16 +32,28 @@ function artworkDistance(a: Uint8ClampedArray, b: Uint8ClampedArray) {
   return distance / ((width - 2) * (height - 2));
 }
 
-async function imageSamples(url: string, insets: number[], signal: AbortSignal) {
+function referenceJpeg(image: ImageBitmap) {
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, 236 / image.width, 340 / image.height);
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  const context = canvas.getContext('2d', {alpha: false});
+  if (!context) return undefined;
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const data = canvas.toDataURL('image/jpeg', .87);
+  return data.length < 78_000 ? data : undefined;
+}
+
+async function imageSamples(url: string, insets: number[], signal: AbortSignal, reference = false) {
   try {
     const response = await fetch(url, {credentials: 'omit', signal: AbortSignal.any([signal, AbortSignal.timeout(3800)])});
-    if (!response.ok) return [];
+    if (!response.ok) return {pixels: []};
     const blob = await response.blob();
-    if (blob.size > 2_000_000) return [];
+    if (blob.size > 2_000_000) return {pixels: []};
     const image = await createImageBitmap(blob);
-    try { return samples(image, insets); }
+    try { return {pixels: samples(image, insets), jpeg: reference ? referenceJpeg(image) : undefined}; }
     finally { image.close(); }
-  } catch { return []; }
+  } catch { return {pixels: []}; }
 }
 
 function referenceImage({card}: CardHit) {
@@ -52,19 +65,29 @@ function cardNumber(number: string) {
   return number.toLowerCase().replace(/(^|\/)([a-z]*)0+(?=\d)/gu, '$1$2');
 }
 
-export async function rankScanArtwork(result: ScanResult, photo: string, signal: AbortSignal): Promise<ScanResult> {
-  if (result.exact || result.candidates.length < 2 || signal.aborted) return result;
-  const source = await imageSamples(photo, [0, .06, .12], signal);
-  if (!source.length) return result;
+export async function rankScanArtwork(result: ScanResult, photo: string, readingPhoto: string, signal: AbortSignal): Promise<ScanResult> {
+  if (result.exact || !result.candidates.length || signal.aborted) return result;
+  const {pixels: source} = await imageSamples(photo, [0, .06, .12], signal);
+  if (!source.length || signal.aborted) return result;
   const scored = await Promise.all(result.candidates.map(async (hit, index) => {
     const url = referenceImage(hit);
-    const references = url ? await imageSamples(url, [0, .04], signal) : [];
-    const score = Math.min(...references.flatMap(reference => source.map(sample => artworkDistance(sample, reference))));
-    return {hit, score, index};
+    const references = url ? await imageSamples(url, [0, .04], signal, true) : {pixels: [], jpeg: undefined};
+    const score = Math.min(...references.pixels.flatMap(reference => source.map(sample => artworkDistance(sample, reference))));
+    return {hit, score, index, jpeg: references.jpeg};
   }));
   scored.sort((a, b) => a.score - b.score || a.index - b.index);
+  const shortlist = scored.filter((hit): hit is typeof hit & {jpeg: string} => Boolean(hit.jpeg)).slice(0, 7);
+  if (!shortlist.length || signal.aborted) return result;
+  const comparison = await compareScanArtwork(readingPhoto, shortlist.map(reference => reference.jpeg), signal).catch(() => null);
+  if (signal.aborted) return result;
+  const chosen = comparison && shortlist[comparison.index];
+  if (chosen) {
+    const exact = Boolean(result.language && chosen.hit.set.lang === result.language && (chosen.hit.card.variants?.length ?? 0) <= 1);
+    return {...result, exact, artworkMatch: exact,
+      candidates: [chosen.hit, ...scored.filter(record => record !== chosen).map(record => record.hit)]};
+  }
   const [best, runnerUp] = scored;
-  if (!Number.isFinite(best.score)) return result;
+  if (comparison || !runnerUp || !Number.isFinite(best.score)) return {...result, candidates: scored.map(({hit}) => hit)};
   const {card, set} = best.hit;
   const matchesLanguage = Boolean(result.language && result.language === set.lang);
   const ambiguousFinish = (card.variants?.length ?? 0) > 1;
