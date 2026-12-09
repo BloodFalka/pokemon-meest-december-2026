@@ -38,6 +38,7 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const touchScreen = window.matchMedia("(any-pointer: coarse)");
   const tapTolerance = 9;
+  const dismissDistance = 72;
   const clamp = (value) => Math.max(-1, Math.min(1, value));
   const isCard = () => dialog.classList.contains("is-card");
   const motionAllowed = () => dialog.open && isCard() && !reducedMotion.matches;
@@ -50,6 +51,8 @@
   let animation = 0;
   let gesture = null;
   let ignoreClick = false;
+  let backdropTouch = null;
+  let ignoreBackdropClick = false;
   let sensorPose = {x:0,y:0};
   let sensorCenter = null;
   let sensorTimer = 0;
@@ -300,8 +303,38 @@
     },2500);
   }
 
+  dialog.addEventListener("pointerdown",(event)=>{
+    if (event.pointerType === "touch" && !event.isPrimary) {
+      backdropTouch = null;
+      ignoreBackdropClick = true;
+      return;
+    }
+    if (!event.isPrimary) return;
+    backdropTouch = null;
+    ignoreBackdropClick = false;
+    if (event.pointerType !== "touch" || closing || frame.contains(event.target) || event.target.closest("button")) return;
+    backdropTouch = {id:event.pointerId, x:event.clientX, y:event.clientY};
+  });
+
+  function trackBackdropTouch(event) {
+    if (event.pointerId !== backdropTouch?.id) return;
+    const horizontal = Math.abs(event.clientX-backdropTouch.x);
+    const vertical = event.clientY-backdropTouch.y;
+    if (Math.hypot(horizontal,vertical) > tapTolerance) ignoreBackdropClick = true;
+    if (event.type !== "pointerup") return;
+    backdropTouch = null;
+    if (vertical >= dismissDistance && vertical > horizontal*1.4) closePhoto();
+  }
+
+  dialog.addEventListener("pointermove",trackBackdropTouch);
+  dialog.addEventListener("pointerup",trackBackdropTouch);
+  dialog.addEventListener("pointercancel",(event)=>{
+    if (event.pointerId !== backdropTouch?.id) return;
+    backdropTouch = null;
+    ignoreBackdropClick = true;
+  });
   dialog.addEventListener("click",(event)=>{
-    if (event.target === dialog || event.target === stage) closePhoto();
+    if (!ignoreBackdropClick && (event.target === dialog || event.target === stage)) closePhoto();
   });
   dialog.querySelector("form").addEventListener("submit",(event)=>{
     event.preventDefault();
@@ -330,6 +363,8 @@
     stopAnimation();
     gesture = null;
     ignoreClick = false;
+    backdropTouch = null;
+    ignoreBackdropClick = false;
     pose = {x:0,y:0};
     target = pose;
     paintPose();

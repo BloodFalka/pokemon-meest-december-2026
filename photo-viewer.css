@@ -28,6 +28,8 @@ dialog { overscroll-behavior: contain; }
   color: #fffbea;
   background: transparent;
   overflow: hidden;
+  touch-action: none;
+  touch-action: pinch-zoom;
 }
 #photo-dialog[open] {
   display: grid;
