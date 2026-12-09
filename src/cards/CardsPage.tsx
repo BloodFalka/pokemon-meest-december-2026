@@ -13,8 +13,9 @@ import { CardTile, setCardPhoto } from '../sets/SetCards';
 import { checklistEntry } from '../sets/catalog';
 import { wishKey } from '../wishlist/store';
 import { DesktopCardFilters, MobileCardFilters } from './CardFilterControls';
-import { cardCriteriaParams, cardSortLabels, hasPersonalCardFilters, loadCards, readCardCriteria } from './catalog';
+import { cardCountQuery, cardCriteriaParams, cardSortLabels, hasPersonalCardFilters, loadCards, readCardCriteria } from './catalog';
 import type { CardCriteria, CardFacets, CardFilters, CardHit, CardPage } from './catalog';
+import { useCardFilterCounts } from './useCardFilterCounts';
 
 const headerArt = ['M6a 139/103', 'M6a 164/103'];
 const integer = new Intl.NumberFormat('uk-UA');
@@ -138,22 +139,27 @@ export function CardsPage() {
   const query = input.trim();
   const params = cardCriteriaParams(criteria).toString();
   const personal = hasPersonalCardFilters(criteria);
-  const owner = personal && account.status === 'ready' ? account.user?.id : undefined;
+  const accountId = account.status === 'ready' ? account.user?.id : undefined;
+  const owner = personal ? accountId : undefined;
   const needsAccount = personal && !owner;
   const facets = !needsAccount && savedFacets?.owner === owner ? savedFacets?.data : undefined;
   const receiveFacets = useCallback((data: CardFacets | undefined) => setSavedFacets({owner, data}), [owner]);
 
-  const membership = useMemo(() => {
-    if (!owner) return '';
+  const [ownedKeys, favoriteKeys] = useMemo(() => {
     const owned = new Set<string>();
     const favorites = new Set<string>();
     for (const {card, quantity, favorite} of account.cards.values()) {
       const key = wishKey(card.lang, card.set, card.cardId);
-      if (criteria.collection !== 'all' && quantity > 0) owned.add(key);
-      if (criteria.favoritesOnly && favorite) favorites.add(key);
+      if (quantity > 0) owned.add(key);
+      if (favorite) favorites.add(key);
     }
-    return JSON.stringify([owner, [...owned].sort(), [...favorites].sort()]);
-  }, [owner, account.cards, criteria.collection, criteria.favoritesOnly]);
+    return [JSON.stringify([...owned].sort()), JSON.stringify([...favorites].sort())];
+  }, [account.cards]);
+  const membership = owner ? JSON.stringify([owner, criteria.collection !== 'all' ? ownedKeys : '',
+    criteria.favoritesOnly ? favoriteKeys : '']) : '';
+  const countMembership = accountId ? JSON.stringify([ownedKeys, favoriteKeys]) : '';
+  const countQuery = cardCountQuery(criteria, criteria.query, Boolean(accountId));
+  const counts = useCardFilterCounts(countQuery, accountId, countMembership);
 
   useEffect(() => {
     if (criteria.query === query) return;
@@ -174,6 +180,8 @@ export function CardsPage() {
     event.preventDefault();
     setCriteria(previous => previous.query === query ? previous : {...previous, query});
   }
+
+  const filterProps = {filters: criteria, facets, hash, onApply: apply, counts, countQuery, countMembership, accountId};
 
   return <>
     <Header />
@@ -200,7 +208,7 @@ export function CardsPage() {
       </section>
       <CollectorNotice />
       <div className="card-search-layout">
-        <DesktopCardFilters filters={criteria} facets={facets} hash={hash} onApply={apply} />
+        <DesktopCardFilters {...filterProps} />
         <div className="card-search-results">
           <div className="card-search-tools">
             <div className="sets-select">
@@ -218,7 +226,7 @@ export function CardsPage() {
           </div> : <SearchResults key={params + '|' + membership} criteria={criteria} hash={hash} onFacets={receiveFacets} />}
         </div>
       </div>
-      <MobileCardFilters filters={criteria} facets={facets} hash={hash} onApply={apply} />
+      <MobileCardFilters {...filterProps} />
     </main>
     <BottomNav active="card-catalog" hash={hash} language={criteria.language || undefined} />
   </>;

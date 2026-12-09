@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { CardPage } from '../cards/catalog';
+import type { CardFilterCounts, CardPage } from '../cards/catalog';
 import { collectorService } from '../data/service';
 import type { WishCard } from '../wishlist/store';
 import type { ScanBox, ScanResult, ScanSelection } from './scan/photo';
@@ -221,6 +221,9 @@ async function sessionRequest<T>(path: string, payload?: unknown, signal?: Abort
 
 export const loadPersonalCardPage = (query: string, signal: AbortSignal) =>
   sessionRequest<CardPage>('/cards?' + query, undefined, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+
+export const loadPersonalCardCounts = (query: string, signal: AbortSignal) =>
+  sessionRequest<{counts: CardFilterCounts}>('/cards?' + query, undefined, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
 
 export const detectScanCards = (image: string, signal: AbortSignal, review = false) =>
   sessionRequest<{boxes: ScanBox[]; card: ScanResult | null}>('/scan/detect', {image, review}, signal);

@@ -357,5 +357,6 @@
   cursor: pointer;
 }
 .card-filter-choice input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--indigo); }
+.card-filter-choice .sets-scope-count { margin-inline-start: auto; }
 .card-filter-choice:has(:disabled) { opacity: .62; cursor: default; }
 .card-filter-favorite { margin-top: 5px; border-top: 1px solid var(--line); }

@@ -6,8 +6,9 @@ import { RarityBadge, rarityLabel } from '../app/RarityBadge';
 import { languageLabels } from '../sets/models';
 import type { SetScope } from '../sets/models';
 import { Wishlist } from '../wishlist/Wishlist';
-import { activeCardFilterCount, collectionScopeLabels, emptyCardFilters, parseCardPrice, priceMarketLabels } from './catalog';
-import type { CardFacets, CardFilters, PriceBounds, PriceMarket } from './catalog';
+import { activeCardFilterCount, cardCountQuery, collectionScopeLabels, emptyCardFilters, parseCardPrice, priceMarketLabels } from './catalog';
+import type { CardCriteria, CardFacets, CardFilterCounts, CardFilters, PriceBounds, PriceMarket } from './catalog';
+import { useCardFilterCounts } from './useCardFilterCounts';
 
 const desktopBreakpoint = '(min-width: 960px)';
 const collapsedRarityCount = 7;
@@ -82,13 +83,22 @@ function PriceFields({draft, change, bounds, error}: {
 }
 
 interface FilterProps {
-  filters: CardFilters;
+  filters: CardCriteria;
   facets?: CardFacets;
   hash: string;
   onApply: (filters: CardFilters) => void;
+  counts?: CardFilterCounts;
+  countQuery: string;
+  countMembership: string;
+  accountId?: string;
 }
 
-function FilterForm({filters, facets, hash, onApply, mobile = false}: FilterProps & {mobile?: boolean}) {
+function FilterCount({id, count}: {id: string; count: number}) {
+  return <span id={id} className="sets-scope-count" aria-hidden="true">{formatNumber.format(count)}</span>;
+}
+
+function FilterForm({filters, facets, hash, onApply, counts, countQuery, countMembership, accountId, mobile = false}:
+  FilterProps & {mobile?: boolean}) {
   const {status: accountStatus} = useAccount();
   const signedIn = accountStatus === 'ready';
   const scopeName = useId();
@@ -113,6 +123,12 @@ function FilterForm({filters, facets, hash, onApply, mobile = false}: FilterProp
   const error = invalidPrice ? 'Введи ціну числом.' : from !== undefined && to !== undefined && from > to
     ? 'Ціна «Від» має бути не більшою за ціну «До».' : '';
   const draft = {collection, favoritesOnly, language, rarities, market: price.market, minPrice: from, maxPrice: to};
+  const draftQuery = mobile && !error ? cardCountQuery(draft, filters.query, signedIn) : undefined;
+  const draftRequest = draftQuery !== countQuery ? draftQuery : undefined;
+  const draftCounts = useCardFilterCounts(draftRequest, accountId, countMembership, 220);
+  const displayedCounts = draftRequest ? draftCounts : counts;
+  const favoriteCount = displayedCounts?.favorites;
+  const favoriteCountId = scopeName + '-favorites';
   const active = activeCardFilterCount(draft);
   const options = useMemo(() => {
     const choices = new Map(facets?.rarities.map(entry => [entry.value, entry.count]));
@@ -158,17 +174,24 @@ function FilterForm({filters, facets, hash, onApply, mobile = false}: FilterProp
         <fieldset className="card-filter-section">
           <legend>Колекція</legend>
           <div className="card-filter-collection">
-            {(Object.entries(collectionScopeLabels) as [SetScope, string][]).map(([value, label]) =>
-              <label className="card-filter-choice" key={value}>
+            {(Object.entries(collectionScopeLabels) as [SetScope, string][]).map(([value, label]) => {
+              const count = displayedCounts?.[value];
+              const countId = scopeName + '-' + value;
+              return <label className="card-filter-choice" key={value}>
                 <input type="radio" name={scopeName} checked={collection === value}
-                  disabled={!signedIn && value !== 'all'} onChange={() => choosePersonal(value, favoritesOnly)} />
+                  disabled={!signedIn && value !== 'all'} onChange={() => choosePersonal(value, favoritesOnly)}
+                  aria-describedby={count === undefined ? undefined : countId} />
                 <span>{label}</span>
-              </label>)}
+                {count !== undefined && <FilterCount id={countId} count={count} />}
+              </label>;
+            })}
           </div>
           <label className="card-filter-choice card-filter-favorite">
             <input type="checkbox" checked={favoritesOnly} disabled={!signedIn && !favoritesOnly}
-              onChange={event => choosePersonal(collection, event.currentTarget.checked)} />
+              onChange={event => choosePersonal(collection, event.currentTarget.checked)}
+              aria-describedby={favoriteCount === undefined ? undefined : favoriteCountId} />
             <span>Тільки обране</span>
+            {favoriteCount !== undefined && <FilterCount id={favoriteCountId} count={favoriteCount} />}
           </label>
           {accountStatus === 'guest' && <p className="card-filter-note"><a href={accountLink()}>Увійти для особистих фільтрів</a></p>}
         </fieldset>

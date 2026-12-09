@@ -1,4 +1,4 @@
-import { loadPersonalCardPage } from '../account/store';
+import { loadPersonalCardCounts, loadPersonalCardPage } from '../account/store';
 import { collectorService } from '../data/service';
 import { languageLabels } from '../sets/models';
 import type { CatalogSet, Edition, SetCard, SetScope } from '../sets/models';
@@ -56,6 +56,13 @@ export interface PriceBounds {
 export interface CardFacets {
   rarities: {value: string; count: number}[];
   price: Record<PriceMarket, PriceBounds | null>;
+}
+
+export interface CardFilterCounts {
+  all: number;
+  owned?: number;
+  missing?: number;
+  favorites?: number;
 }
 
 export interface CardHit {
@@ -123,6 +130,32 @@ export function cardCriteriaParams(criteria: CardCriteria) {
   return params;
 }
 
+export function cardCountQuery(filters: CardFilters, query: string, signedIn: boolean) {
+  const criteria: CardCriteria = {...filters, query, sort: 'best'};
+  if (!signedIn) {
+    criteria.collection = 'all';
+    criteria.favoritesOnly = false;
+  }
+  const params = cardCriteriaParams(criteria);
+  if (criteria.minPrice === undefined && criteria.maxPrice === undefined) params.delete('market');
+  params.set('counts', '1');
+  return params.toString();
+}
+
+export async function loadCardFilterCounts(query: string, signedIn: boolean, signal: AbortSignal) {
+  const data = signedIn ? await loadPersonalCardCounts(query, signal)
+    : await loadPublicCards<{counts: CardFilterCounts}>(query, signal);
+  return data.counts;
+}
+
+async function loadPublicCards<T>(query: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(endpoint + (query ? '?' + query : ''), {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+  });
+  if (!response.ok) throw new Error('Не вдалося завантажити карти.');
+  return response.json();
+}
+
 type CardSearchRequest = Pick<CardCriteria, 'query' | 'language' | 'sort'> & Partial<CardFilters>;
 
 export async function loadCards(
@@ -136,16 +169,8 @@ export async function loadCards(
   if (offset) params.set('offset', String(offset));
   else if (includeFacets) params.set('facets', '1');
   const query = params.toString();
-  let data: CardPage;
-  if (hasPersonalCardFilters(filters)) {
-    data = await loadPersonalCardPage(query, signal);
-  } else {
-    const response = await fetch(endpoint + (query ? '?' + query : ''), {
-      signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-    });
-    if (!response.ok) throw new Error('Не вдалося завантажити карти.');
-    data = await response.json();
-  }
+  const data = hasPersonalCardFilters(filters) ? await loadPersonalCardPage(query, signal)
+    : await loadPublicCards<CardPage>(query, signal);
   if (!Array.isArray(data.items) || !Number.isSafeInteger(data.total)
     || (data.nextOffset !== null && (!Number.isSafeInteger(data.nextOffset) || data.nextOffset <= offset))) {
     throw new Error('Не вдалося завантажити карти.');

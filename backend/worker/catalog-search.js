@@ -148,6 +148,7 @@ async function searchCatalogCards(url, db, reply, userId) {
   const market = url.searchParams.get('market') ?? 'usd';
   const minPrice = cardSearchPrice(url.searchParams.get('min'));
   const maxPrice = cardSearchPrice(url.searchParams.get('max'));
+  const withCounts = url.searchParams.get('counts') === '1';
   const withFacets = offset === 0 && url.searchParams.get('facets') === '1';
   const collection = url.searchParams.get('collection') ?? 'all';
   const favorites = url.searchParams.get('favorites') ?? '0';
@@ -161,7 +162,7 @@ async function searchCatalogCards(url, db, reply, userId) {
   if (personal && !userId) return reply(401, {error: 'unauthorized'});
 
   const query = normalizeCardSearch(rawQuery);
-  const featuredYear = query || personal ? null : Number(new Intl.DateTimeFormat('en', {year: 'numeric', timeZone: 'Europe/Kyiv'}).format(new Date()));
+  const featuredYear = query || personal ? null : catalogFeaturedYear();
   const words = query.split(' ').filter(Boolean);
   const indexedWords = words.filter(word => [...word].length >= 3);
   const shortWords = words.filter(word => [...word].length < 3);
@@ -171,10 +172,6 @@ async function searchCatalogCards(url, db, reply, userId) {
   if (language) {
     conditions.push('language = ?');
     bindings.push(language);
-  }
-  if (featuredYear) {
-    conditions.push('release_date >= ? AND release_date < ?');
-    bindings.push(featuredYear + '-01-01', (featuredYear + 1) + '-01-01');
   }
   if (match) {
     conditions.push('uid IN (SELECT rowid FROM catalog_search_terms WHERE catalog_search_terms MATCH ?)');
@@ -186,21 +183,12 @@ async function searchCatalogCards(url, db, reply, userId) {
   }
 
   const accountCards = `
-    SELECT indexed.uid FROM collector_cards AS saved
+    FROM collector_cards AS saved
     JOIN catalog_search_cards AS indexed
       ON indexed.language = json_extract(saved.card_key, '$[0]')
       AND indexed.set_id = json_extract(saved.card_key, '$[1]')
       AND indexed.card_id = json_extract(saved.card_key, '$[2]')
     WHERE saved.user_id = ?`;
-  if (collection !== 'all') {
-    conditions.push(`uid ${collection === 'missing' ? 'NOT IN' : 'IN'} (${accountCards} AND saved.quantity > 0)`);
-    bindings.push(userId);
-  }
-  if (favorites === '1') {
-    conditions.push(`uid IN (${accountCards} AND saved.favorite = 1)`);
-    bindings.push(userId);
-  }
-
   const priceColumn = market === 'eur' ? 'price_eur' : 'price_usd';
   const price = [];
   const priceBindings = [];
@@ -212,9 +200,62 @@ async function searchCatalogCards(url, db, reply, userId) {
     price.push(priceColumn + ' <= ?');
     priceBindings.push(maxPrice);
   }
-  const rarity = rarities.length ? ['rarity IN (SELECT value FROM json_each(?))'] : featuredYear ? ['rarity_rank > 0'] : [];
+  const selectedRarities = rarities.length ? ['rarity IN (SELECT value FROM json_each(?))'] : [];
   const rarityBindings = rarities.length ? [JSON.stringify(rarities)] : [];
   const where = (parts) => parts.join(' AND ') || 'true';
+  const maxAge = query ? 30 : 120;
+
+  if (withCounts) {
+    // Each scope counts the results it would show with the other filters applied.
+    const allYear = query || favorites === '1' ? null : featuredYear ?? catalogFeaturedYear();
+    const featured = allYear ? ['release_date >= ? AND release_date < ?'] : [];
+    if (allYear && !rarities.length) featured.push('rarity_rank > 0');
+    const featuredBindings = allYear ? catalogYearRange(allYear) : [];
+    const common = [...conditions, ...selectedRarities, ...price];
+    const commonBindings = [...bindings, ...rarityBindings, ...priceBindings];
+
+    if (!userId) {
+      const count = await db.prepare(`
+        SELECT count(*) AS \"all\" FROM catalog_search_cards WHERE ${where([...common, ...featured])}
+      `).bind(...commonBindings, ...featuredBindings).first();
+      return reply(200, {counts: count}, maxAge);
+    }
+
+    const owned = 'coalesce(membership.owned, 0) = 1';
+    const missing = 'coalesce(membership.owned, 0) = 0';
+    const favorite = 'membership.favorite = 1';
+    const favoriteFilter = favorites === '1' ? [favorite] : [];
+    const favoriteScope = collection === 'all' ? [] : [collection === 'owned' ? owned : missing];
+    const counts = await db.prepare(`
+      WITH membership AS (
+        SELECT indexed.uid, max(saved.quantity > 0) AS owned, max(saved.favorite = 1) AS favorite
+        ${accountCards}
+        GROUP BY indexed.uid
+      )
+      SELECT
+        count(*) FILTER (WHERE ${where([...featured, ...favoriteFilter])}) AS \"all\",
+        count(*) FILTER (WHERE ${where([owned, ...favoriteFilter])}) AS owned,
+        count(*) FILTER (WHERE ${where([missing, ...favoriteFilter])}) AS missing,
+        count(*) FILTER (WHERE ${where([favorite, ...favoriteScope])}) AS favorites
+      FROM catalog_search_cards LEFT JOIN membership USING (uid)
+      WHERE ${where(common)}
+    `).bind(userId, ...featuredBindings, ...commonBindings).first();
+    return reply(200, {counts});
+  }
+
+  if (featuredYear) {
+    conditions.push('release_date >= ? AND release_date < ?');
+    bindings.push(...catalogYearRange(featuredYear));
+  }
+  if (collection !== 'all') {
+    conditions.push(`uid ${collection === 'missing' ? 'NOT IN' : 'IN'} (SELECT indexed.uid ${accountCards} AND saved.quantity > 0)`);
+    bindings.push(userId);
+  }
+  if (favorites === '1') {
+    conditions.push(`uid IN (SELECT indexed.uid ${accountCards} AND saved.favorite = 1)`);
+    bindings.push(userId);
+  }
+  const rarity = !rarities.length && featuredYear ? ['rarity_rank > 0'] : selectedRarities;
   const ordering = order + (sort === 'best' ? ', language, set_id, card_id' : ', language, set_id, position, card_id');
   const shuffle = sort === 'best' ? catalogCardShuffle + ' AS shuffle_order,' : '';
   const pageQuery = db.prepare(`
@@ -268,5 +309,13 @@ async function searchCatalogCards(url, db, reply, userId) {
   }));
   const total = results[0]?.total ?? 0;
   return reply(200, {items, total, featuredYear, facets,
-    nextOffset: offset + items.length < total ? offset + items.length : null}, query ? 30 : 120);
+    nextOffset: offset + items.length < total ? offset + items.length : null}, maxAge);
+}
+
+function catalogFeaturedYear() {
+  return Number(new Intl.DateTimeFormat('en', {year: 'numeric', timeZone: 'Europe/Kyiv'}).format(new Date()));
+}
+
+function catalogYearRange(year) {
+  return [year + '-01-01', (year + 1) + '-01-01'];
 }
