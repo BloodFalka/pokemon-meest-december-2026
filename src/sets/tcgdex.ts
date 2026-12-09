@@ -92,6 +92,17 @@ export async function loadSet(language: Edition, id: string, signal: AbortSignal
       () => request(language + '/sets/' + encodeURIComponent(requestedId), signal), isDetail);
     return { kind: 'detail', set: mergeRelease({...data, lang: language}), notice: '' };
   } catch {
+    if (!release) {
+      try {
+        const index = await fetchIndex(language, signal);
+        const listed = index.find(entry => entry.id === id);
+        if (listed?.hasChecklist === false) {
+          return {kind: 'detail', set: {...listed, lang: language, cards: []}, notice: ''};
+        }
+      } catch {
+        // The existing local collection can still be shown when the index is unavailable.
+      }
+    }
     const local = language === 'ja' ? purchases.get(setKey(id)) : undefined;
     const set: SetDetail = {
       ...release, id: requestedId, lang: language, name: release?.name ?? local?.id ?? id,

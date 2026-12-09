@@ -68,7 +68,9 @@ export function SetsPage() {
     : indexed?.inCollection ? 'Сетів із викупленими картами: ' + indexed.inCollection : '';
   const scopes: [SetScope, string][] = [['all', setId ? 'Усі карти' : 'Усі сети'], ['owned', 'Є в колекції']];
   if (setId && !detail?.incomplete) scopes.push(['missing', 'Бракує']);
-  const message = data ? [data.notice, total ? '' : 'За цими фільтрами нічого не знайдено.'].filter(Boolean).join(' ')
+  const emptyMessage = detail && !detail.incomplete && entries.length === 0
+    ? 'Джерело поки не додало карти до цього сету.' : 'За цими фільтрами нічого не знайдено.';
+  const message = data ? [data.notice, total ? '' : emptyMessage].filter(Boolean).join(' ')
     : 'Завантажую дані TCGdex…';
 
   return (
@@ -146,7 +148,8 @@ export function SetsPage() {
         }}>Показати ще {Math.min(pageSize, total - limit)}</button>}
       </main>
       <Footer caption="Прогрес за викупленими картами Meest" sourcesId="sets-sources">
-        <ExternalLink href="https://tcgdex.dev/">Дані TCGdex</ExternalLink>
+        {language === 'ko' ? <ExternalLink href="https://www.cardcorpus.com/docs/download">Корейський каталог · CardCorpus (CC BY 4.0)</ExternalLink>
+          : <ExternalLink href="https://tcgdex.dev/">Дані TCGdex</ExternalLink>}
         {detail && releaseFor(detail)?.sources.map(url => <ExternalLink key={url} href={url}>
           {new URL(url).hostname === 'scrydex.com' ? 'Scrydex' : 'Каталог Pokémon'}
         </ExternalLink>)}

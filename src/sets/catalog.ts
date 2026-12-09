@@ -63,7 +63,9 @@ export function setName(set: CatalogSet) {
 
 export function setLogo(set: CatalogSet) {
   const logo = releaseFor(set)?.logo;
-  return logo ? publicAsset(logo) : imageVariant(set.logo || set.symbol, '.webp');
+  const source = set.logo || set.symbol;
+  if (source?.startsWith('https://img.cardcorpus.com/')) return source;
+  return logo ? publicAsset(logo) : imageVariant(source, '.webp');
 }
 
 function groupPurchases() {
@@ -105,6 +107,7 @@ export function cardName({card, local}: ChecklistEntry) {
 
 export function cardNumber({card, local}: ChecklistEntry, set: CatalogSet) {
   if (local?.number) return local.number;
+  if (card.printedNumber) return card.printedNumber;
   if (card.localId == null) return '';
   if (['M6A', '30TH'].includes(setKey(set.id)) && /^[RGB]$/.test(card.localId)) return card.localId + '/RGB';
   return '#' + card.localId;
@@ -165,7 +168,7 @@ export function filterSetIndex(sets: CatalogSet[], options: SetFilters) {
   }));
   const inCollection = indexed.filter(({owned}) => owned > 0).length;
   const items = indexed.filter(({set, owned}) => (options.scope === 'all' || owned > 0) &&
-    matches(query, [set.id, set.name, setName(set)]));
+    matches(query, [set.id, set.name, set.englishName, setName(set)]));
   items.sort(({set: a, owned: firstOwned}, {set: b, owned: secondOwned}) => {
     const newest = (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '');
     if (options.sort === 'old') return Number(!a.releaseDate) - Number(!b.releaseDate) || -newest;

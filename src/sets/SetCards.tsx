@@ -35,6 +35,7 @@ export function SetTile({set, owned, chinese, hash}: {set: CatalogSet; owned: nu
         <h2>{title}</h2>
         {fold(title) !== fold(original) && original !== set.id && set.lang === 'ja' && <p className="set-tile-meta">{original}</p>}
         <p className="set-tile-meta">{metadata.filter(Boolean).join(' · ')}</p>
+        {set.hasChecklist === false && <p className="set-tile-meta">Чекліст ще не додано</p>}
         {owned > 0 && <span className="set-tile-owned">Зібрано {owned}</span>}
       </div>
     </a>
@@ -49,7 +50,7 @@ export function CardTile({entry, set, owner, quantity}: {entry: ChecklistEntry; 
   const library = imageVariant(card.image, '/high.webp');
   const mirror = mirroredCatalogImage(library);
   const full = local?.photo?.url || mirror || library || card.photo;
-  const thumb = local?.photo?.thumb || mirror || imageVariant(card.image, '/low.webp') || full;
+  const thumb = local?.photo?.thumb || mirror || imageVariant(card.image, '/low.webp') || card.photoThumb || full;
   const fallback = library && full !== library ? {url: library, thumb: imageVariant(card.image, '/low.webp')}
     : card.photo && full !== card.photo ? {url: card.photo} : undefined;
   return (

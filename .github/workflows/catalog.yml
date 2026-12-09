@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/catalog.yml'
       - 'scripts/sync-catalog.mjs'
+      - 'scripts/cardcorpus-korean.mjs'
       - 'src/data/set-releases.ts'
   schedule:
     - cron: '17 5 * * *'

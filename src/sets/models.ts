@@ -14,10 +14,12 @@ export interface SetSummary {
   id: string;
   name: string;
   originalName?: string;
+  englishName?: string;
   releaseDate?: string;
   logo?: string | null;
   symbol?: string | null;
   cardCount?: { total: number };
+  hasChecklist?: boolean;
 }
 
 export interface SetCard {
@@ -27,6 +29,8 @@ export interface SetCard {
   englishName?: string;
   image?: string | null;
   photo?: string;
+  photoThumb?: string;
+  printedNumber?: string;
 }
 
 export interface SupplementalRelease extends SetSummary {

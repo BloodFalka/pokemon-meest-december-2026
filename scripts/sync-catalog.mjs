@@ -1,4 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
+import { koreanCatalog } from './cardcorpus-korean.mjs';
 import { setReleases } from '../src/data/set-releases.ts';
 
 const upstream = 'https://api.tcgdex.net/v2/';
@@ -117,30 +118,36 @@ function readSnapshot(language, id = '', optional = false) {
 
 async function metadata() {
   for (const language of languages) {
-    const index = await sourceIndex(language);
+    const korean = language === 'ko' ? await koreanCatalog(json) : undefined;
+    const index = korean?.index ?? await sourceIndex(language);
     const previous = await readSnapshot(language, '', true);
-    const old = new Map((previous ?? []).map(set => [set.id, JSON.stringify(set)]));
+    const old = new Map((previous ?? []).map(({hasChecklist, ...set}) => [set.id, {summary: JSON.stringify(set), hasChecklist}]));
     const newest = [...index].sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '')).slice(0, 8);
     const recent = new Set(newest.map(({id}) => id));
-    const full = !previous || process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' || new Date().getUTCDay() === 0;
-    const targets = index.filter(set => full || recent.has(set.id) || old.get(set.id) !== JSON.stringify(set));
+    const full = !previous || ['push', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME) || new Date().getUTCDay() === 0;
+    const targets = index.filter(set => full || recent.has(set.id) || old.get(set.id)?.summary !== JSON.stringify(set));
     let written = 0;
     let withoutChecklist = 0;
+    const checks = new Map();
     for (const batch of group(targets, 8)) {
       const snapshots = new Map();
       await across(batch, 3, async ({id}) => {
         const release = language === 'ja' ? Object.values(setReleases).find(item => normalId(item.id) === normalId(id)) : undefined;
-        const set = await json(upstream + language + '/sets/' + encodeURIComponent(id), {}, {optional: true});
+        const set = korean ? await korean.detail(id)
+          : await json(upstream + language + '/sets/' + encodeURIComponent(id), {}, {optional: true});
         const detail = mergeSupplement(set, release);
-        if (!detail?.cards?.length) { withoutChecklist++; return; }
-        snapshots.set(id, {...detail, id});
+        const hasChecklist = !!detail?.cards?.length;
+        checks.set(id, hasChecklist);
+        if (!hasChecklist) withoutChecklist++;
+        if (Array.isArray(detail?.cards)) snapshots.set(id, {...detail, id});
       });
       if (snapshots.size) {
         await write('/catalog/import', {language, sets: [...snapshots.values()]});
         written += snapshots.size;
       }
     }
-    await write('/catalog/import', {language, index});
+    const published = index.map(set => ({...set, hasChecklist: checks.get(set.id) ?? old.get(set.id)?.hasChecklist}));
+    await write('/catalog/import', {language, index: published});
     console.log(language + ': ' + index.length + ' sets, ' + written + ' checklists updated, ' + withoutChecklist + ' unavailable from TCGdex');
   }
 }
