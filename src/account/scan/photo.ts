@@ -166,3 +166,78 @@ export function findScanGrid(image: HTMLImageElement): ScanBox[] {
   }
   return boxes.length >= 6 ? boxes : [];
 }
+
+export function fitScanFrames(image: HTMLImageElement, boxes: ScanBox[]): ScanBox[] {
+  if (!boxes.length) return boxes;
+  const scale = Math.min(1, 640 / Math.max(image.naturalWidth, image.naturalHeight));
+  const width = Math.round(image.naturalWidth * scale);
+  const height = Math.round(image.naturalHeight * scale);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', {willReadFrequently: true});
+  if (!context) return boxes;
+  context.drawImage(image, 0, 0, width, height);
+  const {data} = context.getImageData(0, 0, width, height);
+  const pixels = boxes.map(box => ({
+    left: Math.round(box.left * width / 1000), right: Math.round(box.right * width / 1000),
+    top: Math.round(box.top * height / 1000), bottom: Math.round(box.bottom * height / 1000),
+  }));
+
+  function fitEdge(box: ScanBox, edge: keyof ScanBox) {
+    const vertical = edge === 'left' || edge === 'right';
+    const start = vertical ? 'left' : 'top';
+    const end = vertical ? 'right' : 'bottom';
+    const crossStart = vertical ? 'top' : 'left';
+    const crossEnd = vertical ? 'bottom' : 'right';
+    const near = edge === start;
+    const size = box[end] - box[start];
+    const length = box[crossEnd] - box[crossStart];
+    const offset = Math.max(2, Math.round(size * .018));
+    const radius = Math.max(3, Math.round(size * .105));
+    const from = Math.round(box[crossStart] + length * .16);
+    const to = Math.round(box[crossEnd] - length * .16);
+    if (to - from < 12) return box[edge];
+
+    let low = Math.max(offset, box[edge] - radius);
+    let high = Math.min((vertical ? width : height) - 1 - offset, box[edge] + radius);
+    for (const neighbor of pixels) {
+      if (neighbor === box || Math.min(neighbor[crossEnd], to) - Math.max(neighbor[crossStart], from) < (to - from) / 2) continue;
+      const center = (neighbor[start] + neighbor[end]) / 2;
+      if (near && center < box[start]) low = Math.max(low, Math.floor((box[edge] + neighbor[end]) / 2));
+      if (!near && center > box[end]) high = Math.min(high, Math.ceil((box[edge] + neighbor[start]) / 2));
+    }
+    let best = {position: box[edge], score: 0};
+    for (let position = low; position <= high; position++) {
+      let score = 0;
+      let support = 0;
+      for (let across = from; across < to; across++) {
+        const at = vertical ? across * width + position : position * width + across;
+        const delta = offset * (vertical ? 1 : width);
+        const a = (at - delta) * 4;
+        const b = (at + delta) * 4;
+        const difference = (Math.abs(data[a] - data[b]) + Math.abs(data[a + 1] - data[b + 1]) + Math.abs(data[a + 2] - data[b + 2])) / 3;
+        score += Math.min(65, difference);
+        if (difference >= 25) support++;
+      }
+      score = score / (to - from) - 5 * Math.abs(position - box[edge]) / radius;
+      if (support >= (to - from) * .54 && score > best.score) best = {position, score};
+    }
+    return best.score >= 24 ? best.position : box[edge];
+  }
+
+  return pixels.map((box, index) => {
+    const left = fitEdge(box, 'left');
+    const right = fitEdge(box, 'right');
+    const top = fitEdge(box, 'top');
+    const bottom = fitEdge(box, 'bottom');
+    const aspect = (right - left) / (bottom - top);
+    const original = boxes[index];
+    if (aspect < .54 || aspect > .94) return original;
+    // Keep the original normalized coordinate when no edge was found.
+    const normalize = (edge: keyof ScanBox, value: number, size: number) =>
+      value === box[edge] ? original[edge] : Math.round(1000 * value / size);
+    return {left: normalize('left', left, width), right: normalize('right', right, width),
+      top: normalize('top', top, height), bottom: normalize('bottom', bottom, height)};
+  });
+}

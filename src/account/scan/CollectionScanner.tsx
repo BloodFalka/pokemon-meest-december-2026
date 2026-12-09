@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, PointerEvent } from 'react';
 import { loadCards } from '../../cards/catalog';
 import type { CardHit } from '../../cards/catalog';
+import { cardCount, publicAsset } from '../../data/format';
 import { imagesForVariant, selectedCardVariant } from '../../data/cardVariants';
 import { setCardPhoto } from '../../sets/SetCards';
 import { editionCodes } from '../../sets/models';
 import { useOpenPhoto } from '../../viewer/PhotoViewer';
 import { detectScanCards, readScanCards, saveScanCards, scanSaveRejected } from '../store';
-import { decodeScanPhoto, findScanGrid, maxScanCards, scanPhotoJpeg, scanReadSize } from './photo';
+import { decodeScanPhoto, findScanGrid, fitScanFrames, maxScanCards, scanPhotoJpeg, scanReadSize } from './photo';
 import type { ScanBox, ScanResult, ScanSelection } from './photo';
 import { rankScanArtwork } from './artwork';
 
@@ -29,6 +30,11 @@ interface Draft {
 }
 
 const fullPhoto: ScanBox = {left: 0, top: 0, right: 1000, bottom: 1000};
+const scanSamples = [
+  'm6a-132-103-4a6e7c0d.webp',
+  'm6a-164-103-63ada76f.webp',
+  'm6a-139-103-a1809f2b.webp',
+];
 
 function selectionKey({card, set}: CardHit) {
   return JSON.stringify([set.lang, set.id, card.id]);
@@ -97,7 +103,7 @@ function entryLabel(entry: Entry) {
   return entry.result.candidates.length ? 'Потрібен вибір' : 'Збігів не знайдено';
 }
 
-const selectedClass = (entry: Entry) => entry.selected ? 'selected' : entry.skipped ? 'skipped' : 'review';
+const selectedClass = (entry: Entry) => entry.selected ? 'selected' : entry.skipped ? 'skipped' : entry.result || entry.failed ? 'review' : 'reading';
 
 function scanError(error: unknown) {
   return error instanceof Error && error.name === 'Error' && !(error instanceof TypeError) ? error.message
@@ -110,7 +116,7 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
   const [error, setError] = useState('');
   const [added, setAdded] = useState<number>();
   const [commit, setCommit] = useState<ScanSelection[]>();
-  const [drawing, setDrawing] = useState(false);
+  const [drawing, setDrawing] = useState<number | 'new'>();
   const [mark, setMark] = useState<ScanBox>();
   const [manual, setManual] = useState<{index: number; queue: number[]; query: string}>();
   const camera = useRef<HTMLInputElement>(null);
@@ -120,10 +126,15 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
   const operation = useRef<AbortController | undefined>(undefined);
   const drag = useRef<{x: number; y: number} | undefined>(undefined);
   const panel = useRef<HTMLElement>(null);
+  const photo = useRef<HTMLDivElement>(null);
+  const manualForm = useRef<HTMLFormElement>(null);
   const anchors = useRef(new Map<number, HTMLButtonElement>());
   const open = useOpenPhoto();
 
   useEffect(() => () => operation.current?.abort(), []);
+  useEffect(() => {
+    if (manual) manualForm.current?.scrollIntoView({block: 'nearest'});
+  }, [manual?.index]);
 
   function begin(label: string) {
     operation.current?.abort();
@@ -180,9 +191,10 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
     const grid = review ? [] : findScanGrid(image);
     const {boxes, card} = grid.length ? {boxes: grid, card: null} : await detectScanCards(preview, signal, review);
     if (signal.aborted) return;
-    const positions = grid.length ? boxes : await checkSpread(image, boxes, signal);
+    const positions = (grid.length ? boxes : await checkSpread(image, boxes, signal)).slice(0, maxScanCards);
     if (signal.aborted) return;
-    const entries = positions.slice(0, maxScanCards).map(box => scanEntry(image, box));
+    const frames = fitScanFrames(image, positions);
+    const entries = positions.map((box, index) => scanEntry(image, box, frames[index]));
     setDraft({id, image, preview, entries: card && entries.length === 1 ? [applyResult(entries[0], card)] : entries});
     if (!entries.length || card && entries.length === 1) return;
     setWorking('Розпізнаємо карти…');
@@ -211,7 +223,7 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
         const id = crypto.randomUUID();
         setAdded(undefined);
         setDraft({id, image, preview, entries: []});
-        setDrawing(false);
+        setDrawing(undefined);
         setManual(undefined);
         setWorking('Шукаємо карти на фото…');
         panel.current?.scrollIntoView({block: 'nearest'});
@@ -235,14 +247,22 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
     finally { end(job); }
   }
 
+  function drawFrame(index: number | 'new') {
+    setDrawing(drawing === index ? undefined : index);
+    setManual(undefined);
+    photo.current?.scrollIntoView({block: 'nearest'});
+  }
+
   async function markCard(box: ScanBox) {
-    if (!draft || working || draft.entries.length >= maxScanCards) return;
+    if (!draft || working || drawing === undefined || drawing === 'new' && draft.entries.length >= maxScanCards) return;
+    const index = drawing === 'new' ? draft.entries.length : drawing;
     const job = begin('Розпізнаємо карту…');
-    setDrawing(false);
+    setDrawing(undefined);
     try {
       const entry = scanEntry(draft.image, box);
-      setDraft({...draft, entries: [...draft.entries, entry]});
-      await readEntries(draft.id, [entry], draft.entries.length, job.signal);
+      if (drawing === 'new') setDraft({...draft, entries: [...draft.entries, entry]});
+      else updateEntries(draft.id, index, () => entry, 1);
+      await readEntries(draft.id, [entry], index, job.signal);
     } catch (failure) { if (!job.signal.aborted) setError(scanError(failure)); }
     finally { end(job); }
   }
@@ -340,71 +360,125 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
 
   const entries = draft?.entries ?? [];
   const ready = entries.filter(entry => entry.selected).length;
-  const pending = entries.flatMap((entry, index) => entry.result?.candidates.length && !entry.selected && !entry.skipped ? [index] : []);
-  const unread = entries.filter(entry => !entry.skipped && (entry.failed || entry.result && !entry.result.candidates.length)).length;
+  const pending = entries.flatMap((entry, index) => (entry.result || entry.failed) && !entry.selected && !entry.skipped ? [index] : []);
+  const read = entries.filter(entry => entry.result || entry.failed).length;
   const canEdit = !working && !commit;
+  const editing = drawing !== undefined;
+  const view = draft ? 'review' : added === undefined ? 'start' : 'done';
+  const readProgress = working === 'Розпізнаємо карти…' && entries.length > 0;
+  const otherSource = source.current === 'camera' ? 'gallery' : 'camera';
 
-  return <section className="collection-scanner" ref={panel} aria-labelledby="collection-scan-title" aria-busy={Boolean(working)}>
+  return <section className="collection-scanner" ref={panel} data-view={view} aria-labelledby="collection-scan-title">
     <input type="file" ref={camera} accept="image/*" capture="environment" hidden onChange={event => void upload(event, 'camera')} />
     <input type="file" ref={gallery} accept="image/*" hidden onChange={event => void upload(event, 'gallery')} />
     <header className="scan-header">
-      <button type="button" className="scan-close" aria-label="Закрити сканер" onClick={onClose} autoFocus>×</button>
-      <div><h2 id="collection-scan-title">Додати з фото</h2>
-        {added !== undefined ? <p role="status">Додано {added} до колекції</p>
-          : !draft && <p>Від однієї карти до цілого розвороту · до 18 карт</p>}</div>
+      <div className="scan-title"><span className="scan-title-icon"><ScanIcon name="scan" /></span>
+        <h2 id="collection-scan-title">Додати з фото</h2></div>
       <div className="scan-actions">
-        <button className="scan-primary" type="button" disabled={!canEdit} onClick={() => chooseFile(added ? source.current : 'camera')}>
-          {added !== undefined ? 'Сканувати наступне фото' : draft ? 'Нове фото' : 'Зняти фото'}
-        </button>
-        <button className="scan-secondary" type="button" disabled={!canEdit} onClick={() => chooseFile('gallery')}>Вибрати фото</button>
+        {draft && <button className="scan-secondary scan-change" type="button" disabled={!canEdit} aria-label="Нове фото"
+          onClick={() => chooseFile(source.current)}><ScanIcon name={source.current} /><span>Нове фото</span></button>}
+        {(draft || added !== undefined) && <button className="scan-close scan-other-source" type="button" disabled={!canEdit}
+          aria-label={otherSource === 'camera' ? 'Зняти фото' : 'Вибрати фото'} onClick={() => chooseFile(otherSource)}>
+          <ScanIcon name={otherSource} />
+        </button>}
+        <button type="button" className="scan-close" aria-label="Закрити сканер" onClick={onClose} autoFocus><ScanIcon name="close" /></button>
       </div>
     </header>
+
+    {view === 'start' && <div className="scan-welcome">
+      <div className="scan-illustration" aria-hidden="true">
+        <span className="scan-orbit" />
+        <div className="scan-samples">
+          {scanSamples.map(file => <img key={file} src={publicAsset('./photos/thumbs/cards/' + file)} width="128" height="179" alt="" />)}
+        </div>
+        <div className="scan-target"><i /><i /><i /><i /></div>
+        <span className="scan-spark scan-spark-first">✦</span><span className="scan-spark scan-spark-second">✧</span>
+        <span className="scan-spark scan-spark-third">✦</span>
+      </div>
+      <div className="scan-welcome-copy">
+        <h3>Від однієї карти до розвороту</h3>
+        <p>Зніми до {maxScanCards} карт одним кадром. Після розпізнавання ти зможеш перевірити їх і додати до колекції.</p>
+      </div>
+    </div>}
+
+    {added !== undefined && !draft && <div className="scan-success" role="status">
+      <span className="scan-success-icon"><ScanIcon name="check" /></span>
+      <h3>Додано {pickedCount(added)} до колекції</h3>
+    </div>}
+
+    {working && <div className="scan-progress" role="status">
+      <span className="scan-progress-icon"><ScanIcon name="spark" /></span>
+      <div className="scan-progress-copy"><strong>{working}</strong>
+        {readProgress && <span>{read} з {entries.length} перевірено</span>}
+      </div>
+      {readProgress && <progress value={read} max={entries.length} aria-label="Карти, перевірені за каталогом" />}
+    </div>}
+    {error && <p className="scan-error" role="alert">{error}</p>}
+
     {draft && <div className="scan-workspace">
       <div className="scan-source">
-        <div className="scan-photo" data-drawing={drawing} onPointerDown={event => {
-          if (!drawing || !event.isPrimary) return;
-          drag.current = photoPointer(event);
-          event.currentTarget.setPointerCapture(event.pointerId);
-        }} onPointerMove={event => { if (drawing) setMark(dragBox(event)); }} onPointerUp={event => {
-          if (!drawing || !drag.current) return;
-          const box = dragBox(event);
-          drag.current = undefined;
-          setMark(undefined);
-          if (box && box.right - box.left >= 20 && box.bottom - box.top >= 20) void markCard(box);
-        }} onPointerCancel={() => { drag.current = undefined; setMark(undefined); }}>
-          <img src={draft.preview} alt="Фото карт для розпізнавання" draggable={false} />
-          {entries.map((entry, index) => <span key={index} className="scan-box" data-state={selectedClass(entry)} style={boxStyle(entry.box)}
-            aria-hidden="true"><span>{index + 1}</span></span>)}
-          {mark && <span className="scan-box scan-mark" style={boxStyle(mark)} aria-hidden="true" />}
+        <div className="scan-source-tools">
+          <h3>Твоє фото</h3>
+          <div className="scan-actions">
+            {editing ? <button className="scan-secondary" type="button" onClick={() => setDrawing(undefined)}>Скасувати</button>
+              : entries.length < maxScanCards && <button className="scan-secondary" type="button" disabled={!canEdit}
+                onClick={() => drawFrame('new')}><ScanIcon name="plus" />Позначити карту</button>}
+          </div>
         </div>
-        <div className="scan-actions">
-          {entries.length < maxScanCards && <button className="scan-secondary" type="button" disabled={!canEdit}
-            aria-pressed={drawing} onClick={() => setDrawing(!drawing)}>{drawing ? 'Скасувати виділення' : 'Позначити карту'}</button>}
-          {!entries.length && <button className="scan-secondary" type="button" disabled={!canEdit}
-            onClick={() => void retryDetection()}>Повторити пошук</button>}
-        </div>
-        {drawing && <p className="scan-hint">Обведи карту на фото від одного кута до протилежного.</p>}
-      </div>
-      <div className="scan-review">
-        <h3>{entries.length ? 'Перевір карти' : working ? 'Шукаємо карти' : 'Карт не знайдено'}</h3>
-        {entries.length > 0 && <p className="scan-hint" role="status">
-          {entries.length} на фото · {ready} готові{pending.length > 0 && ' · ' + pending.length + ' потребують вибору'}
-          {unread > 0 && ' · ' + unread + ' без збігу'}
+        {editing && <p className="scan-draw-note" role="status">
+          {drawing === 'new' ? 'Обведи пропущену карту' : 'Обведи карту ' + (drawing + 1)} від одного кута до протилежного.
         </p>}
-        {pending.length > 0 && <button className="scan-secondary" type="button" disabled={!canEdit}
-          onClick={() => review(pending[0], pending.slice(1))}>Перевірити сумнівні ({pending.length})</button>}
+        <div className="scan-photo-well">
+          <div ref={photo} className="scan-photo" data-drawing={editing} onPointerDown={event => {
+            if (!editing || !event.isPrimary) return;
+            drag.current = photoPointer(event);
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }} onPointerMove={event => { if (editing) setMark(dragBox(event)); }} onPointerUp={event => {
+            if (!editing || !drag.current) return;
+            const box = dragBox(event);
+            drag.current = undefined;
+            setMark(undefined);
+            if (box && box.right - box.left >= 20 && box.bottom - box.top >= 20) void markCard(box);
+          }} onPointerCancel={() => { drag.current = undefined; setMark(undefined); }}>
+            <img src={draft.preview} alt="Фото карт для розпізнавання" draggable={false} />
+            {entries.map((entry, index) => <button key={index} type="button" className="scan-box" data-state={selectedClass(entry)}
+              data-editing={drawing === index} style={boxStyle(entry.box)} aria-label={'Карта ' + (index + 1) + ' · ' + entryLabel(entry)}
+              disabled={!canEdit || editing} onClick={() => review(index)}>
+              <span>{index + 1}{entry.selected && <ScanIcon name="check" />}</span>
+            </button>)}
+            {mark && <span className="scan-box scan-mark" style={boxStyle(mark)} aria-hidden="true" />}
+            {working === 'Шукаємо карти на фото…' && <span className="scan-beam" aria-hidden="true" />}
+          </div>
+        </div>
+      </div>
+      <div className="scan-review" aria-busy={Boolean(working)}>
+        <div className="scan-review-heading">
+          <h3>{entries.length > 0 ? 'Карти на фото' : working ? 'Шукаємо карти' : 'Карт не знайдено'}</h3>
+          {entries.length > 0 && <span className="scan-total">{entries.length}</span>}
+        </div>
+        {(ready > 0 || pending.length > 0) && <div className="scan-review-counts" role="status">
+          {ready > 0 && <span data-tone="ready"><ScanIcon name="check" />{ready} до додавання</span>}
+          {pending.length > 0 && <span data-tone="pending">{pending.length} перевірити</span>}
+        </div>}
+        {!entries.length && !working && <div className="scan-empty">
+          <p>Познач карту прямо на фото або запусти пошук ще раз.</p>
+          <button className="scan-secondary" type="button" disabled={!canEdit || editing} onClick={() => void retryDetection()}>Повторити пошук</button>
+        </div>}
         {entries.length > 0 && <ol className="scan-entries">
           {entries.map((entry, index) => <li key={index}>
-            <button type="button" className="scan-entry" data-state={selectedClass(entry)} disabled={!canEdit}
+            <button type="button" className="scan-entry" data-state={selectedClass(entry)} disabled={!canEdit || editing}
               ref={element => { if (element) anchors.current.set(index, element); else anchors.current.delete(index); }}
               onClick={() => review(index)}>
-              <img src={entry.crop} alt="" />
-              <span><small>Карта {index + 1}{entry.result?.artworkMatch && ' · збіг за ілюстрацією'}</small><strong>{entryLabel(entry)}</strong></span>
-              {entry.selected && <span className="scan-check" aria-label="Готова до додавання">✓</span>}
+              <span className="scan-entry-thumb"><img src={entry.crop} alt="" /><span>{index + 1}</span></span>
+              <span><small>{entry.selected ? 'Готова до додавання' : entry.result?.name || 'Карта ' + (index + 1)}</small>
+                <strong>{entryLabel(entry)}</strong></span>
+              <span className="scan-entry-state">{entry.selected ? <ScanIcon name="check" /> : !entry.skipped && <ScanIcon name="chevron" />}</span>
             </button>
+            <button className="scan-edit" type="button" disabled={!canEdit || editing} aria-label={'Уточнити рамку карти ' + (index + 1)}
+              title="Уточнити рамку" onClick={() => drawFrame(index)}><ScanIcon name="scan" /></button>
           </li>)}
         </ol>}
-        {manual && <form className="scan-manual" onSubmit={event => void search(event)}>
+        {manual && <form ref={manualForm} className="scan-manual" onSubmit={event => void search(event)}>
           <label htmlFor="scan-manual-query">Пошук карти {manual.index + 1} в каталозі</label>
           <div className="scan-actions">
             <input id="scan-manual-query" type="search" value={manual.query} maxLength={100} placeholder="Назва, номер або сет"
@@ -423,14 +497,43 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
         </form>}
       </div>
     </div>}
-    {working && <p className="scan-working" role="status">{working}</p>}
-    {error && <p className="scan-error" role="alert">{error}</p>}
-    {draft && ready > 0 && <footer className="scan-footer">
-      <button className="scan-primary" type="button" disabled={Boolean(working)} onClick={() => void save()}>
-        {commit && !working ? 'Повторити додавання' : 'Додати ' + ready + (ready === 1 ? ' карту' : ready < 5 ? ' карти' : ' карт')}
+
+    {!draft && <footer className="scan-footer scan-intake">
+      <button className="scan-primary" type="button" disabled={!canEdit} onClick={() => chooseFile(added === undefined ? 'camera' : source.current)}>
+        <ScanIcon name={added === undefined ? 'camera' : source.current} />{added === undefined ? 'Зняти фото' : 'Сканувати наступне фото'}
       </button>
+      {added === undefined
+        ? <button className="scan-secondary" type="button" disabled={!canEdit} onClick={() => chooseFile('gallery')}><ScanIcon name="gallery" />Вибрати фото</button>
+        : <button className="scan-secondary" type="button" disabled={!canEdit} onClick={onClose}>Готово</button>}
+    </footer>}
+    {draft && (ready > 0 || pending.length > 0) && <footer className="scan-footer">
+      {pending.length > 0 && <button className={ready > 0 ? 'scan-secondary' : 'scan-primary'} type="button" disabled={!canEdit || editing}
+        onClick={() => review(pending[0], pending.slice(1))}>Перевірити карти ({pending.length})</button>}
+      {ready > 0 && <button className="scan-primary" type="button" disabled={Boolean(working) || editing} onClick={() => void save()}>
+        <ScanIcon name="check" />{commit && !working ? 'Повторити додавання' : 'Додати ' + pickedCount(ready)}
+      </button>}
     </footer>}
   </section>;
+}
+
+function pickedCount(count: number) {
+  return count === 1 ? '1 карту' : cardCount(count);
+}
+
+const scanIcons = {
+  camera: <><path d="M8 5l1.5-2h5L16 5h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" /><circle cx="12" cy="12.5" r="3.3" /></>,
+  gallery: <><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="m3 17 5-5 4 4 4-6 5 5" /></>,
+  scan: <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M12 8v8m-4-4h8" />,
+  spark: <path d="M12 2c0 6 4 10 10 10-6 0-10 4-10 10 0-6-4-10-10-10 6 0 10-4 10-10Z" />,
+  check: <path d="m5 12 4.5 4.5L19 7" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  chevron: <path d="m9 6 6 6-6 6" />,
+};
+
+function ScanIcon({name}: {name: keyof typeof scanIcons}) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+    strokeLinecap="round" strokeLinejoin="round">{scanIcons[name]}</svg>;
 }
 
 function boxStyle(box: ScanBox) {
