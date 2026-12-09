@@ -59,6 +59,7 @@
   let revealTimer = 0;
   let origin = null;
   let flight = null;
+  let faceTurn = null;
   let closing = false;
 
   function thumbnailTransform() {
@@ -84,10 +85,14 @@
     spin?.cancel();
   }
 
-  function travel(from,to,angles,duration,onFinish) {
-    const options = {duration,easing:"cubic-bezier(.28,.12,.24,1)",fill:"forwards"};
-    const move = frame.animate([from,to],options);
-    const spin = angles && turn.animate(angles.map(degrees=>({transform:`rotateY(${degrees}deg)`})),options);
+  function travel(steps,onFinish) {
+    const duration = steps.at(-1).at;
+    const options = {duration,fill:"both"};
+    const timing = (at) => ({offset:at/duration,easing:"ease-in-out"});
+    const move = frame.animate(steps.map(({at,transform,opacity=1})=>({
+      ...timing(at),transform,opacity,
+    })),options);
+    const spin = turn.animate(steps.map(({at,angle})=>({...timing(at),...turnFrame(angle)})),options);
     flight = {move,spin};
     move.finished.then(()=>{
       if (flight?.move !== move) return;
@@ -102,6 +107,15 @@
     return (Math.atan2(matrix.m31,matrix.m11)*180/Math.PI+360)%360;
   }
 
+  function turnFrame(angle) {
+    return {transform:`rotateY(${angle}deg)`};
+  }
+
+  function stopFaceTurn() {
+    faceTurn?.cancel();
+    faceTurn = null;
+  }
+
   function closePhoto() {
     if (!dialog.open || closing) return;
     if (!motionAllowed()) {
@@ -109,7 +123,6 @@
       return;
     }
     closing = true;
-    dialog.dataset.photoTransition = "closing";
     window.clearTimeout(revealTimer);
     stopSensor();
     stopAnimation();
@@ -117,17 +130,25 @@
     const tiltTransform = getComputedStyle(surface).transform;
     const angle = turnAngle();
     stopFlight();
+    stopFaceTurn();
     const destination = thumbnailTransform();
-    const thumbFace = origin?.classList.contains("image-ready")
-      ? (angle > 150 && angle < 210 ? 540 : 180)
-      : Math.round(angle/360)*360;
+    const back = angle > 180 ? 360 : 0;
+    const turnTime = Math.abs(back-angle) > .5 ? 310 : 0;
+    const endOfShrink = turnTime+380;
+    const steps = [{at:0,transform,angle}];
+    if (turnTime) steps.push({at:turnTime,transform,angle:back});
+    steps.push({at:endOfShrink,transform:destination ?? "scale(.87)",angle:back,opacity:destination ? 1 : 0});
+    if (destination && origin.classList.contains("image-ready")) {
+      steps.push({at:endOfShrink+210,transform:destination,angle:back-180});
+    }
+    dialog.style.setProperty("--photo-exit-delay",turnTime+"ms");
+    dialog.dataset.photoTransition = "closing";
     pose = target = {x:0,y:0};
     paintPose();
     surface.animate([{transform:tiltTransform},{transform:"none"}],{
       duration:260,easing:"ease-out",
     });
-    travel({transform,opacity:1},destination ? {transform:destination,opacity:1}
-      : {transform:"scale(.87)",opacity:0},destination ? [angle,thumbFace] : null,410,()=>dialog.close());
+    travel(steps,()=>dialog.close());
   }
 
   function paintPose() {
@@ -294,10 +315,12 @@
     ++openSequence;
     window.clearTimeout(revealTimer);
     stopFlight();
+    stopFaceTurn();
     origin?.classList.remove("is-photo-origin");
     origin = null;
     closing = false;
     delete dialog.dataset.photoTransition;
+    dialog.style.removeProperty("--photo-exit-delay");
     preview.removeAttribute("src");
     image.removeAttribute("src");
     image.alt = "";
@@ -317,12 +340,13 @@
       return;
     }
     stopFlight();
+    stopFaceTurn();
     stopSensor();
     updateHint();
     stopAnimation();
     pose = target = {x:0,y:0};
     paintPose();
-    if (isCard() && surface.dataset.photoState === "ready") showFace("front");
+    if (isCard()) showFace(surface.dataset.photoState === "ready" ? "front" : "back");
   });
 
   function updateHint() {
@@ -346,10 +370,25 @@
     image.setAttribute("aria-hidden",String(face === "back"));
   }
 
+  function turnToFace(face) {
+    const start = turnAngle();
+    const end = face === "front" ? 180 : start >= 180 ? 360 : 0;
+    stopFaceTurn();
+    showFace(face);
+    if (reducedMotion.matches || start === end) return;
+    const animation = turn.animate([turnFrame(start),turnFrame(end)],{
+      duration:540,easing:"cubic-bezier(.37,.09,.27,1)",fill:"both",
+    });
+    faceTurn = animation;
+    animation.finished.then(()=>{
+      if (faceTurn === animation) stopFaceTurn();
+    },()=>{});
+  }
+
   function flipCard() {
     if (!dialog.open || !isCard() || flight || closing || surface.dataset.photoState !== "ready") return;
     window.clearTimeout(revealTimer);
-    showFace(surface.dataset.photoFace === "front" ? "back" : "front");
+    turnToFace(surface.dataset.photoFace === "front" ? "back" : "front");
   }
 
   function setPhotoState(state) {
@@ -373,11 +412,15 @@
     }
     if (!dialog.open || sequence !== openSequence || closing) return;
     setPhotoState("ready");
-    if (!isCard()) return;
+    revealPhoto(sequence);
+  }
+
+  function revealPhoto(sequence) {
+    if (!isCard() || flight || surface.dataset.photoState !== "ready") return;
     if (reducedMotion.matches) showFace("front");
-    else if (!flight) revealTimer = window.setTimeout(()=>{
-      if (dialog.open && sequence === openSequence && !closing) showFace("front");
-    },100);
+    else revealTimer = window.setTimeout(()=>{
+      if (dialog.open && sequence === openSequence && !closing) turnToFace("front");
+    },80);
   }
 
   function open(src,label,card,thumbnail) {
@@ -385,9 +428,12 @@
     const sequence = ++openSequence;
     dialog.classList.toggle("is-card",card);
     frame.tabIndex = card ? 0 : -1;
+    const thumbImage = card && !reducedMotion.matches && thumbnail?.classList.contains("image-ready")
+      ? thumbnail.querySelector("img") : null;
+    if (thumbImage) preview.src = thumbImage.currentSrc || thumbImage.src;
     if (card) {
       frame.setAttribute("role","button");
-      frame.setAttribute("aria-label","Задник карти");
+      frame.setAttribute("aria-label","Перевернути карту");
       frame.setAttribute("aria-describedby","photo-hint");
       showFace("back");
     } else {
@@ -407,12 +453,13 @@
       origin = thumbnail;
       const start = thumbnailTransform();
       if (start) {
-        const thumbImage = origin.classList.contains("image-ready") && origin.querySelector("img");
-        if (thumbImage) preview.src = thumbImage.currentSrc || thumbImage.src;
         origin.classList.add("is-photo-origin");
-        travel({transform:start},{transform:"none"},thumbImage ? [180,360] : null,490,()=>{
-          if (surface.dataset.photoState === "ready") showFace("front");
-        });
+        const back = thumbImage ? 360 : 0;
+        const turnTime = thumbImage ? 210 : 0;
+        const steps = [{at:0,transform:start,angle:thumbImage ? 180 : back}];
+        if (turnTime) steps.push({at:turnTime,transform:start,angle:back});
+        steps.push({at:turnTime+390,transform:"none",angle:back});
+        travel(steps,()=>revealPhoto(sequence));
       }
     }
     if (card) void enableSensor(sequence);
