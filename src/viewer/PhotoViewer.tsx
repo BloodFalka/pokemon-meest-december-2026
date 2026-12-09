@@ -1,0 +1,77 @@
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { publicAsset } from '../data/format';
+import type { PhotoRequest, ViewerState } from './models';
+import { connectPhotoMotion } from './photoMotion';
+import { useModalScroll } from './useModalScroll';
+
+const openContext = createContext<(request: PhotoRequest) => void>(() => {});
+const initial: ViewerState = { label: '', card: false, hint: '', face: 'back', photoState: 'idle' };
+
+export const useOpenPhoto = () => useContext(openContext);
+
+export function PhotoViewer({children}: {children: ReactNode}) {
+  const openRef = useRef<(request: PhotoRequest) => void>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
+  const turn = useRef<HTMLDivElement>(null);
+  const preview = useRef<HTMLImageElement>(null);
+  const image = useRef<HTMLImageElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const [state, setState] = useState(initial);
+  const sync = useModalScroll();
+
+  useLayoutEffect(() => {
+    if (!dialog.current || !stage.current || !frame.current || !surface.current || !turn.current
+      || !preview.current || !image.current || !form.current) return;
+    const motion = connectPhotoMotion({
+      dialog: dialog.current, stage: stage.current, frame: frame.current, surface: surface.current,
+      turn: turn.current, preview: preview.current, image: image.current, form: form.current,
+    }, setState, sync);
+    openRef.current = motion.open;
+    return () => {
+      openRef.current = null;
+      motion.dispose();
+    };
+  }, [sync]);
+
+  const open = useCallback((request: PhotoRequest) => openRef.current?.(request), []);
+  const {label, card, face, photoState, hint} = state;
+  const loading = photoState === 'loading';
+  return (
+    <openContext.Provider value={open}>
+      {children}
+      <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption">
+        <div className="photo-header">
+          <h2 id="photo-caption">{label.replace(/^(Зображення карти |Фото (лота )?Mercari [—–-] )/u, '')}</h2>
+          <form ref={form} method="dialog"><button className="close-photo" aria-label="Закрити фото" autoFocus>×</button></form>
+        </div>
+        <div ref={stage} className="photo-stage" aria-busy={loading}>
+          <div ref={frame} className="photo-frame" tabIndex={card ? 0 : -1} role={card ? 'button' : undefined}
+            aria-label={card ? 'Перевернути карту' : undefined} aria-describedby={card ? 'photo-hint' : undefined}
+            aria-pressed={card ? face === 'back' : undefined} aria-disabled={card ? photoState !== 'ready' : undefined}>
+            <div ref={surface} className="photo-surface">
+              <div ref={turn} className="photo-turn">
+                <div className="photo-face photo-face-back" aria-hidden="true">
+                  <img src={publicAsset('./photos/pokemon-card-back-ja.webp')} alt="" draggable={false} width="400" height="559" />
+                </div>
+                <div className="photo-face photo-face-front">
+                  <img ref={preview} className="photo-preview" alt="" aria-hidden="true" draggable={false} />
+                  <img ref={image} id="large-photo" alt={label} decoding="async" draggable={false} aria-hidden={card && face === 'back' || undefined} />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="photo-toolbar">
+          <p id="photo-status" role="status" className={loading && card ? 'visually-hidden' : undefined}>
+            {loading ? 'Завантажую фото…' : photoState === 'failed' ? 'Не вдалося завантажити фото.' : ''}
+          </p>
+          <p id="photo-hint" role="status">{hint}</p>
+        </div>
+      </dialog>
+    </openContext.Provider>
+  );
+}

@@ -1,45 +1,37 @@
-"use strict";
+import type { PhotoRequest, ViewerState } from './models';
 
-(() => {
-  const dialogs = [...document.querySelectorAll("dialog")];
-  const root = document.documentElement;
-  const hasStableGutter = CSS.supports("scrollbar-gutter","stable");
-  let scrollPosition = null;
+type Point = {id: number; x: number; y: number};
+type Face = ViewerState['face'];
+type PhotoState = ViewerState['photoState'];
+type FlightStep = {at: number; transform: string; angle: number; opacity?: number};
 
-  function lockPageScroll() {
-    const modalOpen = dialogs.some((dialog) => dialog.open);
-    if (modalOpen && !scrollPosition) {
-      scrollPosition = {x:window.scrollX, y:window.scrollY};
-      root.style.setProperty("--modal-top", -scrollPosition.y + "px");
-      if (!hasStableGutter) root.style.setProperty("--modal-gutter", window.innerWidth-root.clientWidth + "px");
-      root.classList.add("modal-open");
-    } else if (!modalOpen && scrollPosition) {
-      root.classList.remove("modal-open");
-      root.style.removeProperty("--modal-top");
-      root.style.removeProperty("--modal-gutter");
-      window.scrollTo({left:scrollPosition.x, top:scrollPosition.y, behavior:"instant"});
-      scrollPosition = null;
-    }
-  }
+interface ViewerElements {
+  dialog: HTMLDialogElement;
+  stage: HTMLDivElement;
+  frame: HTMLDivElement;
+  surface: HTMLDivElement;
+  turn: HTMLDivElement;
+  preview: HTMLImageElement;
+  image: HTMLImageElement;
+  form: HTMLFormElement;
+}
 
-  const modalObserver = new MutationObserver(lockPageScroll);
-  for (const dialog of dialogs) modalObserver.observe(dialog, {attributeFilter:["open"]});
-
-  const dialog = document.querySelector("#photo-dialog");
-  const stage = dialog.querySelector(".photo-stage");
-  const frame = dialog.querySelector(".photo-frame");
-  const surface = dialog.querySelector(".photo-surface");
-  const turn = dialog.querySelector(".photo-turn");
-  const preview = dialog.querySelector(".photo-preview");
-  const image = dialog.querySelector("#large-photo");
-  const caption = dialog.querySelector("#photo-caption");
-  const photoStatus = dialog.querySelector("#photo-status");
-  const hint = dialog.querySelector("#photo-hint");
+export function connectPhotoMotion(
+  {dialog, stage, frame, surface, turn, preview, image, form}: ViewerElements,
+  publish: (state: ViewerState) => void,
+  syncPageScroll: () => void,
+) {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const listeners = new AbortController();
+  function listen<K extends keyof HTMLElementEventMap>(
+    target: HTMLElement, type: K, handler: (event: HTMLElementEventMap[K]) => void,
+  ) {
+    target.addEventListener(type, handler, { signal: listeners.signal });
+  }
   const touchScreen = window.matchMedia("(any-pointer: coarse)");
   const tapTolerance = 9;
   const dismissDistance = 72;
-  const clamp = (value) => Math.max(-1, Math.min(1, value));
+  const clamp = (value: number) => Math.max(-1, Math.min(1, value));
   const isCard = () => dialog.classList.contains("is-card");
   const motionAllowed = () => dialog.open && isCard() && !reducedMotion.matches;
   const canTilt = () => motionAllowed() && !flight && !closing;
@@ -47,23 +39,27 @@
   let pose = {x:0,y:0};
   let target = pose;
   let velocity = {x:0,y:0};
-  let previousFrame = null;
+  let previousFrame: number | null = null;
   let animation = 0;
-  let gesture = null;
+  let gesture: Point | null = null;
   let ignoreClick = false;
-  let backdropTouch = null;
+  let backdropTouch: Point | null = null;
   let ignoreBackdropClick = false;
   let sensorPose = {x:0,y:0};
-  let sensorCenter = null;
+  let sensorCenter: {angle: number; beta: number; gamma: number} | null = null;
   let sensorTimer = 0;
   let sensorListening = false;
-  let permission = null;
-  let permissionRequest;
+  let permission: PermissionState | null = null;
+  let permissionRequest: Promise<PermissionState> | undefined;
   let openSequence = 0;
   let revealTimer = 0;
-  let origin = null;
-  let flight = null;
-  let faceTurn = null;
+  let origin: HTMLElement | null = null;
+  let flight: {move: Animation; spin: Animation} | null = null;
+  let faceTurn: Animation | null = null;
+  let resetTilt: Animation | null = null;
+  let photoState: PhotoState = "idle";
+  let photoFace: Face = "back";
+  let label = "";
   let closing = false;
 
   function thumbnailTransform() {
@@ -89,10 +85,10 @@
     spin?.cancel();
   }
 
-  function travel(steps,onFinish) {
-    const duration = steps.at(-1).at;
-    const options = {duration,fill:"both"};
-    const timing = (at) => ({offset:at/duration,easing:"ease-in-out"});
+  function travel(steps: FlightStep[], onFinish: () => void) {
+    const duration = steps[steps.length - 1].at;
+    const options: KeyframeAnimationOptions = {duration,fill:"both"};
+    const timing = (at: number) => ({offset:at/duration,easing:"ease-in-out"});
     const move = frame.animate(steps.map(({at,transform,opacity=1})=>({
       ...timing(at),transform,opacity,
     })),options);
@@ -111,7 +107,7 @@
     return (Math.atan2(matrix.m31,matrix.m11)*180/Math.PI+360)%360;
   }
 
-  function turnFrame(angle) {
+  function turnFrame(angle: number) {
     return {transform:`rotateY(${angle}deg)`};
   }
 
@@ -120,7 +116,7 @@
     faceTurn = null;
   }
 
-  function loadThumbPreview(thumbnail) {
+  function loadThumbPreview(thumbnail: HTMLElement | null) {
     const thumbImage = thumbnail?.classList.contains("image-ready") && thumbnail.querySelector("img");
     if (!thumbImage) return false;
     preview.src = thumbImage.currentSrc || thumbImage.src;
@@ -143,7 +139,7 @@
     stopFlight();
     stopFaceTurn();
     const destination = thumbnailTransform();
-    const hasFront = surface.dataset.photoState === "ready" || preview.hasAttribute("src") || loadThumbPreview(origin);
+    const hasFront = photoState === "ready" || preview.hasAttribute("src") || loadThumbPreview(origin);
     const frontIsVisible = angle > 90 && angle < 270;
     const returnAngle = hasFront ? 180 : 0;
     const fade = hasFront && !frontIsVisible ? 75 : 0;
@@ -159,7 +155,8 @@
     dialog.dataset.photoTransition = "closing";
     pose = target = {x:0,y:0};
     paintPose();
-    surface.animate([{transform:tiltTransform},{transform:"none"}],{
+    resetTilt?.cancel();
+    resetTilt = surface.animate([{transform:tiltTransform},{transform:"none"}],{
       duration:260,easing:"ease-out",
     });
     travel(steps,()=>dialog.close());
@@ -179,8 +176,8 @@
     surface.style.setProperty("--foil-y", 50 + y*44 + "%");
     surface.style.setProperty("--shadow-x", -x*22 + "px");
     surface.style.setProperty("--shadow-y", 24 + energy*9 - y*10 + "px");
-    surface.style.setProperty("--foil-opacity", .12 + energy*.60);
-    surface.style.setProperty("--glare-opacity", .08 + energy*.31);
+    surface.style.setProperty("--foil-opacity", String(.12 + energy*.60));
+    surface.style.setProperty("--glare-opacity", String(.08 + energy*.31));
   }
 
   function stopAnimation() {
@@ -190,7 +187,7 @@
     velocity = {x:0,y:0};
   }
 
-  function animate(timestamp) {
+  function animate(timestamp: number) {
     const distance = Math.hypot(target.x-pose.x,target.y-pose.y);
     if (!canTilt() || (distance < .002 && Math.hypot(velocity.x,velocity.y) < .022)) {
       stopAnimation();
@@ -204,7 +201,7 @@
     // Critical damping keeps the motion responsive without a rebound at the edges.
     const frequency = target.x || target.y ? 23 : 15;
     const decay = Math.exp(-frequency*seconds);
-    for (const axis of ["x","y"]) {
+    for (const axis of ["x","y"] as const) {
       const offset = pose[axis]-target[axis];
       const rate = velocity[axis]+frequency*offset;
       const next = target[axis]+(offset+rate*seconds)*decay;
@@ -215,59 +212,59 @@
     animation = window.requestAnimationFrame(animate);
   }
 
-  function tilt(x,y) {
+  function tilt(x: number, y: number) {
     if (!canTilt()) return;
     target = {x:clamp(x),y:clamp(y)};
     if (!animation) animation = window.requestAnimationFrame(animate);
   }
 
-  function fromPointer(event) {
+  function fromPointer(event: PointerEvent) {
     const bounds = frame.getBoundingClientRect();
     tilt(2*(event.clientX-bounds.left)/bounds.width-1, 2*(event.clientY-bounds.top)/bounds.height-1);
   }
 
-  stage.addEventListener("pointermove",(event)=>{
-    const movingCard = event.pointerId === gesture?.id;
-    if (movingCard && Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y) > tapTolerance) ignoreClick = true;
+  listen(stage, "pointermove",(event)=>{
+    const movingCard = gesture?.id === event.pointerId;
+    if (movingCard && gesture && Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y) > tapTolerance) ignoreClick = true;
     if (event.pointerType !== "touch" || movingCard) fromPointer(event);
   });
-  stage.addEventListener("pointerleave",()=>{
+  listen(stage, "pointerleave",()=>{
     if (!gesture) tilt(sensorPose.x,sensorPose.y);
   });
-  frame.addEventListener("pointerdown",(event)=>{
+  listen(frame, "pointerdown",(event)=>{
     if (!canTilt() || !event.isPrimary || event.button !== 0 || gesture) return;
     gesture = {id:event.pointerId, x:event.clientX, y:event.clientY};
     ignoreClick = false;
     frame.setPointerCapture(event.pointerId);
     if (event.pointerType !== "mouse") fromPointer(event);
   });
-  function endDrag(event) {
+  function endDrag(event: PointerEvent) {
     if (gesture?.id !== event.pointerId) return;
     if (event.type !== "pointerup" || Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y) > tapTolerance) ignoreClick = true;
     gesture = null;
     if (event.pointerType !== "mouse") tilt(sensorPose.x,sensorPose.y);
   }
-  frame.addEventListener("pointerup",endDrag);
-  frame.addEventListener("pointercancel",endDrag);
-  frame.addEventListener("lostpointercapture",endDrag);
-  frame.addEventListener("click",(event)=>{
+  listen(frame, "pointerup",endDrag);
+  listen(frame, "pointercancel",endDrag);
+  listen(frame, "lostpointercapture",endDrag);
+  listen(frame, "click",(event)=>{
     if (!event.detail || !ignoreClick) flipCard();
   });
-  frame.addEventListener("keydown",(event)=>{
+  listen(frame, "keydown",(event)=>{
     if (isCard() && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
       if (!event.repeat) flipCard();
       return;
     }
-    const steps = {ArrowUp:[0,-.22],ArrowDown:[0,.22],ArrowLeft:[-.22,0],ArrowRight:[.22,0]};
+    const steps: Record<string, [number, number]> = {ArrowUp:[0,-.22],ArrowDown:[0,.22],ArrowLeft:[-.22,0],ArrowRight:[.22,0]};
     const step = steps[event.key];
     if (!canTilt() || !step) return;
     event.preventDefault();
     tilt(target.x+step[0],target.y+step[1]);
   });
 
-  function handleOrientation(event) {
-    if (!canTilt() || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
+  function handleOrientation(event: DeviceOrientationEvent) {
+    if (!canTilt() || event.beta == null || event.gamma == null || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
     const angle = window.screen.orientation?.angle ?? window.orientation ?? 0;
     if (sensorCenter?.angle !== angle) {
       sensorCenter = {angle, beta:event.beta, gamma:event.gamma};
@@ -275,8 +272,8 @@
       updateHint();
     }
     const radians = angle*Math.PI/180;
-    const difference = (value,center) => ((value-center+540)%360)-180;
-    const response = (delta) => clamp(Math.sign(delta)*Math.max(0,Math.abs(delta)-1.5)/24);
+    const difference = (value: number, center: number) => ((value-center+540)%360)-180;
+    const response = (delta: number) => clamp(Math.sign(delta)*Math.max(0,Math.abs(delta)-1.5)/24);
     const x = difference(event.gamma,sensorCenter.gamma);
     const y = difference(event.beta,sensorCenter.beta);
     sensorPose = {
@@ -294,8 +291,8 @@
     window.clearTimeout(sensorTimer);
   }
 
-  async function enableSensor(sequence) {
-    const sensor = window.DeviceOrientationEvent;
+  async function enableSensor(sequence: number) {
+    const sensor = window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {requestPermission?: () => Promise<PermissionState>};
     if (!touchScreen.matches || !window.isSecureContext || !sensor || !motionAllowed()) return;
     if (permission === null && typeof sensor.requestPermission === "function") {
       try {
@@ -313,7 +310,7 @@
     },2500);
   }
 
-  dialog.addEventListener("pointerdown",(event)=>{
+  listen(dialog, "pointerdown",(event)=>{
     if (event.pointerType === "touch" && !event.isPrimary) {
       backdropTouch = null;
       ignoreBackdropClick = true;
@@ -322,12 +319,12 @@
     if (!event.isPrimary) return;
     backdropTouch = null;
     ignoreBackdropClick = false;
-    if (event.pointerType !== "touch" || closing || frame.contains(event.target) || event.target.closest("button")) return;
+    if (event.pointerType !== "touch" || closing || !(event.target instanceof Element) || frame.contains(event.target) || event.target.closest("button")) return;
     backdropTouch = {id:event.pointerId, x:event.clientX, y:event.clientY};
   });
 
-  function trackBackdropTouch(event) {
-    if (event.pointerId !== backdropTouch?.id) return;
+  function trackBackdropTouch(event: PointerEvent) {
+    if (backdropTouch?.id !== event.pointerId) return;
     const horizontal = Math.abs(event.clientX-backdropTouch.x);
     const vertical = event.clientY-backdropTouch.y;
     if (Math.hypot(horizontal,vertical) > tapTolerance) ignoreBackdropClick = true;
@@ -336,25 +333,25 @@
     if (vertical >= dismissDistance && vertical > horizontal*1.4) closePhoto();
   }
 
-  dialog.addEventListener("pointermove",trackBackdropTouch);
-  dialog.addEventListener("pointerup",trackBackdropTouch);
-  dialog.addEventListener("pointercancel",(event)=>{
-    if (event.pointerId !== backdropTouch?.id) return;
+  listen(dialog, "pointermove",trackBackdropTouch);
+  listen(dialog, "pointerup",trackBackdropTouch);
+  listen(dialog, "pointercancel",(event)=>{
+    if (backdropTouch?.id !== event.pointerId) return;
     backdropTouch = null;
     ignoreBackdropClick = true;
   });
-  dialog.addEventListener("click",(event)=>{
+  listen(dialog, "click",(event)=>{
     if (!ignoreBackdropClick && (event.target === dialog || event.target === stage)) closePhoto();
   });
-  dialog.querySelector("form").addEventListener("submit",(event)=>{
+  listen(form, "submit",(event)=>{
     event.preventDefault();
     closePhoto();
   });
-  dialog.addEventListener("cancel",(event)=>{
+  listen(dialog, "cancel",(event)=>{
     event.preventDefault();
     closePhoto();
   });
-  dialog.addEventListener("close",()=>{
+  listen(dialog, "close",()=>{
     if (dialog.open) return;
     ++openSequence;
     window.clearTimeout(revealTimer);
@@ -367,7 +364,8 @@
     dialog.style.removeProperty("--photo-exit-delay");
     preview.removeAttribute("src");
     image.removeAttribute("src");
-    image.alt = "";
+    label = "";
+    resetTilt?.cancel();
     setPhotoState("idle");
     stopSensor();
     stopAnimation();
@@ -392,35 +390,36 @@
     stopAnimation();
     pose = target = {x:0,y:0};
     paintPose();
-    if (isCard()) showFace(surface.dataset.photoState === "ready" ? "front" : "back");
-  });
+    if (isCard()) showFace(photoState === "ready" ? "front" : "back");
+    updateHint();
+  }, {signal: listeners.signal});
 
   function updateHint() {
     if (!isCard()) {
-      hint.textContent = "";
+      publish({ label, photoState, hint: "", card: false, face: photoFace });
       return;
     }
     const touch = touchScreen.matches;
-    const flip = surface.dataset.photoState === "ready"
+    const flip = photoState === "ready"
       ? (touch ? "Торкнися, щоб перевернути" : "Клацни, щоб перевернути")
       : "";
     const movement = reducedMotion.matches ? "" : touch
       ? (sensorCenter ? "Нахиляй телефон" : "Проведи пальцем для нахилу")
       : "Рухай курсором для нахилу";
-    hint.textContent = [flip,movement].filter(Boolean).join(" · ");
+    publish({ label, photoState, hint: [flip,movement].filter(Boolean).join(" · "), card: true, face: photoFace });
   }
 
-  function showFace(face) {
+  function showFace(face: Face) {
     surface.dataset.photoFace = face;
-    frame.setAttribute("aria-pressed",String(face === "back"));
-    image.setAttribute("aria-hidden",String(face === "back"));
+    photoFace = face;
   }
 
-  function turnToFace(face) {
+  function turnToFace(face: Face) {
     const start = turnAngle();
     const end = face === "front" ? 180 : start >= 180 ? 360 : 0;
     stopFaceTurn();
     showFace(face);
+    updateHint();
     if (reducedMotion.matches || start === end) return;
     const animation = turn.animate([turnFrame(start),turnFrame(end)],{
       duration:540,easing:"cubic-bezier(.37,.09,.27,1)",fill:"both",
@@ -432,23 +431,18 @@
   }
 
   function flipCard() {
-    if (!dialog.open || !isCard() || flight || closing || surface.dataset.photoState !== "ready") return;
+    if (!dialog.open || !isCard() || flight || closing || photoState !== "ready") return;
     window.clearTimeout(revealTimer);
-    turnToFace(surface.dataset.photoFace === "front" ? "back" : "front");
+    turnToFace(photoFace === "front" ? "back" : "front");
   }
 
-  function setPhotoState(state) {
+  function setPhotoState(state: PhotoState) {
     surface.dataset.photoState = state;
-    const loading = state === "loading";
-    stage.setAttribute("aria-busy",String(loading));
-    photoStatus.classList.toggle("visually-hidden",loading && isCard());
-    photoStatus.textContent = loading ? "Завантажую фото…"
-      : state === "failed" ? "Не вдалося завантажити фото." : "";
-    if (isCard()) frame.setAttribute("aria-disabled",String(state !== "ready"));
+    photoState = state;
     updateHint();
   }
 
-  async function loadPhoto(src,sequence) {
+  async function loadPhoto(src: string, sequence: number) {
     image.src = src;
     try {
       await image.decode();
@@ -461,42 +455,31 @@
     revealPhoto(sequence);
   }
 
-  function revealPhoto(sequence) {
-    if (!isCard() || flight || surface.dataset.photoState !== "ready") return;
-    if (reducedMotion.matches) showFace("front");
+  function revealPhoto(sequence: number) {
+    if (!isCard() || flight || photoState !== "ready") return;
+    if (reducedMotion.matches) {
+      showFace("front");
+      updateHint();
+    }
     else revealTimer = window.setTimeout(()=>{
       if (dialog.open && sequence === openSequence && !closing) turnToFace("front");
     },80);
   }
 
-  function open(src,label,card,thumbnail) {
+  function open({src, label: caption, card, thumbnail}: PhotoRequest) {
     if (dialog.open) return;
     const sequence = ++openSequence;
     dialog.classList.toggle("is-card",card);
-    frame.tabIndex = card ? 0 : -1;
+    label = caption;
     const hasThumbPreview = card && !reducedMotion.matches && loadThumbPreview(thumbnail);
-    if (card) {
-      frame.setAttribute("role","button");
-      frame.setAttribute("aria-label","Перевернути карту");
-      frame.setAttribute("aria-describedby","photo-hint");
-      showFace("back");
-    } else {
-      frame.removeAttribute("role");
-      frame.removeAttribute("aria-label");
-      frame.removeAttribute("aria-describedby");
-      frame.removeAttribute("aria-pressed");
-      frame.removeAttribute("aria-disabled");
-      image.removeAttribute("aria-hidden");
-    }
-    caption.textContent = label.replace(/^(Зображення карти |Фото (лота )?Mercari [—–-] )/u,"");
-    image.alt = label;
+    if (card) showFace("back");
     setPhotoState("loading");
     dialog.showModal();
-    lockPageScroll();
+    syncPageScroll();
     if (motionAllowed()) {
       origin = thumbnail;
       const start = thumbnailTransform();
-      if (start) {
+      if (start && origin) {
         origin.classList.add("is-photo-origin");
         const back = hasThumbPreview ? 360 : 0;
         const turnTime = hasThumbPreview ? 210 : 0;
@@ -510,5 +493,20 @@
     void loadPhoto(src,sequence);
   }
 
-  window.photoViewer = {open};
-})();
+  return {
+    open,
+    dispose() {
+      listeners.abort();
+      ++openSequence;
+      window.clearTimeout(revealTimer);
+      stopFlight();
+      stopFaceTurn();
+      resetTilt?.cancel();
+      stopAnimation();
+      stopSensor();
+      origin?.classList.remove("is-photo-origin");
+      if (dialog.open) dialog.close();
+      syncPageScroll();
+    },
+  };
+}

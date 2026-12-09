@@ -154,7 +154,7 @@ body::before {
   content: "";
   pointer-events: none;
   background:
-    url("./anniversary-foil.png") top center / 570px auto repeat,
+    url("/anniversary-foil.png") top center / 570px auto repeat,
     linear-gradient(129deg, #ffde529f 3%, #ffc1e5ae 30%, #fffdf3 48%, #b3e7ffd2 67%, #fff09b8f 93%);
   opacity: .65;
   mask-image: linear-gradient(90deg, #000 2%, #0006 29%, #0004 55%, #0009 78%, #000 98%);
@@ -188,7 +188,7 @@ body::before {
   pointer-events: none;
   background:
     radial-gradient(ellipse at 68% 42%, #fff8eaa0 2%, #fff4bb44 24%, transparent 63%),
-    url("./anniversary-foil.png") 68% 48% / 450px auto repeat;
+    url("/anniversary-foil.png") 68% 48% / 450px auto repeat;
   mix-blend-mode: overlay;
   opacity: .52;
   mask-image: radial-gradient(ellipse 67% 130% at 64% 43%, #000 17%, #000b 53%, transparent 98%);

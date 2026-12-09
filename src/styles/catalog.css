@@ -31,7 +31,7 @@
   aspect-ratio: var(--card-ratio);
   transform: translateX(-50%);
   border-radius: 5.5% / 4%;
-  background: #273557 url("./photos/pokemon-card-back-ja.webp") center / cover no-repeat;
+  background: #273557 url("/photos/pokemon-card-back-ja.webp") center / cover no-repeat;
   content: "";
   pointer-events: none;
   transition: opacity .16s ease-out;
@@ -175,6 +175,9 @@
 .masthead { gap: 10px; }
 .header-actions { display: flex; flex-shrink: 0; align-items: center; gap: 14px; }
 .catalog-jump {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 8px 13px;
   min-height: 38px;
   border: 1px solid #8260423c;
@@ -184,6 +187,7 @@
   white-space: nowrap;
   font-size: .83rem;
   font-weight: 780;
+  text-decoration: none;
 }
 .catalog-jump:hover { background: #fffdf7; }
 .intro { padding-block: 27px 19px; align-items: center; }

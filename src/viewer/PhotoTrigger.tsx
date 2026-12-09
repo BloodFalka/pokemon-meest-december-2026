@@ -1,0 +1,51 @@
+import { useState } from 'react';
+import { publicAsset } from '../data/format';
+import type { Photo } from '../data/models';
+import { useOpenPhoto } from './PhotoViewer';
+
+interface Props {
+  photo: Photo;
+  label: string;
+  className?: string;
+  fallback?: Photo;
+  placeholder?: string;
+  eager?: boolean;
+}
+
+const loaded = new Set<string>();
+
+export function PhotoTrigger({photo, label, className = '', fallback, placeholder, eager}: Props) {
+  const open = useOpenPhoto();
+  const [failures, setFailures] = useState<string[]>([]);
+  const [readySrc, setReadySrc] = useState('');
+  const isSet = placeholder !== undefined;
+
+  const candidates = [
+    ...[photo.thumb, photo.url].map(url => ({url, image: photo, isFallback: false})),
+    ...[fallback?.thumb, fallback?.url].map(url => ({url, image: fallback, isFallback: true})),
+  ];
+  const candidate = candidates.find(({url}) => url && !failures.includes(url));
+  const src = candidate?.url;
+  const displayed = candidate?.image;
+  const usingFallback = candidate?.isFallback && !isSet;
+  const alt = usingFallback ? 'Фото відповідного лота Mercari' : label;
+  const card = !usingFallback && (isSet || className.includes('card-art'));
+  const classes = usingFallback ? className.replace('card-art', 'lot-art') : className;
+  const ready = src && (readySrc === src || loaded.has(src));
+
+  return (
+    <button type="button"
+      className={[isSet ? 'set-card-visual' : 'thumbnail', classes, ready && 'image-ready', !src && 'missing'].filter(Boolean).join(' ')}
+      disabled={!src} title={!src ? 'Фото недоступне' : undefined}
+      aria-label={src ? (isSet ? 'Відкрити карту ' : '') + alt : label + ' · фото недоступне'}
+      onClick={event => {
+        if (displayed) open({src: publicAsset(displayed.url), label: alt, card, thumbnail: event.currentTarget});
+      }}>
+      {isSet && <span>{placeholder}</span>}
+      {src && <img key={src} src={publicAsset(src)} alt={isSet ? '' : alt} loading={eager ? 'eager' : 'lazy'} decoding="async"
+        referrerPolicy="no-referrer"
+        onLoad={() => { loaded.add(src); setReadySrc(src); }}
+        onError={() => { loaded.delete(src); setFailures(previous => [...previous, src]); }} />}
+    </button>
+  );
+}

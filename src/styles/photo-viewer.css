@@ -219,7 +219,7 @@ dialog { overscroll-behavior: contain; }
 #photo-dialog.is-card .photo-face::after {
   background:
     radial-gradient(ellipse at var(--light-x, 50%) var(--light-y, 50%), #fff8e993 0%, #fff0912b 24%, transparent 57%),
-    url("./anniversary-foil.png") var(--light-x, 50%) var(--light-y, 50%) / 155% auto;
+    url("/anniversary-foil.png") var(--light-x, 50%) var(--light-y, 50%) / 155% auto;
   mask-image: radial-gradient(ellipse at var(--light-x, 50%) var(--light-y, 50%), #000 10%, #0009 44%, transparent 73%);
   mix-blend-mode: screen;
   opacity: var(--glare-opacity, .08);
