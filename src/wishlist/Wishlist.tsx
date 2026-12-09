@@ -2,8 +2,9 @@ import { useRef } from 'react';
 import { accountLink, savedCardLink } from '../account/navigation';
 import { CollectorNotice } from '../account/CollectorControls';
 import { saveCard, useAccount, useCardBusy, useSavedCard } from '../account/store';
-import { publicAsset } from '../data/format';
 import { editionCodes } from '../sets/models';
+import { CardThumbnail } from '../viewer/CardThumbnail';
+import { cardBackUrl } from '../viewer/cardBack';
 import type { WishCard } from './store';
 
 export function Heart({filled = false}: {filled?: boolean}) {
@@ -27,7 +28,8 @@ export function WishButton({card}: {card: WishCard}) {
 
 export function SavedCardDetails({card, hash}: {card: WishCard; hash?: string}) {
   return <a className="saved-card-link" href={savedCardLink(card, hash)}>
-    {card.thumbnail && <img src={publicAsset(card.thumbnail)} width="36" height="50" alt="" loading="lazy" referrerPolicy="no-referrer" />}
+    <CardThumbnail photo={card.thumbnail ? {url: card.thumbnail} : undefined} fallback={cardBackUrl(card.lang)}
+      width={36} height={50} />
     <span>{card.label}<small>{[card.variant?.label, card.set.toUpperCase(), editionCodes[card.lang]].filter(Boolean).join(' · ')}</small></span>
   </a>;
 }

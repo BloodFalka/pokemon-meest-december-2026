@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Header } from '../app/Shell';
 import { cardPhotos } from '../data/card-photos';
-import { publicAsset } from '../data/format';
+import { CardThumbnail } from '../viewer/CardThumbnail';
 import { SavedCardDetails, WishButton } from '../wishlist/Wishlist';
 import { wishKey } from '../wishlist/store';
 import { CollectorNotice, CollectorQuantity } from './CollectorControls';
@@ -16,8 +16,8 @@ type Mode = 'login' | 'register';
 function AccountArt() {
   return <aside className="account-art">
     <div className="account-art-cards" aria-hidden="true">
-      {art.map((photo, index) => <img key={photo.url} className={'account-art-card account-art-card-' + index}
-        src={publicAsset(photo.thumb ?? photo.url)} width="240" height="336" alt="" decoding="async" />)}
+      {art.map((photo, index) => <CardThumbnail key={photo.url} photo={photo} className={'account-art-card account-art-card-' + index}
+        width={240} height={336} eager />)}
     </div>
     <div className="account-art-copy">
       <p>Твоя колекція Pokémon</p>

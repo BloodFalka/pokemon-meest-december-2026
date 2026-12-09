@@ -1,13 +1,13 @@
-import { useState } from 'react';
 import { CollectorQuantity } from '../account/CollectorControls';
 import { route } from '../app/navigation';
 import { RarityBadge } from '../app/RarityBadge';
 import { VariantPicker } from '../app/VariantPicker';
 import { imagesForVariant, selectedCardVariant } from '../data/cardVariants';
-import { publicAsset } from '../data/format';
+import { firstPhotoThumbnail, photoPreviews } from '../data/photoPreviews';
 import { mirroredCatalogImage } from '../data/service';
 import { cardBackUrl } from '../viewer/cardBack';
 import { PhotoTrigger } from '../viewer/PhotoTrigger';
+import { useImagePreview } from '../viewer/useImagePreview';
 import { WishButton } from '../wishlist/Wishlist';
 import { wishKey } from '../wishlist/store';
 import { wishForVariant } from '../viewer/models';
@@ -16,30 +16,30 @@ import { cardName, cardNumber, checklistRarity, dateLabel, fold, imageVariant, l
 import { editionCodes } from './models';
 import type { CatalogSet, ChecklistEntry, SetDetail } from './models';
 
+const gridImageSizes = '(max-width: 640px) calc((100vw - 72px) / 2), (width < 700px) calc((100vw - 126px) / 3), '
+  + '(width < 866px) calc((100vw - 156px) / 4), (width < 1032px) calc((100vw - 186px) / 5), '
+  + '(width < 1128px) calc((100vw - 216px) / 6), 152px';
+
 export function SetArt({logos, preview, fallback, imageClass, previewClass, codeClass, lazy = true}: {
   logos: string[]; preview?: string; fallback: string;
   imageClass?: string; previewClass?: string; codeClass: string; lazy?: boolean;
 }) {
-  const [failed, setFailed] = useState<string[]>([]);
-  const [loaded, setLoaded] = useState('');
-  const logoCandidates = logos.flatMap(source => [mirroredCatalogImage(source), source]);
-  const logo = logoCandidates.find(candidate => candidate && !failed.includes(candidate));
-  const previewSource = preview && [mirroredCatalogImage(preview.replace(/\/low\.webp$/, '/high.webp')), preview]
-    .find(candidate => candidate && !failed.includes(candidate));
-  const image = logo || previewSource;
+  const logoCandidates = logos.flatMap(source => [mirroredCatalogImage(source), source].filter(Boolean)
+    .map(src => ({src, logo: true})));
+  const cardCandidates = preview ? photoPreviews({url: preview}).map(source => ({...source, logo: false})) : [];
+  const {candidate, props, key, ready} = useImagePreview([...logoCandidates, ...cardCandidates]);
   return <>
-    <span className={codeClass} style={loaded && loaded === image ? {visibility: 'hidden'} : undefined}>{fallback}</span>
-    {image && <img key={image} src={image} className={[logo ? imageClass : previewClass ?? imageClass,
-      'set-art-image', loaded === image && 'image-ready'].filter(Boolean).join(' ')} alt="" decoding="async"
-      loading={lazy ? 'lazy' : 'eager'} referrerPolicy="no-referrer" onLoad={() => setLoaded(image)}
-      onError={() => setFailed(previous => [...previous, image])} />}
+    <span className={codeClass} style={ready ? {visibility: 'hidden'} : undefined}>{fallback}</span>
+    {props && <img key={key} {...props} sizes={lazy ? '112px' : '(max-width: 640px) 132px, 220px'}
+      className={[candidate?.logo ? imageClass : previewClass ?? imageClass, 'set-art-image', ready && 'image-ready'].filter(Boolean).join(' ')}
+      alt="" decoding="async" loading={lazy ? 'lazy' : 'eager'} referrerPolicy="no-referrer" />}
   </>;
 }
 
 export function SetTile({set, owned, chinese, hash}: {set: CatalogSet; owned: number; chinese: boolean; hash: string}) {
   const logos = setLogos(set);
   const sample = Array.from(localCards(set)?.values() ?? []).find(card => card.photo)?.photo;
-  const art = publicAsset(sample?.thumb ?? sample?.url ?? set.coverPreview ?? '');
+  const art = (sample && firstPhotoThumbnail([sample])) ?? set.coverPreview;
   const tint = set.id.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0) % 4;
   const title = setName(set);
   const original = set.originalName ?? set.name;
@@ -83,7 +83,7 @@ export function setCardPhoto(entry: ChecklistEntry, set: SetDetail): GalleryPhot
   const labelLanguage = card.englishName?.trim() ? 'en' : entry.unlisted ? undefined : set.lang;
   return {label, labelLanguage, originalName, photos, back: cardBackUrl(set.lang), rarity: checklistRarity(entry), defaultVariant: card.defaultVariant, variants: card.variants,
     wish: {key: wishKey(set.lang, set.id, card.id), lang: set.lang, set: set.id, cardId: card.id, label, query: printed || title,
-      thumbnail: photos[0]?.thumb ?? photos[0]?.url}};
+      thumbnail: firstPhotoThumbnail(photos)}};
 }
 
 export function CardTile({entry, set, owned, gallery, eager, selected}: {
@@ -100,7 +100,8 @@ export function CardTile({entry, set, owned, gallery, eager, selected}: {
   return (
     <article className="set-card h-full rounded-[13px] border border-solid border-line bg-surface p-2" data-owned={owned}>
       <div className="set-card-artwork">
-        <PhotoTrigger photo={photo} label={label} placeholder={printed || 'Pokémon'} fallback={fallback} gallery={gallery} eager={eager} />
+        <PhotoTrigger photo={photo} label={label} placeholder={printed || 'Pokémon'} fallback={fallback} gallery={gallery} eager={eager}
+          sizes={gridImageSizes} />
         {wishChoice && <WishButton card={wishChoice} />}
       </div>
       <h2 lang={labelLanguage}>{title}</h2>

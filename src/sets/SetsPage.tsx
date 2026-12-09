@@ -11,8 +11,8 @@ import { Header, Footer, ExternalLink, siteName } from '../app/Shell';
 import { route, useLocationHash } from '../app/navigation';
 import { useInfiniteWindow } from '../app/useInfiniteWindow';
 import { cardPhotos } from '../data/card-photos';
-import { publicAsset } from '../data/format';
 import { cardBackStyle, cardBackUrl } from '../viewer/cardBack';
+import { CardThumbnail } from '../viewer/CardThumbnail';
 import { Wishlist } from '../wishlist/Wishlist';
 import { wishKey } from '../wishlist/store';
 import { CardTile, SetArt, SetProgress, SetTile, setCardPhoto } from './SetCards';
@@ -149,7 +149,7 @@ export function SetsPage() {
             {detail ? <SetArt logos={setLogos(detail)} preview={detail.coverPreview} fallback={detail.id.toUpperCase()} imageClass="sets-hero-logo" codeClass="sets-hero-code" lazy={false} />
               : !setId && ['132/103', '164/103', '139/103'].map(number => {
                 const photo = cardPhotos['M6a ' + number];
-                return photo && <img key={number} src={publicAsset(photo.thumb ?? photo.url)} alt="" decoding="async" />;
+                return photo && <CardThumbnail key={number} photo={photo} eager />;
               })}
           </div>
         </section>

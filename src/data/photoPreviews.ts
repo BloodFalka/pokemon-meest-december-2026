@@ -1,0 +1,40 @@
+import { publicAsset } from './format';
+import type { Photo } from './models';
+import { mirroredCatalogImage, originalCatalogImage } from './service';
+
+export interface ImagePreview {
+  src: string;
+  srcSet?: string;
+}
+
+function responsive(small: string, medium: string, smallWidth: number): ImagePreview {
+  return {src: small, srcSet: `${small} ${smallWidth}w, ${medium} 480w`};
+}
+
+function sourcePreviews(source: string): ImagePreview[] {
+  const original = originalCatalogImage(source);
+  const tcgdex = /^(https:\/\/assets\.tcgdex\.net\/.+)\/(?:low|medium|high)\.webp$/.exec(original)?.[1];
+  if (tcgdex) {
+    const small = tcgdex + '/low.webp';
+    return [responsive(mirroredCatalogImage(small), mirroredCatalogImage(tcgdex + '/medium.webp'), 245), {src: small}];
+  }
+  const corpus = /^https:\/\/img\.cardcorpus\.com\/s1\/(?:240|480|960)\/([a-f\d]{32})\.avif$/i.exec(source)?.[1];
+  if (corpus) {
+    const small = `https://img.cardcorpus.com/s1/240/${corpus}.avif`;
+    return [responsive(small, `https://img.cardcorpus.com/s1/480/${corpus}.avif`, 240), {src: small}];
+  }
+  if (source.startsWith(publicAsset('./photos/thumbs/')) || /^\.\/photos\/thumbs\//.test(source)
+    || /^https:\/\/limitlesstcg\.nyc3\.cdn\.digitaloceanspaces\.com\/.+_SM\.png$/i.test(source)) return [{src: publicAsset(source)}];
+  return [];
+}
+
+export function photoPreviews({url, thumb}: Photo): ImagePreview[] {
+  const available = sourcePreviews(url);
+  if (available.length || !thumb || thumb === url) return available;
+  const sizedThumb = sourcePreviews(thumb);
+  return sizedThumb.length ? sizedThumb : [{src: publicAsset(thumb)}];
+}
+
+export function firstPhotoThumbnail(photos: Photo[]) {
+  return photos.flatMap(photoPreviews)[0]?.src;
+}
