@@ -119,6 +119,7 @@ async function writeBoard(db, action, reply) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === scanBenchmarkPath) return scanBenchmark(request, env);
     if (url.pathname.startsWith('/catalog/') || url.pathname.startsWith('/media/')) {
       return catalogRequest(request, url, env);
     }
