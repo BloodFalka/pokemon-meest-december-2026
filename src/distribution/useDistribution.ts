@@ -26,7 +26,6 @@ export function useDistribution() {
   const boardRef = useRef(board);
   const [message, setMessage] = useState(connecting);
   const writing = useRef(false);
-  const writeVersion = useRef(0);
   const lifecycle = useRef<AbortController | null>(null);
 
   function applyBoard(next: Board) {
@@ -41,45 +40,31 @@ export function useDistribution() {
   useEffect(() => {
     const scope = new AbortController();
     lifecycle.current = scope;
-    let polling = false;
 
-    async function refresh(force = false) {
-      if ((!force && document.hidden) || writing.current || polling) return;
-      polling = true;
-      const version = writeVersion.current;
+    async function loadBoard() {
       try {
         const {board: next} = await requestBoard(shareKey, undefined, scope.signal);
-        if (scope.signal.aborted || version !== writeVersion.current) return;
+        if (scope.signal.aborted) return;
         applyBoard(next);
         setMessage(syncLabel(boardRef.current.editable));
       } catch (error) {
-        if (scope.signal.aborted || version !== writeVersion.current) return;
+        if (scope.signal.aborted) return;
         setMessage(error instanceof Error && error.message === 'Недійсне посилання на спільний розподіл'
           ? error.message : 'Спільний розподіл тимчасово недоступний');
-      } finally {
-        polling = false;
       }
     }
 
-    const refreshVisible = () => void refresh();
-    document.addEventListener('visibilitychange', refreshVisible, { signal: scope.signal });
-    window.addEventListener('focus', refreshVisible, { signal: scope.signal });
     window.addEventListener('hashchange', () => {
       if (hashParams().get('shared') !== rawShareKey) location.reload();
     }, { signal: scope.signal });
-    const timer = window.setInterval(refreshVisible, 4500);
-    void refresh(true);
-    return () => {
-      scope.abort();
-      window.clearInterval(timer);
-    };
+    void loadBoard();
+    return () => scope.abort();
   }, [rawShareKey, shareKey]);
 
   async function send(action: Action) {
     const scope = lifecycle.current;
     if (!boardRef.current.editable || writing.current || !scope || scope.signal.aborted) return false;
     writing.current = true;
-    writeVersion.current += 1;
     setMessage('Зберігаю розподіл…');
     try {
       const {board: next, conflict} = await requestBoard(shareKey, action, scope.signal);
