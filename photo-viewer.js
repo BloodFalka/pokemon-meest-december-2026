@@ -3,6 +3,7 @@
 (() => {
   const dialogs = [...document.querySelectorAll("dialog")];
   const root = document.documentElement;
+  const hasStableGutter = CSS.supports("scrollbar-gutter","stable");
   let scrollPosition = null;
 
   function lockPageScroll() {
@@ -10,13 +11,13 @@
     if (modalOpen && !scrollPosition) {
       scrollPosition = {x:window.scrollX, y:window.scrollY};
       root.style.setProperty("--modal-top", -scrollPosition.y + "px");
-      root.style.setProperty("--modal-gutter", window.innerWidth-root.clientWidth + "px");
+      if (!hasStableGutter) root.style.setProperty("--modal-gutter", window.innerWidth-root.clientWidth + "px");
       root.classList.add("modal-open");
     } else if (!modalOpen && scrollPosition) {
       root.classList.remove("modal-open");
       root.style.removeProperty("--modal-top");
       root.style.removeProperty("--modal-gutter");
-      window.scrollTo(scrollPosition.x, scrollPosition.y);
+      window.scrollTo({left:scrollPosition.x, top:scrollPosition.y, behavior:"instant"});
       scrollPosition = null;
     }
   }
