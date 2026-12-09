@@ -63,7 +63,7 @@ jobs:
           CATALOG_IMAGE_BATCH: ${{ inputs.image_batch || 6000 }}
 
   inventory:
-    if: github.event_name == 'workflow_dispatch' && inputs.image_batch == 0
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.image_batch == 0)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
