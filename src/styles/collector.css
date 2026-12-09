@@ -1,5 +1,4 @@
-.masthead-actions { display: flex; flex: none; align-items: start; gap: 8px; }
-.currency-picker { position: relative; padding-bottom: 15px; text-align: center; }
+.masthead-actions { display: flex; flex: none; align-items: center; gap: 8px; }
 .currency-select { position: relative; }
 .currency-select select {
   appearance: none;
@@ -16,15 +15,6 @@
 }
 .currency-select select:focus-visible { outline: 3px solid var(--indigo); outline-offset: 2px; }
 .currency-select svg { position: absolute; top: 15px; right: 8px; color: var(--ink); pointer-events: none; }
-.currency-rate-date {
-  position: absolute;
-  inset: auto 0 0;
-  color: var(--ink);
-  font-size: .75rem;
-  font-weight: 680;
-  line-height: 1;
-  white-space: nowrap;
-}
 .account-link {
   display: inline-flex;
   align-items: center;

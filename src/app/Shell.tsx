@@ -10,23 +10,19 @@ const currencyNames = {USD: 'Долар США', JPY: 'Японська єна',
 
 function CurrencyPicker() {
   const {currency, selectCurrency, rateDay, ratesUnavailable} = usePrices();
-  const day = rateDay?.slice(5).split('-').reverse().join('.');
-  return <div className="currency-picker">
-    <div className="currency-select">
-      <select aria-label="Валюта цін" aria-describedby="currency-rate-date" value={currency} onChange={event => {
-        const choice = currencies.find(code => code === event.currentTarget.value);
-        if (choice) selectCurrency(choice);
-      }}>
-        {currencies.map(code => <option title={currencyNames[code]} key={code} value={code}>{code}</option>)}
-      </select>
-      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-        <path d="m2.5 4.5 3.5 3 3.5-3" />
-      </svg>
-    </div>
-    <span id="currency-rate-date" className="currency-rate-date" role="status">
-      {rateDay && <>НБУ · <time dateTime={rateDay} title={rateDay.split('-').reverse().join('.')}>{day}</time></>}
-      {ratesUnavailable && 'Без курсу'}
-    </span>
+  const rateHint = rateDay ? 'Курс НБУ на ' + rateDay.split('-').reverse().join('.')
+    : ratesUnavailable ? 'Курс НБУ недоступний' : undefined;
+
+  return <div className="currency-select">
+    <select aria-label="Валюта цін" title={rateHint} value={currency} onChange={event => {
+      const choice = currencies.find(code => code === event.currentTarget.value);
+      if (choice) selectCurrency(choice);
+    }}>
+      {currencies.map(code => <option title={currencyNames[code]} key={code} value={code}>{code}</option>)}
+    </select>
+    <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <path d="m2.5 4.5 3.5 3 3.5-3" />
+    </svg>
   </div>;
 }
 
