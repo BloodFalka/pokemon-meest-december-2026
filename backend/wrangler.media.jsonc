@@ -1,0 +1,10 @@
+{
+  "name": "one-last-dep-media",
+  "main": "dist/media-worker/index.js",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "r2_buckets": [
+    {"binding": "CATALOG_MEDIA", "bucket_name": "one-last-dep-media"}
+  ]
+}

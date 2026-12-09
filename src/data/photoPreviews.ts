@@ -1,6 +1,6 @@
 import { publicAsset } from './format';
 import type { Photo } from './models';
-import { mirroredCatalogImage, originalCatalogImage } from './service';
+import { catalogMirrorUrls, collectionMediaPath, collectionMediaUrls, originalCatalogImage } from './service';
 
 export interface ImagePreview {
   src: string;
@@ -16,15 +16,17 @@ function sourcePreviews(source: string): ImagePreview[] {
   const tcgdex = /^(https:\/\/assets\.tcgdex\.net\/.+)\/(?:low|medium|high)\.webp$/.exec(original)?.[1];
   if (tcgdex) {
     const small = tcgdex + '/low.webp';
-    return [responsive(mirroredCatalogImage(small), mirroredCatalogImage(tcgdex + '/medium.webp'), 245), {src: small}];
+    const medium = catalogMirrorUrls(tcgdex + '/medium.webp');
+    return [...catalogMirrorUrls(small).map((source, index) => responsive(source, medium[index], 245)), {src: small}];
   }
   const corpus = /^https:\/\/img\.cardcorpus\.com\/s1\/(?:240|480|960)\/([a-f\d]{32})\.avif$/i.exec(source)?.[1];
   if (corpus) {
     const small = `https://img.cardcorpus.com/s1/240/${corpus}.avif`;
     return [responsive(small, `https://img.cardcorpus.com/s1/480/${corpus}.avif`, 240), {src: small}];
   }
-  if (source.startsWith(publicAsset('./photos/thumbs/')) || /^\.\/photos\/thumbs\//.test(source)
-    || /^https:\/\/limitlesstcg\.nyc3\.cdn\.digitaloceanspaces\.com\/.+_SM\.png$/i.test(source)) return [{src: publicAsset(source)}];
+  const path = collectionMediaPath(source);
+  if (path?.startsWith('photos/thumbs/')) return collectionMediaUrls(path).map(src => ({src}));
+  if (/^https:\/\/limitlesstcg\.nyc3\.cdn\.digitaloceanspaces\.com\/.+_SM\.png$/i.test(source)) return [{src: source}];
   return [];
 }
 

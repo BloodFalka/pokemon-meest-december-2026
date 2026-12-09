@@ -4,7 +4,7 @@ import { RarityBadge } from '../app/RarityBadge';
 import { VariantPicker } from '../app/VariantPicker';
 import { imagesForVariant, selectedCardVariant } from '../data/cardVariants';
 import { firstPhotoThumbnail, photoPreviews } from '../data/photoPreviews';
-import { mirroredCatalogImage } from '../data/service';
+import { catalogMirrorUrls } from '../data/service';
 import { cardBackUrl } from '../viewer/cardBack';
 import { PhotoTrigger } from '../viewer/PhotoTrigger';
 import { useImagePreview } from '../viewer/useImagePreview';
@@ -24,7 +24,7 @@ export function SetArt({logos, preview, fallback, imageClass, previewClass, code
   logos: string[]; preview?: string; fallback: string;
   imageClass?: string; previewClass?: string; codeClass: string; lazy?: boolean;
 }) {
-  const logoCandidates = logos.flatMap(source => [mirroredCatalogImage(source), source].filter(Boolean)
+  const logoCandidates = logos.flatMap(source => [...catalogMirrorUrls(source), source]
     .map(src => ({src, logo: true})));
   const cardCandidates = preview ? photoPreviews({url: preview}).map(source => ({...source, logo: false})) : [];
   const {candidate, props, key, ready} = useImagePreview([...logoCandidates, ...cardCandidates]);
@@ -65,13 +65,12 @@ export function SetTile({set, owned, chinese, hash}: {set: CatalogSet; owned: nu
 export function setCardPhoto(entry: ChecklistEntry, set: CatalogSet): GalleryPhoto {
   const {card, local} = entry;
   const library = imageVariant(card.image, '/high.webp');
-  const mirror = mirroredCatalogImage(library);
   const official = card.photo?.startsWith('https://www.30th.pokemon-card.com/images/m6a/cards/')
     ? {url: card.photo, thumb: local?.photo?.thumb ?? card.photoThumb} : undefined;
   const choices = [
     official,
     local?.photo,
-    mirror ? {url: mirror} : undefined,
+    ...catalogMirrorUrls(library).map(url => ({url})),
     library ? {url: library, thumb: imageVariant(card.image, '/low.webp')} : undefined,
     !official && card.photo ? {url: card.photo, thumb: card.photoThumb} : undefined,
   ];
