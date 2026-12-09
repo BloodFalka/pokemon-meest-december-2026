@@ -7,7 +7,7 @@ interface Props {
   photo: Photo;
   label: string;
   className?: string;
-  fallback?: Photo;
+  fallback?: Photo | Photo[];
   placeholder?: string;
   eager?: boolean;
 }
@@ -20,10 +20,9 @@ export function PhotoTrigger({photo, label, className = '', fallback, placeholde
   const [readySrc, setReadySrc] = useState('');
   const isSet = placeholder !== undefined;
 
-  const candidates = [
-    ...[photo.thumb, photo.url].map(url => ({url, image: photo, isFallback: false})),
-    ...[fallback?.thumb, fallback?.url].map(url => ({url, image: fallback, isFallback: true})),
-  ];
+  const alternatives = fallback ? (Array.isArray(fallback) ? fallback : [fallback]) : [];
+  const candidates = [photo, ...alternatives].flatMap((image, index) =>
+    [image.thumb, image.url].map(url => ({url, image, isFallback: index > 0})));
   const candidate = candidates.find(({url}) => url && !failures.includes(url));
   const src = candidate?.url;
   const displayed = candidate?.image;

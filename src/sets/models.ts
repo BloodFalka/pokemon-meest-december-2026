@@ -18,6 +18,9 @@ export interface SetSummary {
   releaseDate?: string;
   logo?: string | null;
   symbol?: string | null;
+  referenceLogo?: string;
+  referenceSymbol?: string;
+  coverPreview?: string;
   cardCount?: { total: number };
   hasChecklist?: boolean;
 }

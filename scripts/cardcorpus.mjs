@@ -3,7 +3,7 @@ const headers = {'user-agent': 'PokiCollectorCatalogMirror/1.0 (+https://bloodfa
 const safeId = /^[\da-z][\da-z_+.-]{0,63}$/i;
 
 export async function cardCorpusCatalog(load, catalog) {
-  if (catalog !== 'korean' && catalog !== 'japanese') throw new Error('Unsupported CardCorpus catalog');
+  if (!['korean', 'japanese', 'english', 'zh-hans', 'zh-hant'].includes(catalog)) throw new Error('Unsupported CardCorpus catalog');
   const [{pictures}, {sets}] = await Promise.all([
     load(corpus + 'index.json', {headers}),
     load(corpus + 'sets/' + catalog + '.json', {headers}),
@@ -38,9 +38,11 @@ export async function cardCorpusCatalog(load, catalog) {
       : undefined;
   }
 
-  const index = sets.filter(set => catalog === 'korean' || codeCount.get(set.code?.toUpperCase()) === 1).map(set => {
+  const index = sets.map(set => {
     const summary = common(set);
-    if (!safeId.test(summary.id) || sources.has(summary.id)) throw new Error('Invalid or repeated ' + catalog + ' set identifier ' + summary.id);
+    if ((catalog === 'korean' && !safeId.test(summary.id)) || sources.has(summary.id)) {
+      throw new Error('Invalid or repeated ' + catalog + ' set identifier ' + summary.id);
+    }
     sources.set(summary.id, set.id);
     return summary;
   });

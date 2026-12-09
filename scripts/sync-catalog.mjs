@@ -116,21 +116,53 @@ function readSnapshot(language, id = '', optional = false) {
     {cache: 'no-store'}, {optional});
 }
 
-function addJapaneseArt(set, reference) {
-  if (!reference?.cards?.length || !set?.cards?.length) return set;
-  const byNumber = new Map();
+const corpusEditions = {ja: 'japanese', en: 'english', 'zh-cn': 'zh-hans', 'zh-tw': 'zh-hant', ko: 'korean'};
+
+function matchName(value) {
+  return String(value ?? '').normalize('NFKC').toLowerCase().replace(/[\p{Punctuation}\s]/gu, '');
+}
+
+function referenceSets(index) {
+  const codes = new Map(index.map(set => [set.id.toUpperCase(), set]));
+  const names = new Map();
+  for (const set of index) {
+    for (const name of new Set([matchName(set.name), matchName(set.englishName)])) {
+      if (!name) continue;
+      const matches = names.get(name) ?? [];
+      matches.push(set);
+      names.set(name, matches);
+    }
+  }
+  return set => {
+    const code = codes.get(set.id.toUpperCase());
+    if (code) return code;
+    const matches = (names.get(matchName(set.name)) ?? []).filter(
+      reference => reference.cardCount.total === set.cardCount?.total
+    );
+    return matches.length === 1 ? matches[0] : undefined;
+  };
+}
+
+function addReferenceArt(set, reference) {
+  if (!reference?.cards?.length || !Array.isArray(set?.cards)) return set;
+  if (set.cards.length === 0) {
+    const sameName = matchName(set.name) === matchName(reference.name) || matchName(set.name) === matchName(reference.englishName);
+    const sameCount = set.cardCount?.total > 0 && set.cardCount.total === reference.cardCount.total;
+    return sameName || sameCount ? {...set, cards: reference.cards} : set;
+  }
+  const byNumberAndName = new Map();
   const ambiguous = new Set();
+  const key = card => normalNumber(card.localId) + '|' + matchName(card.name);
   for (const card of reference.cards) {
-    const number = normalNumber(card.localId);
-    if (byNumber.has(number)) ambiguous.add(number);
-    byNumber.set(number, card);
+    const slot = key(card);
+    if (byNumberAndName.has(slot)) ambiguous.add(slot);
+    byNumberAndName.set(slot, card);
   }
   const cards = set.cards.map(card => {
-    if (card.image || card.photo) return card;
-    const number = normalNumber(card.localId);
-    const art = byNumber.get(number);
-    if (!art?.photo || ambiguous.has(number) || card.name.normalize('NFKC').replace(/\s+/g, '') !==
-      art.name.normalize('NFKC').replace(/\s+/g, '')) return card;
+    if (card.photo) return card;
+    const slot = key(card);
+    const art = byNumberAndName.get(slot);
+    if (!art?.photo || ambiguous.has(slot)) return card;
     return {...card, photo: art.photo, photoThumb: art.photoThumb};
   });
   return {...set, cards};
@@ -138,54 +170,69 @@ function addJapaneseArt(set, reference) {
 
 async function metadata() {
   for (const language of languages) {
-    const korean = language === 'ko' ? await cardCorpusCatalog(json, 'korean') : undefined;
-    const japanese = language === 'ja' ? await cardCorpusCatalog(json, 'japanese').catch(error => {
-      console.warn('Japanese reference art unavailable:', error.message);
-    }) : undefined;
-    const japaneseByCode = new Map(japanese?.index.map(set => [set.id.toUpperCase(), set]));
+    const corpus = await cardCorpusCatalog(json, corpusEditions[language]).catch(error => {
+      if (language === 'ko') throw error;
+      console.warn(language + ': reference art unavailable: ' + error.message);
+    });
+    const korean = language === 'ko' ? corpus : undefined;
+    const referenceFor = referenceSets(corpus?.index ?? []);
     const source = korean?.index ?? await sourceIndex(language);
     const index = source.map(set => {
-      const replacement = japaneseByCode.get(set.id.toUpperCase());
-      return replacement && !set.logo && !set.symbol
-        ? {...set, logo: replacement.logo, symbol: replacement.symbol} : set;
+      const replacement = referenceFor(set);
+      return replacement && !korean
+        ? {...set, referenceLogo: replacement.logo, referenceSymbol: replacement.symbol} : set;
     });
     const previous = await readSnapshot(language, '', true);
-    const old = new Map((previous ?? []).map(({hasChecklist, ...set}) => [set.id, {summary: JSON.stringify(set), hasChecklist}]));
+    const old = new Map((previous ?? []).map(({hasChecklist, coverPreview, ...set}) => [set.id, {summary: JSON.stringify(set), hasChecklist, coverPreview}]));
     const newest = [...index].sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '')).slice(0, 8);
     const recent = new Set(newest.map(({id}) => id));
     const full = !previous || ['push', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME) || new Date().getUTCDay() === 0;
     const targets = index.filter(set => full || recent.has(set.id) || old.get(set.id)?.summary !== JSON.stringify(set));
     let written = 0;
     let withoutChecklist = 0;
+    let withReferenceArt = 0;
     const checks = new Map();
+    const previews = new Map();
     for (const batch of group(targets, 8)) {
       const snapshots = new Map();
-      await across(batch, 3, async ({id}) => {
+      await across(batch, 3, async summary => {
+        const {id} = summary;
         const release = language === 'ja' ? Object.values(setReleases).find(item => normalId(item.id) === normalId(id)) : undefined;
         const set = korean ? await korean.detail(id)
           : await json(upstream + language + '/sets/' + encodeURIComponent(id), {}, {optional: true});
         let detail = mergeSupplement(set, release);
-        const reference = japaneseByCode.get(id.toUpperCase());
-        if (japanese && reference && detail?.cards?.some(card => !card.image && !card.photo)) {
+        const reference = !korean ? referenceFor(summary) : undefined;
+        if (corpus && reference && Array.isArray(detail?.cards) &&
+          (!detail.cards.length || detail.cards.some(card => !card.photo))) {
           try {
-            detail = addJapaneseArt(detail, await japanese.detail(reference.id));
+            detail = addReferenceArt(detail, await corpus.detail(reference.id));
           } catch (error) {
-            console.warn(id + ': Japanese reference art unavailable: ' + error.message);
+            console.warn(id + ': reference art unavailable: ' + error.message);
           }
         }
+        withReferenceArt += detail?.cards?.filter(card => card.photo?.startsWith('https://img.cardcorpus.com/')).length ?? 0;
         const hasChecklist = !!detail?.cards?.length;
         checks.set(id, hasChecklist);
         if (!hasChecklist) withoutChecklist++;
-        if (Array.isArray(detail?.cards)) snapshots.set(id, {...detail, id});
+        if (Array.isArray(detail?.cards)) {
+          const preview = detail.cards.find(card => card.photoThumb || card.photo || card.image?.startsWith('https://assets.tcgdex.net/'));
+          const coverPreview = preview?.photoThumb || preview?.photo || (preview?.image ? preview.image + '/low.webp' : undefined);
+          previews.set(id, coverPreview);
+          snapshots.set(id, {...detail, id, coverPreview,
+            referenceLogo: summary.referenceLogo, referenceSymbol: summary.referenceSymbol});
+        }
       });
       if (snapshots.size) {
         await write('/catalog/import', {language, sets: [...snapshots.values()]});
         written += snapshots.size;
       }
     }
-    const published = index.map(set => ({...set, hasChecklist: checks.get(set.id) ?? old.get(set.id)?.hasChecklist}));
+    const published = index.map(set => ({...set,
+      hasChecklist: checks.get(set.id) ?? old.get(set.id)?.hasChecklist,
+      coverPreview: previews.get(set.id) ?? old.get(set.id)?.coverPreview,
+    }));
     await write('/catalog/import', {language, index: published});
-    console.log(language + ': ' + index.length + ' sets, ' + written + ' checklists updated, ' + withoutChecklist + ' unavailable from TCGdex');
+    console.log(language + ': ' + index.length + ' sets, ' + written + ' checklists updated, ' + withoutChecklist + ' unavailable, ' + withReferenceArt + ' cards with CardCorpus scans');
   }
 }
 

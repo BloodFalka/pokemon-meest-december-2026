@@ -61,12 +61,12 @@ export function setName(set: CatalogSet) {
   return releaseFor(set)?.name ?? newSetNames[key] ?? setNamesJa[key] ?? set.name;
 }
 
-export function setLogo(set: CatalogSet) {
-  const logo = releaseFor(set)?.logo;
-  if (logo) return publicAsset(logo);
-  const source = set.logo || set.symbol;
-  if (source?.startsWith('https://img.cardcorpus.com/')) return source;
-  return imageVariant(source, '.webp');
+export function setLogos(set: CatalogSet) {
+  const supplemental = releaseFor(set)?.logo;
+  const sources = [set.logo, set.symbol, set.referenceLogo, set.referenceSymbol];
+  const logos = sources.map(source => source?.startsWith('https://img.cardcorpus.com/')
+    ? source : imageVariant(source, '.webp'));
+  return [...new Set([supplemental ? publicAsset(supplemental) : '', ...logos].filter(Boolean))];
 }
 
 function groupPurchases() {

@@ -6,7 +6,7 @@ import { cardPhotos } from '../data/card-photos';
 import { publicAsset } from '../data/format';
 import { useDistribution } from '../distribution/useDistribution';
 import { CardTile, SetArt, SetProgress, SetTile } from './SetCards';
-import { collected, dateLabel, filterChecklist, filterSetIndex, fold, readSetRoute, releaseFor, setEntries, setLogo, setName } from './catalog';
+import { collected, dateLabel, filterChecklist, filterSetIndex, fold, readSetRoute, releaseFor, setEntries, setLogos, setName } from './catalog';
 import { languageLabels } from './models';
 import type { Language, LocalCard, SetOwner, SetResults, SetScope, SetSort } from './models';
 import { loadIndex, loadSet } from './tcgdex';
@@ -86,7 +86,7 @@ export function SetsPage() {
             {detail && <SetProgress entries={entries} quantity={quantity} />}
           </div>
           <div id="sets-hero-art" className="sets-hero-art" aria-hidden="true">
-            {detail ? <SetArt src={setLogo(detail)} fallback={detail.id.toUpperCase()} imageClass="sets-hero-logo" codeClass="sets-hero-code" lazy={false} />
+            {detail ? <SetArt logos={setLogos(detail)} preview={detail.coverPreview} fallback={detail.id.toUpperCase()} imageClass="sets-hero-logo" codeClass="sets-hero-code" lazy={false} />
               : !setId && ['132/103', '164/103', '139/103'].map(number => {
                 const photo = cardPhotos['M6a ' + number];
                 return photo && <img key={number} src={publicAsset(photo.thumb ?? photo.url)} alt="" decoding="async" />;
@@ -149,8 +149,7 @@ export function SetsPage() {
       </main>
       <Footer caption="Прогрес за викупленими картами Meest" sourcesId="sets-sources">
         {language !== 'ko' && <ExternalLink href="https://tcgdex.dev/">Дані TCGdex</ExternalLink>}
-        {(language === 'ko' || language === 'ja') &&
-          <ExternalLink href="https://www.cardcorpus.com/docs/download">Дані CardCorpus (CC BY 4.0)</ExternalLink>}
+        <ExternalLink href="https://www.cardcorpus.com/docs/download">Дані CardCorpus (CC BY 4.0)</ExternalLink>
         {detail && releaseFor(detail)?.sources.map(url => <ExternalLink key={url} href={url}>
           {new URL(url).hostname === 'scrydex.com' ? 'Scrydex' : 'Каталог Pokémon'}
         </ExternalLink>)}
