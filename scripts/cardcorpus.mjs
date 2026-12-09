@@ -23,6 +23,38 @@ export async function cardCorpusPrices(load, sourceIds) {
   return snapshots;
 }
 
+export async function cardCorpusMarketProducts(load) {
+  const index = await load(corpus + 'marketplaces.json', {headers});
+  if (!Array.isArray(index?.sets)) throw new Error('Invalid CardCorpus marketplace index');
+  const available = new Set(index.sets);
+
+  return async function addMarketProducts(set) {
+    const sourceIds = new Set(set.cards.map(card => card.cardCorpus?.set).filter(id => available.has(id)));
+    if (!sourceIds.size) return set;
+    const sources = await Promise.all(Array.from(sourceIds, async id => {
+      const data = await load(corpus + 'marketplaces/' + id + '.json', {headers});
+      if (data?.set !== id || !data.cards) throw new Error('Invalid marketplace products for ' + id);
+      return [id, data.cards];
+    }));
+    const bySet = new Map(sources);
+    const cards = set.cards.map(card => {
+      const record = bySet.get(card.cardCorpus?.set)?.[card.cardCorpus?.card];
+      if (!record || !card.variants?.length) return card;
+      const variants = card.variants.map(variant => {
+        const mapping = record.variants?.[variant.id];
+        const marketProducts = {};
+        for (const market of Object.keys(marketCurrencies)) {
+          const product = mapping?.[market]?.product;
+          if (Number.isSafeInteger(product) && product > 0) marketProducts[market] = product;
+        }
+        return Object.keys(marketProducts).length ? {...variant, marketProducts} : variant;
+      });
+      return {...card, variants};
+    });
+    return {...set, cards};
+  };
+}
+
 export function applyCardCorpusPrices(set, snapshots) {
   if (!Array.isArray(set?.cards)) return set;
   let updated = false;

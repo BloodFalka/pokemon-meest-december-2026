@@ -28,8 +28,12 @@
   font-weight: 700;
 }
 .variant-prices { display: flex; flex-wrap: wrap; gap: 2px 10px; }
-.variant-quote { white-space: nowrap; }
-.variant-quote strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.variant-quote { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; max-width: 100%; }
+.variant-no-price { width: 100%; }
+.variant-quote strong { color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.variant-market-link { align-content: center; min-height: 26px; border-radius: 3px; text-decoration: none; }
+.variant-market-link .variant-market-name { text-decoration: underline; text-underline-offset: 2px; }
+.variant-market-link:hover .variant-market-name { text-decoration-thickness: 2px; }
 .variant-image-note { font-size: .69rem; }
 
 .wish-button, .wishlist-launch, .wishlist-content header button {
@@ -123,6 +127,8 @@
 }
 .photo-toolbar .variant-picker select { min-height: 30px; }
 .photo-toolbar .variant-prices { justify-content: center; }
+.photo-toolbar .variant-market-link { color: var(--photo-focus); }
+.photo-toolbar .variant-market-link:focus-visible { outline-color: var(--photo-focus); }
 .photo-toolbar .variant-quote strong { color: inherit; }
 .photo-toolbar .variant-image-note { width: 100%; opacity: .8; }
 

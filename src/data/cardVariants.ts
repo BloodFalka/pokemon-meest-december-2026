@@ -1,7 +1,9 @@
 import type {Photo} from './models';
 
+export type Marketplace = 'cardmarket' | 'tcgplayer';
+
 export interface MarketPrice {
-  market: 'cardmarket' | 'tcgplayer';
+  market: Marketplace;
   currency: 'EUR' | 'USD';
   amount: number;
   day: string;
@@ -13,7 +15,14 @@ export interface CardVariant {
   finish?: string;
   photo?: Photo;
   borrowedImage?: boolean;
+  marketProducts?: Partial<Record<Marketplace, number>>;
   prices?: MarketPrice[];
+}
+
+export function marketProductUrl(market: Marketplace, product?: number) {
+  if (product === undefined || !Number.isSafeInteger(product) || product <= 0) return undefined;
+  return market === 'cardmarket' ? 'https://www.cardmarket.com/en/Pokemon/Products?idProduct=' + product
+    : 'https://www.tcgplayer.com/product/' + product;
 }
 
 export interface VariantImages {

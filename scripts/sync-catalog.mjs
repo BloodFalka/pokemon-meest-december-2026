@@ -1,5 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { applyCardCorpusPrices, cardCorpusCatalog, cardCorpusPrices } from './cardcorpus.mjs';
+import { applyCardCorpusPrices, cardCorpusCatalog, cardCorpusMarketProducts, cardCorpusPrices } from './cardcorpus.mjs';
 import { extraReferenceSetIds, normalReferenceName, referenceAliases, referenceCardKey } from './catalog-reference.mjs';
 import { pocketSetLogo, restorePocketArt } from './pocket-reference.mjs';
 import { restoreEnglishCardArt, restoreEnglishSetArt } from './tcgdex-recover-art.mjs';
@@ -193,6 +193,7 @@ function enrichReference(set, reference, language) {
 }
 
 async function metadata() {
+  const addMarketProducts = await cardCorpusMarketProducts(json);
   const measure = () => write('/catalog/import', {language: 'ja', sets: []});
   const before = await measure();
   if (Number.isSafeInteger(before.databaseBytes)) console.log('D1 before catalog import: ' + before.databaseBytes + ' bytes');
@@ -285,7 +286,8 @@ async function metadata() {
           const coverPreview = preview?.photoThumb || preview?.photo || (preview?.image ? preview.image + '/low.webp' : undefined)
             || (language === 'en' ? englishCoverPreviews.get(id) : undefined);
           previews.set(id, coverPreview);
-          snapshots.set(id, {...applyCardCorpusPrices(detail, prices), id, coverPreview, logo: summary.logo ?? detail.logo, symbol: summary.symbol ?? detail.symbol,
+          const withMarketProducts = await addMarketProducts(detail);
+          snapshots.set(id, {...applyCardCorpusPrices(withMarketProducts, prices), id, coverPreview, logo: summary.logo ?? detail.logo, symbol: summary.symbol ?? detail.symbol,
             referenceLogo: summary.referenceLogo, referenceSymbol: summary.referenceSymbol});
         }
       });
