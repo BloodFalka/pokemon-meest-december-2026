@@ -10,6 +10,7 @@ export const useOpenScan = () => useContext(OpenScan);
 export function ScanDialog({children}: {children: ReactNode}) {
   const {status} = useAccount();
   const dialog = useRef<HTMLDialogElement>(null);
+  const requested = useRef(new URLSearchParams(location.search).get('scan') === '1');
   const [showing, setShowing] = useState(false);
 
   const open = useCallback(() => {
@@ -19,9 +20,9 @@ export function ScanDialog({children}: {children: ReactNode}) {
   }, [status]);
 
   useEffect(() => {
-    if (status !== 'ready') return;
+    if (status !== 'ready' || !requested.current) return;
+    requested.current = false;
     const url = new URL(location.href);
-    if (url.searchParams.get('scan') !== '1') return;
     url.searchParams.delete('scan');
     history.replaceState(history.state, '', url);
     open();
