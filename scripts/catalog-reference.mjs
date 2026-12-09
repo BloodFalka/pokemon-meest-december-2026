@@ -96,6 +96,9 @@ export function referenceCardKey(card, { language, setId, reference = false }) {
   let name = normalReferenceName(card.name);
   if (!name) return undefined;
 
+  // Some Chinese checklists put display brackets around the trainer's name.
+  if (language === 'zh-cn' || language === 'zh-tw') name = name.replace(/[<>]/g, '');
+
   if (language === 'ja' && setId === 'M7' && !reference) {
     if (number === '78' && name === 'fightarena') name = 'fightingarena';
     if (number === '107' && name === 'magneticmetalenergy') name = 'magneticmenergy';
