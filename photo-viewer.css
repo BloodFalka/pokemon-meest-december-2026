@@ -6,7 +6,7 @@ html.modal-open {
 html.modal-open body {
   position: fixed;
   inset: var(--modal-top) 0 auto;
-  width: 100%;
+  width: calc(100% - var(--modal-gutter));
 }
 html { scrollbar-gutter: stable; }
 dialog { overscroll-behavior: contain; }
@@ -42,6 +42,15 @@ dialog { overscroll-behavior: contain; }
     #191221db;
   -webkit-backdrop-filter: blur(18px) saturate(145%);
   backdrop-filter: blur(18px) saturate(145%);
+}
+.thumbnail.is-photo-origin { opacity: 0; }
+#photo-dialog.is-card::backdrop,
+#photo-dialog.is-card :is(.photo-header, .photo-toolbar) { transition: opacity 300ms ease; }
+#photo-dialog[data-photo-transition="closing"]::backdrop,
+#photo-dialog[data-photo-transition="closing"] :is(.photo-header, .photo-toolbar) { opacity: 0; }
+@starting-style {
+  #photo-dialog.is-card[open]::backdrop,
+  #photo-dialog.is-card[open] :is(.photo-header, .photo-toolbar) { opacity: 0; }
 }
 .photo-header {
   position: relative;
@@ -104,11 +113,6 @@ dialog { overscroll-behavior: contain; }
   touch-action: none;
   cursor: grab;
   perspective: 1420px;
-  animation: photo-arrive .42s cubic-bezier(.18,.7,.28,1) both;
-}
-@keyframes photo-arrive {
-  from { opacity: .35; transform: translateY(16px) scale(.94); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 #photo-dialog.is-card .photo-frame:active { cursor: grabbing; }
 #photo-dialog.is-card .photo-frame[aria-disabled="false"]:not(:active) { cursor: pointer; }
@@ -138,6 +142,8 @@ dialog { overscroll-behavior: contain; }
   will-change: transform;
 }
 .photo-face-back { display: none; }
+.photo-preview { position: absolute; inset: 0; }
+#photo-dialog .photo-face .photo-preview:not([src]) { display: none; }
 #photo-dialog.is-card .photo-turn {
   position: relative;
   width: 100%;
@@ -166,6 +172,7 @@ dialog { overscroll-behavior: contain; }
   transform: translateZ(.5px);
 }
 #photo-dialog.is-card .photo-face-front { transform: rotateY(180deg) translateZ(.5px); }
+#photo-dialog.is-card #large-photo { position: relative; }
 #large-photo {
   display: block;
   width: auto;
@@ -236,7 +243,8 @@ dialog { overscroll-behavior: contain; }
   .photo-toolbar { min-height: 32px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #photo-dialog.is-card .photo-frame { animation: none; }
+  #photo-dialog.is-card::backdrop,
+  #photo-dialog.is-card :is(.photo-header, .photo-toolbar) { transition: none; }
   #photo-dialog.is-card .photo-surface { transform: none; will-change: auto; }
   #photo-dialog.is-card .photo-surface[data-photo-state="ready"] .photo-turn { transition: none; }
 }

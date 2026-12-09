@@ -10,10 +10,12 @@
     if (modalOpen && !scrollPosition) {
       scrollPosition = {x:window.scrollX, y:window.scrollY};
       root.style.setProperty("--modal-top", -scrollPosition.y + "px");
+      root.style.setProperty("--modal-gutter", window.innerWidth-root.clientWidth + "px");
       root.classList.add("modal-open");
     } else if (!modalOpen && scrollPosition) {
       root.classList.remove("modal-open");
       root.style.removeProperty("--modal-top");
+      root.style.removeProperty("--modal-gutter");
       window.scrollTo(scrollPosition.x, scrollPosition.y);
       scrollPosition = null;
     }
@@ -26,6 +28,8 @@
   const stage = dialog.querySelector(".photo-stage");
   const frame = dialog.querySelector(".photo-frame");
   const surface = dialog.querySelector(".photo-surface");
+  const turn = dialog.querySelector(".photo-turn");
+  const preview = dialog.querySelector(".photo-preview");
   const image = dialog.querySelector("#large-photo");
   const caption = dialog.querySelector("#photo-caption");
   const photoStatus = dialog.querySelector("#photo-status");
@@ -35,7 +39,8 @@
   const tapTolerance = 9;
   const clamp = (value) => Math.max(-1, Math.min(1, value));
   const isCard = () => dialog.classList.contains("is-card");
-  const canTilt = () => dialog.open && isCard() && !reducedMotion.matches;
+  const motionAllowed = () => dialog.open && isCard() && !reducedMotion.matches;
+  const canTilt = () => motionAllowed() && !flight && !closing;
 
   let pose = {x:0,y:0};
   let target = pose;
@@ -52,6 +57,78 @@
   let permissionRequest;
   let openSequence = 0;
   let revealTimer = 0;
+  let origin = null;
+  let flight = null;
+  let closing = false;
+
+  function thumbnailTransform() {
+    if (!origin?.isConnected) return null;
+    const thumbnail = origin.getBoundingClientRect();
+    const container = origin.closest(".included")?.getBoundingClientRect();
+    const middleX = thumbnail.left + thumbnail.width/2;
+    const middleY = thumbnail.top + thumbnail.height/2;
+    if (!thumbnail.width || !thumbnail.height || middleX < 0 || middleX > window.innerWidth ||
+      middleY < 0 || middleY > window.innerHeight || (container && (middleY < container.top || middleY > container.bottom))) return null;
+    const expanded = frame.getBoundingClientRect();
+    if (!expanded.width || !expanded.height) return null;
+    const x = middleX - expanded.left - expanded.width/2;
+    const y = middleY - expanded.top - expanded.height/2;
+    return `translate3d(${x}px,${y}px,0) scale(${thumbnail.width/expanded.width},${thumbnail.height/expanded.height})`;
+  }
+
+  function stopFlight() {
+    if (!flight) return;
+    const {move,spin} = flight;
+    flight = null;
+    move.cancel();
+    spin?.cancel();
+  }
+
+  function travel(from,to,angles,duration,onFinish) {
+    const options = {duration,easing:"cubic-bezier(.28,.12,.24,1)",fill:"forwards"};
+    const move = frame.animate([from,to],options);
+    const spin = angles && turn.animate(angles.map(degrees=>({transform:`rotateY(${degrees}deg)`})),options);
+    flight = {move,spin};
+    move.finished.then(()=>{
+      if (flight?.move !== move) return;
+      stopFlight();
+      onFinish();
+    },()=>{});
+  }
+
+  function turnAngle() {
+    const transform = getComputedStyle(turn).transform;
+    const matrix = new DOMMatrixReadOnly(transform === "none" ? undefined : transform);
+    return (Math.atan2(matrix.m31,matrix.m11)*180/Math.PI+360)%360;
+  }
+
+  function closePhoto() {
+    if (!dialog.open || closing) return;
+    if (!motionAllowed()) {
+      dialog.close();
+      return;
+    }
+    closing = true;
+    dialog.dataset.photoTransition = "closing";
+    window.clearTimeout(revealTimer);
+    stopSensor();
+    stopAnimation();
+    const transform = getComputedStyle(frame).transform;
+    const tiltTransform = getComputedStyle(surface).transform;
+    const angle = turnAngle();
+    stopFlight();
+    const destination = thumbnailTransform();
+    const thumbFace = origin?.classList.contains("image-ready")
+      ? (angle > 150 && angle < 210 ? 540 : 180)
+      : Math.round(angle/360)*360;
+    pose = target = {x:0,y:0};
+    paintPose();
+    surface.animate([{transform:tiltTransform},{transform:"none"}],{
+      duration:260,easing:"ease-out",
+    });
+    travel({transform,opacity:1},destination ? {transform:destination,opacity:1}
+      : {transform:"scale(.87)",opacity:0},destination ? [angle,thumbFace] : null,410,()=>dialog.close());
+  }
 
   function paintPose() {
     const {x,y} = pose;
@@ -123,7 +200,7 @@
     if (!gesture) tilt(sensorPose.x,sensorPose.y);
   });
   frame.addEventListener("pointerdown",(event)=>{
-    if (!dialog.open || !isCard() || !event.isPrimary || event.button !== 0 || gesture) return;
+    if (!canTilt() || !event.isPrimary || event.button !== 0 || gesture) return;
     gesture = {id:event.pointerId, x:event.clientX, y:event.clientY};
     ignoreClick = false;
     frame.setPointerCapture(event.pointerId);
@@ -184,7 +261,7 @@
 
   async function enableSensor(sequence) {
     const sensor = window.DeviceOrientationEvent;
-    if (!touchScreen.matches || !window.isSecureContext || !sensor || !canTilt()) return;
+    if (!touchScreen.matches || !window.isSecureContext || !sensor || !motionAllowed()) return;
     if (permission === null && typeof sensor.requestPermission === "function") {
       try {
         permissionRequest ??= sensor.requestPermission();
@@ -193,7 +270,7 @@
         permission = "denied";
       }
     }
-    if (permission === "denied" || sequence !== openSequence || !canTilt()) return;
+    if (permission === "denied" || sequence !== openSequence || !motionAllowed() || closing) return;
     sensorListening = true;
     window.addEventListener("deviceorientation",handleOrientation);
     sensorTimer = window.setTimeout(()=>{
@@ -202,12 +279,26 @@
   }
 
   dialog.addEventListener("click",(event)=>{
-    if (event.target === dialog || event.target === stage) dialog.close();
+    if (event.target === dialog || event.target === stage) closePhoto();
+  });
+  dialog.querySelector("form").addEventListener("submit",(event)=>{
+    event.preventDefault();
+    closePhoto();
+  });
+  dialog.addEventListener("cancel",(event)=>{
+    event.preventDefault();
+    closePhoto();
   });
   dialog.addEventListener("close",()=>{
     if (dialog.open) return;
     ++openSequence;
     window.clearTimeout(revealTimer);
+    stopFlight();
+    origin?.classList.remove("is-photo-origin");
+    origin = null;
+    closing = false;
+    delete dialog.dataset.photoTransition;
+    preview.removeAttribute("src");
     image.removeAttribute("src");
     image.alt = "";
     setPhotoState("idle");
@@ -221,11 +312,17 @@
   });
   reducedMotion.addEventListener("change",()=>{
     if (!dialog.open || !reducedMotion.matches) return;
+    if (closing) {
+      dialog.close();
+      return;
+    }
+    stopFlight();
     stopSensor();
     updateHint();
     stopAnimation();
     pose = target = {x:0,y:0};
     paintPose();
+    if (isCard() && surface.dataset.photoState === "ready") showFace("front");
   });
 
   function updateHint() {
@@ -250,7 +347,7 @@
   }
 
   function flipCard() {
-    if (!dialog.open || !isCard() || surface.dataset.photoState !== "ready") return;
+    if (!dialog.open || !isCard() || flight || closing || surface.dataset.photoState !== "ready") return;
     window.clearTimeout(revealTimer);
     showFace(surface.dataset.photoFace === "front" ? "back" : "front");
   }
@@ -271,19 +368,20 @@
     try {
       await image.decode();
     } catch {
-      if (dialog.open && sequence === openSequence) setPhotoState("failed");
+      if (dialog.open && sequence === openSequence && !closing) setPhotoState("failed");
       return;
     }
-    if (!dialog.open || sequence !== openSequence) return;
+    if (!dialog.open || sequence !== openSequence || closing) return;
     setPhotoState("ready");
     if (!isCard()) return;
     if (reducedMotion.matches) showFace("front");
-    else revealTimer = window.setTimeout(()=>{
-      if (dialog.open && sequence === openSequence) showFace("front");
+    else if (!flight) revealTimer = window.setTimeout(()=>{
+      if (dialog.open && sequence === openSequence && !closing) showFace("front");
     },100);
   }
 
-  function open(src,label,card) {
+  function open(src,label,card,thumbnail) {
+    if (dialog.open) return;
     const sequence = ++openSequence;
     dialog.classList.toggle("is-card",card);
     frame.tabIndex = card ? 0 : -1;
@@ -304,6 +402,19 @@
     image.alt = label;
     setPhotoState("loading");
     dialog.showModal();
+    lockPageScroll();
+    if (motionAllowed()) {
+      origin = thumbnail;
+      const start = thumbnailTransform();
+      if (start) {
+        const thumbImage = origin.classList.contains("image-ready") && origin.querySelector("img");
+        if (thumbImage) preview.src = thumbImage.currentSrc || thumbImage.src;
+        origin.classList.add("is-photo-origin");
+        travel({transform:start},{transform:"none"},thumbImage ? [180,360] : null,490,()=>{
+          if (surface.dataset.photoState === "ready") showFace("front");
+        });
+      }
+    }
     if (card) void enableSensor(sequence);
     void loadPhoto(src,sequence);
   }

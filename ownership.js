@@ -7,14 +7,17 @@
   const stock = new Map();
   const lots = new Map();
   const limits = [];
-  const key = (id,card) => id+"|"+card.set+"|"+(card.number ?? card.name);
-  for (const [id,lot] of Object.entries(window.pokemonCollection.lots)) {
+  const catalogLots = window.pokemonCollection.lots;
+  // A replacement listing for the same card keeps its shared allocation.
+  const allocationId = (id) => catalogLots[id]?.allocationId ?? id;
+  const key = (id,card) => allocationId(id)+"|"+card.set+"|"+(card.number ?? card.name);
+  for (const [id,lot] of Object.entries(catalogLots)) {
     const start = limits.length;
     for (const card of lot.cards) {
       stock.set(key(id,card),limits.length);
       limits.push(card.qty);
     }
-    lots.set(Number(id.slice(1)).toString(36),{start,length:lot.cards.length});
+    lots.set(Number(allocationId(id).slice(1)).toString(36),{start,length:lot.cards.length});
   }
 
   function decode(value) {

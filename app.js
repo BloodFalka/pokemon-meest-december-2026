@@ -18,6 +18,8 @@ const currency = new Intl.NumberFormat("uk-UA", { style: "currency", currency: "
 const perCard = new Intl.NumberFormat("uk-UA", {
   style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4,
 });
+const plural = new Intl.PluralRules("uk-UA");
+const cardCount = (quantity) => quantity + ({one:" карта",few:" карти"}[plural.select(quantity)] ?? " карт");
 const byName = (value) => String(value ?? "").normalize("NFKC").toLowerCase();
 const photoKey = ({set, number, name}) => set + " " + (number ?? name);
 const cardEntryKey = (row) => "card|" + photoKey(row) + "|" + row.variant;
@@ -219,7 +221,7 @@ function photoButton(photo, label, className = "", fallback) {
   loadPreview(photo.thumb ?? photo.url);
   button.append(img);
   button.addEventListener("click", () => {
-    window.photoViewer.open(displayed.url, img.alt, button.classList.contains("card-art"));
+    window.photoViewer.open(displayed.url, img.alt, button.classList.contains("card-art"), button);
   });
   return button;
 }
@@ -296,7 +298,7 @@ function lotPanel(id, lot, quantity, showContents, section) {
   const copy = element("div","lot-copy");
   copy.append(element("h3", "", lot.title),
     element("p", "status" + (isPending(lot) ? " pending" : ""), lot.day + " грудня · " + lot.status),
-    element("p", "", lot.quantity + " карт · " + currency.format(lot.amount)),
+    element("p", "", cardCount(lot.quantity) + " · " + currency.format(lot.amount)),
     mercariLink(lot));
   if (quantity !== lot.quantity) copy.append(element("p", "", "У цьому рядку " + quantity + " шт."));
   if (lot.note) copy.append(element("p", "", lot.note));
@@ -713,7 +715,7 @@ function renderOverview(lots) {
     ["combined",lots],
   ]) {
     document.querySelector("#"+label+"-total").textContent = currency.format(rows.reduce((sum,row)=>sum+row.amount,0));
-    document.querySelector("#"+label+"-cards").textContent = rows.reduce((sum,row)=>sum+row.quantity,0)+" карт";
+    document.querySelector("#"+label+"-cards").textContent = cardCount(rows.reduce((sum,row)=>sum+row.quantity,0));
   }
   renderRarities(lots);
 }
