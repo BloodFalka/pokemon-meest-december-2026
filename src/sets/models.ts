@@ -1,4 +1,5 @@
 import type { Photo } from '../data/models';
+import type { CardVariant } from '../data/cardVariants';
 
 export const languageLabels = {
   ja: 'Японський реліз',
@@ -9,6 +10,7 @@ export const languageLabels = {
 };
 export type Edition = keyof typeof languageLabels;
 export type Language = Edition | 'zh';
+export const editionCodes: Record<Language, string> = {ja: 'JP', en: 'EN', ko: 'KR', zh: 'CN', 'zh-cn': 'CN', 'zh-tw': 'TW'};
 
 export interface SetSummary {
   id: string;
@@ -35,6 +37,8 @@ export interface SetCard {
   photoThumb?: string;
   rarity?: string;
   printedNumber?: string;
+  defaultVariant?: string;
+  variants?: CardVariant[];
 }
 
 export interface SupplementalRelease extends SetSummary {

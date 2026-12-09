@@ -37,7 +37,8 @@ export function connectPhotoCarousel(
     progress = value;
     const crossing = Math.sin(value * Math.PI);
     const arrival = value + .135 * Math.sin(value * 2 * Math.PI);
-    place(frame, -direction * value, 1 - .62 * unit((value - .65) / .35));
+    const exit = unit((value - .48) / .52);
+    place(frame, -direction * value, 1 - exit * exit * (3 - 2 * exit));
     if (hasNeighbor) {
       place(neighbor, direction * (1 - arrival), unit(value * 7));
       neighbor.style.setProperty('--carousel-glint', String(crossing * .13));

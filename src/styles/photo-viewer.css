@@ -75,7 +75,7 @@ dialog { overscroll-behavior: contain; }
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
-.photo-header form { flex: none; }
+.photo-header-actions { display: flex; align-items: center; flex: none; gap: 5px; }
 #photo-caption {
   margin: 0;
   overflow-wrap: anywhere;
@@ -123,6 +123,9 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   background: var(--foil-spectrum);
   mask-image: radial-gradient(closest-side, #000 5%, transparent 100%);
   opacity: var(--carousel-glow, 0);
+}
+.photo-stage[data-photo-carousel][data-photo-paper="true"]::before {
+  background: color-mix(in srgb, var(--on-photo), transparent 65%);
 }
 .photo-neighbor {
   position: absolute;
@@ -265,6 +268,8 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   mask-image: none;
   opacity: var(--carousel-glint, 0);
 }
+#photo-dialog.is-card :is(.photo-stage[data-photo-paper="true"] .photo-surface, .photo-neighbor[data-photo-paper="true"]) .photo-face::before,
+#photo-dialog.is-card :is(.photo-stage[data-photo-paper="true"] .photo-surface, .photo-neighbor[data-photo-paper="true"]) .photo-face::after { display: none; }
 .photo-toolbar {
   width: min(100%, 900px);
   min-height: 24px;

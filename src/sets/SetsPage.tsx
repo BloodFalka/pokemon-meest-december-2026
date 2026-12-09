@@ -10,10 +10,11 @@ import { useInfiniteWindow } from '../app/useInfiniteWindow';
 import { cardPhotos } from '../data/card-photos';
 import { publicAsset } from '../data/format';
 import { useDistribution } from '../distribution/useDistribution';
+import { Wishlist } from '../wishlist/Wishlist';
 import { CardTile, SetArt, SetProgress, SetTile, setCardPhoto } from './SetCards';
 import { RarityFilter } from './RarityFilter';
-import { checklistRarity, collected, dateLabel, filterChecklist, filterSetIndex, fold, readSetRoute, releaseFor, setEntries, setLogos, setName, setYear, unknownRarity } from './catalog';
-import { languageLabels } from './models';
+import { checklistRarity, collected, filterChecklist, filterSetIndex, fold, readSetRoute, releaseFor, setEntries, setLogos, setName, setYear, unknownRarity } from './catalog';
+import { editionCodes, languageLabels } from './models';
 import type { Language, LocalCard, SetOwner, SetResults, SetScope, SetSort } from './models';
 import { loadIndex, loadSet } from './tcgdex';
 
@@ -31,7 +32,15 @@ export function SetsPage() {
   const pageSize = setId ? 36 : 24;
   const [owner, setOwner] = useState<SetOwner>('all');
   const [scope, setScope] = useState<SetScope>('all');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => setId ? new URLSearchParams(location.search).get('q') ?? '' : '');
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
+  const selection = useRef(selectedVariants);
+  const readVariant = (key: string) => selection.current[key];
+  function writeVariant(key: string, variant: string) {
+    const next = {...selection.current, [key]: variant};
+    selection.current = next;
+    setSelectedVariants(next);
+  }
   const [sort, setSort] = useState<SetSort>(setId ? 'number' : 'new');
   const [rarities, setRarities] = useState<ReadonlySet<string> | null>(null);
   const [data, setData] = useState<SetResults | null>(null);
@@ -79,8 +88,8 @@ export function SetsPage() {
     item?.focus({preventScroll: true});
     moreFocus.current = null;
   }, [limit]);
-  const kicker = detail ? [detail.id, languageLabels[detail.lang], dateLabel(detail.releaseDate)].filter(Boolean).join(' · ')
-    : 'Pokémon Trading Card Game';
+  const releaseDate = detail?.releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(detail.releaseDate)
+    ? detail.releaseDate.split('-').reverse().join('.') : undefined;
   const original = detail?.originalName ?? detail?.name;
   const description = detail ? (detail.lang === 'ja' && detail.id === 'M6a'
     ? '165 номерних карт, 8 базових енергій і 3 RGB Mew'
@@ -98,15 +107,21 @@ export function SetsPage() {
     <>
       <Header />
       <main className="shell sets-main">
-        <section className="sets-hero" aria-labelledby="sets-title">
+        <section className={'sets-hero' + (setId ? ' sets-hero-detail' : '')} aria-labelledby="sets-title">
           <div className="sets-hero-copy">
             {setId && <a id="sets-back" className="sets-back" href={route('sets', hash, {lang: languageGroup})}>← Усі сети</a>}
-            <p id="sets-kicker" className="sets-kicker">{kicker}</p>
+            <p id="sets-kicker" className="sets-kicker">{detail ? <>
+              <span className="sets-kicker-code">{detail.id.toUpperCase()}</span>
+              <abbr className="sets-kicker-code" title={languageLabels[detail.lang]}>
+                <span aria-hidden="true">{editionCodes[detail.lang]}</span><span className="visually-hidden">{languageLabels[detail.lang]}</span>
+              </abbr>
+              {releaseDate && <time dateTime={detail.releaseDate}>{releaseDate}</time>}
+            </> : 'Pokémon Trading Card Game'}</p>
             <h1 id="sets-title">{title}</h1>
             {description && <p id="sets-description">{description}</p>}
             {detail && <SetProgress entries={entries} quantity={quantity} />}
           </div>
-          <div id="sets-hero-art" className="sets-hero-art" aria-hidden="true">
+          <div id="sets-hero-art" className={'sets-hero-art' + (!setId ? ' sets-hero-stack' : '')} aria-hidden="true">
             {detail ? <SetArt logos={setLogos(detail)} preview={detail.coverPreview} fallback={detail.id.toUpperCase()} imageClass="sets-hero-logo" codeClass="sets-hero-code" lazy={false} />
               : !setId && ['132/103', '164/103', '139/103'].map(number => {
                 const photo = cardPhotos['M6a ' + number];
@@ -116,11 +131,14 @@ export function SetsPage() {
         </section>
 
         <div className="sets-tools">
-          {!setId && <nav id="sets-languages" className="sets-switch" aria-label="Мова сету">
-            {languages.map(([key, label, flag]) => <a key={key} data-sets-lang={key} href={route('sets', hash, {lang: key})}
-              aria-current={languageGroup === key ? 'page' : undefined}>
-              <img className="sets-language-flag" src={flag} width="20" height="15" alt="" />{label}</a>)}
-          </nav>}
+          <div className="sets-tools-heading">
+            {!setId && <nav id="sets-languages" className="sets-switch" aria-label="Мова сету">
+              {languages.map(([key, label, flag]) => <a key={key} data-sets-lang={key} href={route('sets', hash, {lang: key})}
+                aria-label={label} title={label} aria-current={languageGroup === key ? 'page' : undefined}>
+                <img className="sets-language-flag" src={flag} width="20" height="15" alt="" />{editionCodes[key]}</a>)}
+            </nav>}
+            <Wishlist hash={hash} />
+          </div>
           <div className={'sets-filters' + (rarityOptions.length ? ' has-rarity' : '')}>
             <label className="search">
               <span id="sets-search-label" className="visually-hidden">{setId ? 'Знайти карту' : 'Знайти сет'}</span>
@@ -166,7 +184,8 @@ export function SetsPage() {
           {!data && Array.from({length: setId ? 8 : 6}, (_, index) => <li key={index} aria-hidden="true"
             className={setId ? 'set-card-skeleton' : 'set-tile-skeleton'}><div /><span /></li>)}
           {detail && checked.slice(0, limit).map((entry, index) => <li key={entry.card.id} tabIndex={-1} data-set-result>
-            <CardTile entry={entry} set={detail} owner={owner} quantity={quantity(entry.local)} gallery={{items: gallery, index}} eager={index < 4} />
+            <CardTile entry={entry} set={detail} owner={owner} quantity={quantity(entry.local)}
+              selected={selectedVariants[gallery[index].wish?.key ?? '']} gallery={{items: gallery, index, readVariant, writeVariant}} eager={index < 4} />
           </li>)}
           {indexed?.items.slice(0, limit).map(({set, owned}, index, visible) => {
             const year = setYear(set);

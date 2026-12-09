@@ -1,5 +1,7 @@
 import { publicAsset } from '../data/format';
 import type { GalleryPhoto, PhotoGallery, PhotoRequest, ViewerState } from './models';
+import { galleryImages, galleryVariant } from './models';
+import { isPaperVariant } from '../data/cardVariants';
 import { connectPhotoCarousel } from './photoCarousel';
 import type { CarouselDirection } from './photoCarousel';
 import { fullScanUrls, photoScans } from './photoScans';
@@ -10,13 +12,13 @@ type PhotoState = ViewerState['photoState'];
 type FlightStep = {at: number; transform: string; angle: number; opacity?: number};
 type SensorReading = {angle: number; beta: number; gamma: number};
 const scanTurnDuration = 440;
+const settlePause = 140;
 
 interface ViewerElements {
   dialog: HTMLDialogElement;
   stage: HTMLDivElement;
   frame: HTMLDivElement;
   neighbor: HTMLDivElement;
-  neighborTurn: HTMLDivElement;
   neighborImage: HTMLImageElement;
   surface: HTMLDivElement;
   turn: HTMLDivElement;
@@ -26,7 +28,7 @@ interface ViewerElements {
 }
 
 export function connectPhotoMotion(
-  {dialog, stage, frame, neighbor, neighborTurn, neighborImage, surface, turn, preview, image, form}: ViewerElements,
+  {dialog, stage, frame, neighbor, neighborImage, surface, turn, preview, image, form}: ViewerElements,
   publish: (state: ViewerState) => void,
   syncPageScroll: () => void,
 ) {
@@ -62,6 +64,8 @@ export function connectPhotoMotion(
   let permission: PermissionState | null = null;
   let permissionRequest: Promise<PermissionState> | undefined;
   let openSequence = 0;
+  let revealTimer = 0;
+  let revealAfter = 0;
   let awaitingReveal = false;
   let origin: HTMLElement | null = null;
   let opener: HTMLElement | null = null;
@@ -80,12 +84,10 @@ export function connectPhotoMotion(
   let sliding = false;
   let queuedDirection: CarouselDirection | undefined;
   let neighborDirection: CarouselDirection | undefined;
-  let neighborSequence = 0;
-  let neighborFlip: Animation | null = null;
   let navTimer = 0;
   let wheelDistance = 0;
   let wheelConsumed = false;
-  const scans = photoScans(refreshNeighbor);
+  const scans = photoScans();
   let startingTilt = {x: 0, y: 0};
   const carousel = connectPhotoCarousel(stage, frame, neighbor, reducedMotion, (progress, tiltFade) => {
     const weight = Math.max(0, 1 - progress * 5) * tiltFade;
@@ -142,12 +144,10 @@ export function connectPhotoMotion(
     return {transform:`rotateY(${angle}deg)`};
   }
 
-  function rotateFace(element: HTMLElement, from: number, to: number, duration: number, elapsed = 0) {
-    const motion = element.animate([turnFrame(from), turnFrame(to)], {
+  function rotateFace(from: number, to: number, duration: number) {
+    return turn.animate([turnFrame(from), turnFrame(to)], {
       duration, easing: 'cubic-bezier(.37,.09,.27,1)', fill: 'both',
     });
-    if (elapsed > 0) motion.currentTime = elapsed;
-    return motion;
   }
 
   function stopFaceTurn() {
@@ -194,6 +194,7 @@ export function connectPhotoMotion(
       return;
     }
     closing = true;
+    window.clearTimeout(revealTimer);
     stopSensor();
     stopAnimation();
     const transform = getComputedStyle(frame).transform;
@@ -325,6 +326,7 @@ export function connectPhotoMotion(
     gesture = null;
     if (finishDrag(drag, dx, dy, event.type === 'pointerup')) return;
     if (event.pointerType !== "mouse") tilt(sensorPose.x,sensorPose.y);
+    revealPhoto();
   }
   listen(frame, "pointerup",endDrag);
   listen(frame, "pointercancel",endDrag);
@@ -444,12 +446,12 @@ export function connectPhotoMotion(
     if (event.key === 'Tab' || event.key === 'Enter' || event.key === ' ' || event.key.startsWith('Arrow')) {
       dialog.dataset.photoInput = 'keyboard';
     }
-    if (!gallery || event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    if (!gallery || event.target instanceof HTMLSelectElement || event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     if (!event.repeat) navigate(event.key === 'ArrowLeft' ? -1 : 1);
   });
   dialog.addEventListener('wheel', event => {
-    if (!gallery || event.ctrlKey || event.metaKey) return;
+    if (!gallery || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement) return;
     event.preventDefault();
     window.clearTimeout(navTimer);
     navTimer = window.setTimeout(resetWheel, 150);
@@ -475,6 +477,7 @@ export function connectPhotoMotion(
   listen(dialog, "close",()=>{
     if (dialog.open) return;
     ++openSequence;
+    window.clearTimeout(revealTimer);
     stopFlight();
     stopFaceTurn();
     resetCarousel();
@@ -512,7 +515,6 @@ export function connectPhotoMotion(
     }
     stopFlight();
     stopFaceTurn();
-    stopNeighborFlip();
     stopSensor();
     centerViewer();
     if (carousel.active) revealPhoto();
@@ -520,7 +522,11 @@ export function connectPhotoMotion(
   }, {signal: listeners.signal});
 
   function publishState() {
+    const item = gallery?.items[gallery.index];
+    const variant = gallery && galleryVariant(gallery);
+    stage.dataset.photoPaper = String(isPaperVariant(variant));
     publish({label, translation, rarity, photoState, card: isCard(), face: photoFace,
+      wish: item?.wish, variants: item?.variants, defaultVariant: item?.defaultVariant, variant,
       position: gallery ? {index: gallery.index, length: gallery.items.length} : undefined });
   }
 
@@ -548,7 +554,7 @@ export function connectPhotoMotion(
     stopAnimation();
     showFace(face);
     publishState();
-    if (!reducedMotion.matches && start !== end) trackFaceTurn(rotateFace(turn, start, end, 540));
+    if (!reducedMotion.matches && start !== end) trackFaceTurn(rotateFace(start, end, 540));
   }
 
   function setPhotoState(state: PhotoState) {
@@ -588,53 +594,30 @@ export function connectPhotoMotion(
     if (current()) setPhotoState("failed");
   }
 
-  function showScannedFace(elapsed = 0) {
+  function showScannedFace() {
     awaitingReveal = false;
     stopFaceTurn();
     stopAnimation();
     showFace('front');
     publishState();
-    if (!reducedMotion.matches && elapsed < scanTurnDuration) {
-      trackFaceTurn(rotateFace(turn, 0, 180, scanTurnDuration, elapsed), () => {
+    if (!reducedMotion.matches) {
+      trackFaceTurn(rotateFace(0, 180, scanTurnDuration), () => {
         if (!carousel.active) centerViewer();
       });
     }
   }
 
   function revealPhoto() {
-    if (dialog.open && !closing && isCard() && !flight && awaitingReveal && photoState === 'ready') showScannedFace();
-  }
-
-  function refreshNeighbor(duringSetup = false) {
-    if (!carousel.active || neighborDirection === undefined || !gallery || closing || !dialog.open) return;
-    const src = scans.get(gallery.index + neighborDirection);
-    if (!src || neighborImage.src === src) return;
-    const sequence = neighborSequence;
-    neighborImage.src = src;
-    // A cached scan can face forward before the neighbor first enters the scene.
-    if (duringSetup && neighborImage.complete && neighborImage.naturalWidth) {
-      neighbor.dataset.photoFace = 'front';
-      return;
-    }
-    void neighborImage.decode().then(() => {
-      if (sequence !== neighborSequence || !carousel.active || closing || !dialog.open) return;
-      neighbor.dataset.photoFace = 'front';
-      if (reducedMotion.matches) return;
-      const flip = rotateFace(neighborTurn, 0, 180, scanTurnDuration);
-      neighborFlip = flip;
-      void flip.finished.then(() => { if (neighborFlip === flip) stopNeighborFlip(); }, () => {});
-    }, () => {});
-  }
-
-  function stopNeighborFlip() {
-    neighborFlip?.cancel();
-    neighborFlip = null;
+    window.clearTimeout(revealTimer);
+    if (!dialog.open || closing || !isCard() || flight || carousel.active || gesture || !awaitingReveal || photoState !== 'ready') return;
+    const wait = reducedMotion.matches ? 0 : revealAfter - performance.now();
+    if (wait > 0) revealTimer = window.setTimeout(revealPhoto, wait);
+    else showScannedFace();
   }
 
   function clearNeighbor() {
-    ++neighborSequence;
-    stopNeighborFlip();
     delete neighbor.dataset.photoFace;
+    delete neighbor.dataset.photoPaper;
     neighborImage.removeAttribute('src');
   }
 
@@ -659,12 +642,19 @@ export function connectPhotoMotion(
     if (!gallery || neighborDirection === direction) return;
     if (!carousel.active) {
       stopAnimation();
+      window.clearTimeout(revealTimer);
       startingTilt = {...pose};
     }
     neighborDirection = direction;
     clearNeighbor();
-    carousel.start(direction, Boolean(gallery.items[gallery.index + direction]));
-    refreshNeighbor(true);
+    const index = gallery.index + direction;
+    carousel.start(direction, Boolean(gallery.items[index]));
+    neighbor.dataset.photoPaper = String(isPaperVariant(galleryVariant(gallery, index)));
+    const cached = scans.get(index);
+    if (cached) {
+      neighborImage.src = cached;
+      neighbor.dataset.photoFace = 'front';
+    }
   }
 
   function dragGallery(drag: Drag, dx: number, dy: number) {
@@ -704,9 +694,9 @@ export function connectPhotoMotion(
       sliding = false;
       neighborDirection = undefined;
       const featured = neighbor.dataset.photoFace === 'front' ? scans.get(index) : undefined;
-      const elapsed = neighborFlip?.currentTime;
       clearNeighbor();
       centerViewer();
+      revealAfter = performance.now() + settlePause;
       if (next && gallery) {
         stopFaceTurn();
         gallery.index = index;
@@ -721,9 +711,8 @@ export function connectPhotoMotion(
         showFace(featured ? 'front' : 'back');
         awaitingReveal = !featured;
         setPhotoState('loading');
-        if (featured && typeof elapsed === 'number') showScannedFace(elapsed);
         const sequence = ++openSequence;
-        void loadPhoto(next.photos, sequence);
+        void loadPhoto(galleryImages(gallery), sequence);
         if (!sensorListening) void enableSensor(sequence);
         scans.prepare(gallery);
       }
@@ -742,9 +731,39 @@ export function connectPhotoMotion(
     settleGallery(direction, true);
   }
 
+  function selectVariant(id: string) {
+    const item = gallery?.items[gallery.index];
+    if (!gallery?.writeVariant || !item?.wish || closing || !dialog.open || carousel.active
+      || galleryVariant(gallery)?.id === id || !item.variants?.some(variant => variant.id === id)) return;
+    const previousPhotos = fullScanUrls(galleryImages(gallery));
+    gallery.writeVariant(item.wish.key, id);
+    const photos = galleryImages(gallery);
+    if (JSON.stringify(previousPhotos) === JSON.stringify(fullScanUrls(photos))) {
+      publishState();
+      return;
+    }
+    stopFlight();
+    stopFaceTurn();
+    centerViewer();
+    restoreThumbnail();
+    origin = null;
+    scans.forget(gallery.index);
+    preview.removeAttribute('src');
+    image.removeAttribute('src');
+    revealAfter = performance.now() + settlePause;
+    awaitingReveal = true;
+    showFace('back');
+    setPhotoState('loading');
+    const sequence = ++openSequence;
+    void loadPhoto(photos, sequence);
+    if (!sensorListening) void enableSensor(sequence);
+    finishArrival();
+  }
+
   function open({photos, label: caption, translation: cardTranslation, rarity: cardRarity, card, thumbnail, input, gallery: requestGallery}: PhotoRequest) {
     if (dialog.open) return;
     const sequence = ++openSequence;
+    revealAfter = 0;
     dialog.classList.toggle("is-card",card);
     dialog.dataset.photoInput = input;
     opener = thumbnail;
@@ -784,9 +803,11 @@ export function connectPhotoMotion(
   return {
     open,
     navigate,
+    selectVariant,
     dispose() {
       listeners.abort();
       ++openSequence;
+      window.clearTimeout(revealTimer);
       window.clearTimeout(navTimer);
       stopFlight();
       stopFaceTurn();

@@ -1,12 +1,13 @@
 import { publicAsset } from '../data/format';
 import type { Photo } from '../data/models';
 import type { PhotoGallery } from './models';
+import { galleryImages } from './models';
 
 export function fullScanUrls(photos: Photo[]) {
   return [...new Set(photos.map(photo => publicAsset(photo.url)))];
 }
 
-export function photoScans(onReady: () => void) {
+export function photoScans() {
   const entries = new Map<number, {src?: string; image?: HTMLImageElement}>();
 
   function forget(index: number) {
@@ -32,7 +33,6 @@ export function photoScans(onReady: () => void) {
       }
       if (entries.get(index) === entry) {
         entry.src = url;
-        onReady();
       }
       return;
     }
@@ -40,13 +40,14 @@ export function photoScans(onReady: () => void) {
 
   return {
     get(index: number) { return entries.get(index)?.src; },
-    prepare({index, items}: PhotoGallery) {
+    prepare(gallery: PhotoGallery) {
+      const {index, items} = gallery;
       for (const key of entries.keys()) if (Math.abs(key - index) > 1) forget(key);
       for (const adjacent of [index - 1, index + 1]) {
-        const card = items[adjacent];
-        if (card) void preload(adjacent, card.photos);
+        if (items[adjacent]) void preload(adjacent, galleryImages(gallery, adjacent));
       }
     },
+    forget,
     remember(index: number, src: string) {
       if (entries.get(index)?.src === src) return;
       forget(index);

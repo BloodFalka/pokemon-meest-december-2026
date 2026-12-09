@@ -5,7 +5,7 @@ import { useOpenPhoto } from './PhotoViewer';
 import type { PhotoGallery } from './models';
 
 interface Props {
-  photo: Photo;
+  photo?: Photo;
   label: string;
   className?: string;
   fallback?: Photo | Photo[];
@@ -23,7 +23,8 @@ export function PhotoTrigger({photo, label, className = '', fallback, placeholde
   const isSet = placeholder !== undefined;
 
   const alternatives = fallback ? (Array.isArray(fallback) ? fallback : [fallback]) : [];
-  const candidates = [photo, ...alternatives].flatMap((image, index) =>
+  const photos = [photo, ...alternatives].filter((image): image is Photo => Boolean(image));
+  const candidates = photos.flatMap((image, index) =>
     [image.thumb, image.url].map(url => ({url, image, isFallback: index > 0})));
   const candidate = candidates.find(({url}) => url && !failures.includes(url));
   const src = candidate?.url;
@@ -37,13 +38,13 @@ export function PhotoTrigger({photo, label, className = '', fallback, placeholde
   return (
     <button type="button"
       className={[isSet ? 'set-card-visual' : 'thumbnail', classes, ready && 'image-ready', src && !ready && 'image-pending', !src && 'missing'].filter(Boolean).join(' ')}
-      disabled={!src} title={!src ? 'Фото недоступне' : undefined}
-      aria-label={src ? (isSet ? 'Відкрити карту ' : '') + alt : label + ' · фото недоступне'}
+      disabled={!src && !gallery} title={!src && !gallery ? 'Фото недоступне' : undefined}
+      aria-label={src || gallery ? (isSet ? 'Відкрити карту ' : '') + alt : label + ' · фото недоступне'}
       onClick={event => {
-        if (!displayed) return;
-        const photos = isSet ? [displayed, ...[photo, ...alternatives].filter(image => image !== displayed)] : [displayed];
+        if (!displayed && !gallery) return;
+        const ordered = displayed ? [displayed, ...(isSet ? photos.filter(image => image !== displayed) : [])] : photos;
         const item = gallery?.items[gallery.index];
-        open({photos, label: alt, card, thumbnail: event.currentTarget, gallery, input: event.detail ? 'pointer' : 'keyboard',
+        open({photos: ordered, label: alt, card, thumbnail: event.currentTarget, gallery, input: event.detail ? 'pointer' : 'keyboard',
           rarity: item?.rarity, translation: item?.translation});
       }}>
       {isSet && <span>{placeholder}</span>}

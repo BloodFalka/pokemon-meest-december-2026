@@ -2,6 +2,7 @@ export const themes = {pikachu: 'Пікачу', umbreon: 'Умбреон'} as co
 export type Theme = keyof typeof themes;
 
 const storageKey = 'pokemon-theme';
+const browserColors: Record<Theme, string> = {pikachu: '#fff3bc', umbreon: '#181520'};
 
 export function isTheme(value: unknown): value is Theme {
   return typeof value === 'string' && Object.hasOwn(themes, value);
@@ -14,11 +15,12 @@ export function readTheme(): Theme {
   } catch {
     // The default theme also works when storage is blocked.
   }
-  return 'pikachu';
+  return 'umbreon';
 }
 
 export function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', browserColors[theme]);
 }
 
 export function saveTheme(theme: Theme) {

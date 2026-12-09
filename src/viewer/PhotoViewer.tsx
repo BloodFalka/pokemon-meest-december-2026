@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { RarityBadge } from '../app/RarityBadge';
+import { VariantPicker } from '../app/VariantPicker';
 import { publicAsset } from '../data/format';
+import { WishButton } from '../wishlist/Wishlist';
 import type { PhotoRequest, ViewerState } from './models';
 import { connectPhotoMotion } from './photoMotion';
 import { useModalScroll } from './useModalScroll';
@@ -18,7 +20,6 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const stage = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const neighbor = useRef<HTMLDivElement>(null);
-  const neighborTurn = useRef<HTMLDivElement>(null);
   const neighborImage = useRef<HTMLImageElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const turn = useRef<HTMLDivElement>(null);
@@ -29,11 +30,11 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const sync = useModalScroll();
 
   useLayoutEffect(() => {
-    if (!dialog.current || !stage.current || !frame.current || !neighbor.current || !neighborTurn.current || !neighborImage.current || !surface.current || !turn.current
+    if (!dialog.current || !stage.current || !frame.current || !neighbor.current || !neighborImage.current || !surface.current || !turn.current
       || !preview.current || !image.current || !form.current) return;
     const motion = connectPhotoMotion({
       dialog: dialog.current, stage: stage.current, frame: frame.current, surface: surface.current,
-      neighbor: neighbor.current, neighborTurn: neighborTurn.current, neighborImage: neighborImage.current,
+      neighbor: neighbor.current, neighborImage: neighborImage.current,
       turn: turn.current, preview: preview.current, image: image.current, form: form.current,
     }, setState, sync);
     motionRef.current = motion;
@@ -44,7 +45,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   }, [sync]);
 
   const open = useCallback((request: PhotoRequest) => motionRef.current?.open(request), []);
-  const {label, translation, card, face, photoState, position, rarity} = state;
+  const {label, translation, card, face, photoState, position, rarity, variant, variants, wish, defaultVariant} = state;
   const loading = photoState === 'loading';
   return (
     <openContext.Provider value={open}>
@@ -58,11 +59,14 @@ export function PhotoViewer({children}: {children: ReactNode}) {
             </div>
             {translation && <p className="photo-translated" lang="en">{translation}</p>}
           </div>
-          <form ref={form} method="dialog"><button className="close-photo" aria-label="Закрити фото" autoFocus>×</button></form>
+          <div className="photo-header-actions">
+            {wish && <WishButton card={wish} />}
+            <form ref={form} method="dialog"><button className="close-photo" aria-label="Закрити фото" autoFocus>×</button></form>
+          </div>
         </div>
         <div ref={stage} className="photo-stage" aria-busy={loading}>
           <div ref={neighbor} className="photo-neighbor" hidden aria-hidden="true">
-            <div ref={neighborTurn} className="photo-turn photo-neighbor-turn">
+            <div className="photo-turn photo-neighbor-turn">
               <div className="photo-face photo-face-back">
                 <img src={cardBack} alt="" draggable={false} width="400" height="559" />
               </div>
@@ -88,6 +92,8 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           </div>
         </div>
         <div className="photo-toolbar">
+          {variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти"
+            onSelect={id => motionRef.current?.selectVariant(id)} />}
           {position && <div className="photo-gallery-nav" role="group" aria-label="Карти сету">
             <button type="button" aria-label="Попередня карта" aria-disabled={position.index === 0}
               onClick={() => motionRef.current?.navigate(-1)}><span aria-hidden="true" /></button>

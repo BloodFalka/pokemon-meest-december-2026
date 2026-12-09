@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { route } from '../app/navigation';
 import { RarityBadge } from '../app/RarityBadge';
+import { VariantPicker } from '../app/VariantPicker';
+import { imagesForVariant, selectedCardVariant } from '../data/cardVariants';
 import { publicAsset } from '../data/format';
 import { mirroredCatalogImage } from '../data/service';
 import { PhotoTrigger } from '../viewer/PhotoTrigger';
+import { WishButton } from '../wishlist/Wishlist';
 import type { GalleryPhoto, PhotoGallery } from '../viewer/models';
 import { cardName, cardNumber, checklistRarity, dateLabel, fold, imageVariant, localCards, setLogos, setName } from './catalog';
-import { languageLabels } from './models';
+import { editionCodes } from './models';
 import type { CatalogSet, ChecklistEntry, SetDetail, SetOwner } from './models';
 
 export function SetArt({logos, preview, fallback, imageClass, previewClass, codeClass, lazy = true}: {
@@ -37,7 +40,7 @@ export function SetTile({set, owned, chinese, hash}: {set: CatalogSet; owned: nu
   const title = setName(set);
   const original = set.originalName ?? set.name;
   const total = set.cardCount?.total;
-  const metadata = [set.id, dateLabel(set.releaseDate), total ? 'Карт: ' + total : '', chinese ? languageLabels[set.lang] : ''];
+  const metadata = [set.id.toUpperCase(), dateLabel(set.releaseDate), total ? 'Карт: ' + total : '', chinese ? editionCodes[set.lang] : ''];
   return (
     <a className="set-tile block h-full overflow-hidden rounded-2xl border border-solid border-line bg-surface text-ink no-underline shadow-panel"
       href={route('sets', hash, {lang: set.lang, set: set.id})}>
@@ -69,23 +72,31 @@ export function setCardPhoto(entry: ChecklistEntry, set: SetDetail): GalleryPhot
     !official && card.photo ? {url: card.photo, thumb: card.photoThumb} : undefined,
   ];
   const title = cardName(entry, set.lang);
+  const printed = cardNumber(entry, set);
+  const label = [title, printed].filter(Boolean).join(' · ');
+  const photos = choices.filter(choice => choice !== undefined);
   const translation = set.lang !== 'en' && fold(card.englishName) !== fold(title) ? card.englishName : undefined;
-  return {label: [title, cardNumber(entry, set)].filter(Boolean).join(' · '), translation,
-    photos: choices.filter(choice => choice !== undefined), rarity: checklistRarity(entry)};
+  return {label, translation, photos, rarity: checklistRarity(entry), defaultVariant: card.defaultVariant, variants: card.variants,
+    wish: {key: JSON.stringify([set.lang, set.id, card.id]), lang: set.lang, set: set.id, label, query: printed || title,
+      thumbnail: photos[0]?.thumb ?? photos[0]?.url}};
 }
 
-export function CardTile({entry, set, owner, quantity, gallery, eager}: {
-  entry: ChecklistEntry; set: SetDetail; owner: SetOwner; quantity: number; gallery: PhotoGallery; eager: boolean;
+export function CardTile({entry, set, owner, quantity, gallery, eager, selected}: {
+  entry: ChecklistEntry; set: SetDetail; owner: SetOwner; quantity: number; gallery: PhotoGallery; eager: boolean; selected?: string;
 }) {
   const {local, unlisted} = entry;
   const title = cardName(entry, set.lang);
   const printed = cardNumber(entry, set);
-  const {label, translation, rarity, photos: [photo, ...fallback]} = gallery.items[gallery.index];
+  const item = gallery.items[gallery.index];
+  const {label, translation, rarity, wish, variants} = item;
+  const variant = selectedCardVariant(item, selected);
+  const [photo, ...fallback] = imagesForVariant(item, variant);
   return (
     <article className="set-card h-full rounded-[13px] border border-solid border-line bg-surface p-2">
-      {photo ? <PhotoTrigger photo={photo} label={label} placeholder={printed || 'Pokémon'}
-        fallback={fallback} gallery={gallery} eager={eager} />
-        : <div className="set-card-visual"><span>{printed || 'Pokémon'}</span></div>}
+      <div className="set-card-artwork">
+        <PhotoTrigger photo={photo} label={label} placeholder={printed || 'Pokémon'} fallback={fallback} gallery={gallery} eager={eager} />
+        {wish && <WishButton card={wish} />}
+      </div>
       <h2>{title}</h2>
       {translation && <p className="set-card-translated" lang="en">{translation}</p>}
       <div className="set-card-info flex flex-wrap items-baseline gap-x-[7px] gap-y-1 text-muted">
@@ -95,6 +106,8 @@ export function CardTile({entry, set, owner, quantity, gallery, eager}: {
         {local && local.pending > 0 && owner === 'all' && <span className="set-card-pending">У закупівлі ×{local.pending}</span>}
         {unlisted && !set.incomplete && <span>Поза чеклістом</span>}
       </div>
+      {variant && variants && wish && <VariantPicker variants={variants} selected={variant} defaultVariant={item.defaultVariant} label={'Варіант · ' + label}
+        onSelect={id => gallery.writeVariant?.(wish.key, id)} />}
     </article>
   );
 }
