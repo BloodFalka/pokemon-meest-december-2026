@@ -103,8 +103,8 @@ export function collected(card: LocalCard | undefined, owner: SetOwner, assignme
   return owner === 'all' ? card.bought : ownerQuantity(assignments, card.boughtKeys, owner);
 }
 
-export function cardName({card, local}: ChecklistEntry, language: CatalogSet['lang']) {
-  return language === 'en' ? local?.name || card.englishName || card.name : card.name;
+export function cardName({card}: ChecklistEntry) {
+  return card.englishName?.trim() || card.name;
 }
 
 export function cardNumber({card, local}: ChecklistEntry, set: CatalogSet) {
@@ -159,7 +159,7 @@ export function filterChecklist(entries: ChecklistEntry[], set: CatalogSet, opti
     if (owned) counts.owned++;
     if (missing) counts.missing++;
     return options.scope === 'all' || (options.scope === 'owned' ? owned : missing);
-  }).sort((a, b) => options.sort === 'name' ? collator.compare(cardName(a, set.lang), cardName(b, set.lang))
+  }).sort((a, b) => options.sort === 'name' ? collator.compare(cardName(a), cardName(b))
     : collator.compare(a.card.localId ?? '', b.card.localId ?? ''));
   return {items, counts};
 }

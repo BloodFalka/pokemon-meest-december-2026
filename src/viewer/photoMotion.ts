@@ -1,6 +1,6 @@
 import { publicAsset } from '../data/format';
 import type { GalleryPhoto, PhotoGallery, PhotoRequest, ViewerState } from './models';
-import { galleryImages, galleryVariant } from './models';
+import { galleryImages, galleryVariant, wishForVariant } from './models';
 import { isPaperVariant } from '../data/cardVariants';
 import { cardBackUrl } from './cardBack';
 import { connectPhotoCarousel } from './photoCarousel';
@@ -80,7 +80,8 @@ export function connectPhotoMotion(
   let photoState: PhotoState = "idle";
   let photoFace: Face = "back";
   let label = "";
-  let translation: string | undefined;
+  let labelLanguage: GalleryPhoto['labelLanguage'];
+  let originalName: GalleryPhoto['originalName'];
   let rarity: string | undefined;
   let closing = false;
   let gallery: PhotoGallery | undefined;
@@ -494,7 +495,8 @@ export function connectPhotoMotion(
     image.removeAttribute("src");
     backImage.removeAttribute('src');
     label = "";
-    translation = undefined;
+    labelLanguage = undefined;
+    originalName = undefined;
     rarity = undefined;
     gallery = undefined;
     scans.clear();
@@ -529,8 +531,8 @@ export function connectPhotoMotion(
     const item = gallery?.items[gallery.index];
     const variant = gallery && galleryVariant(gallery);
     stage.dataset.photoPaper = String(isPaperVariant(variant));
-    publish({label, translation, rarity, photoState, card: isCard(), face: photoFace,
-      wish: item?.wish, variants: item?.variants, defaultVariant: item?.defaultVariant, variant,
+    publish({label, labelLanguage, originalName, rarity, photoState, card: isCard(), face: photoFace,
+      wish: item && wishForVariant(item, variant), variants: item?.variants, defaultVariant: item?.defaultVariant, variant,
       position: gallery ? {index: gallery.index, length: gallery.items.length} : undefined });
   }
 
@@ -708,7 +710,8 @@ export function connectPhotoMotion(
         stopFaceTurn();
         gallery.index = index;
         label = next.label;
-        translation = next.translation;
+        labelLanguage = next.labelLanguage;
+        originalName = next.originalName;
         rarity = next.rarity;
         origin?.classList.remove('is-photo-origin');
         origin = null;
@@ -768,7 +771,7 @@ export function connectPhotoMotion(
     finishArrival();
   }
 
-  function open({photos, label: caption, translation: cardTranslation, rarity: cardRarity, card, back, thumbnail, input, gallery: requestGallery}: PhotoRequest) {
+  function open({photos, label: caption, labelLanguage: language, originalName: original, rarity: cardRarity, card, back, thumbnail, input, gallery: requestGallery}: PhotoRequest) {
     if (dialog.open) return;
     const sequence = ++openSequence;
     revealAfter = 0;
@@ -776,7 +779,8 @@ export function connectPhotoMotion(
     dialog.dataset.photoInput = input;
     opener = thumbnail;
     label = caption;
-    translation = cardTranslation;
+    labelLanguage = language;
+    originalName = original;
     rarity = cardRarity;
     gallery = requestGallery && {...requestGallery};
     if (card) backImage.src = gallery?.items[gallery.index]?.back ?? back ?? cardBackUrl();

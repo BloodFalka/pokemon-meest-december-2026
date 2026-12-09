@@ -8,10 +8,13 @@ import { Header, Footer, ExternalLink } from '../app/Shell';
 import { route, useLocationHash } from '../app/navigation';
 import { useInfiniteWindow } from '../app/useInfiniteWindow';
 import { cardPhotos } from '../data/card-photos';
+import { selectedCardVariant } from '../data/cardVariants';
 import { publicAsset } from '../data/format';
 import { useDistribution } from '../distribution/useDistribution';
 import { cardBackStyle, cardBackUrl } from '../viewer/cardBack';
+import { wishForVariant } from '../viewer/models';
 import { Wishlist } from '../wishlist/Wishlist';
+import { assignDefaultWishVariants, wishKey } from '../wishlist/store';
 import { CardTile, SetArt, SetProgress, SetTile, setCardPhoto } from './SetCards';
 import { RarityFilter } from './RarityFilter';
 import { checklistRarity, collected, filterChecklist, filterSetIndex, fold, readSetRoute, releaseFor, setEntries, setLogos, setName, setYear, unknownRarity } from './catalog';
@@ -28,14 +31,19 @@ const detailSort: [SetSort, string][] = [['number', 'За номером'], ['na
 
 export function SetsPage() {
   const [{language, setId, languageGroup}] = useState(() => readSetRoute(location.search));
+  const [params] = useState(() => new URLSearchParams(location.search));
   const hash = useLocationHash();
   const distribution = useDistribution();
   const pageSize = setId ? 36 : 24;
   const skeletonBack = setId && language !== 'zh' ? cardBackStyle(cardBackUrl(language)) : undefined;
   const [owner, setOwner] = useState<SetOwner>('all');
   const [scope, setScope] = useState<SetScope>('all');
-  const [query, setQuery] = useState(() => setId ? new URLSearchParams(location.search).get('q') ?? '' : '');
-  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
+  const [query, setQuery] = useState(() => setId ? params.get('q') ?? '' : '');
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>(() => {
+    const cardId = params.get('card');
+    const variant = params.get('variant');
+    return setId && language !== 'zh' && cardId && variant ? {[wishKey(language, setId, cardId)]: variant} : {};
+  });
   const selection = useRef(selectedVariants);
   const readVariant = (key: string) => selection.current[key];
   function writeVariant(key: string, variant: string) {
@@ -76,6 +84,15 @@ export function SetsPage() {
   useEffect(() => {
     document.title = detail ? title + ' · Сети Pokémon' : 'Сети Pokémon · Останній Додеп';
   }, [detail, title]);
+  useEffect(() => {
+    if (!detail) return;
+    const defaults = entries.flatMap(entry => {
+      const item = setCardPhoto(entry, detail);
+      const defaultWish = wishForVariant(item, selectedCardVariant(item));
+      return item.wish && defaultWish?.variant ? [[item.wish.key, defaultWish] as const] : [];
+    });
+    assignDefaultWishVariants(new Map(defaults));
+  }, [detail, entries]);
   const quantity = (card?: LocalCard) => collected(card, owner, distribution.assignments);
   const filters = {scope, query, sort, quantity, rarities};
   const indexed = data?.kind === 'index' ? filterSetIndex(data.sets, filters) : null;

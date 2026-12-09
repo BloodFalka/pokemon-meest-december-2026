@@ -1,13 +1,15 @@
 import type { Photo } from '../data/models';
 import { imagesForVariant, selectedCardVariant } from '../data/cardVariants';
 import type { CardVariant } from '../data/cardVariants';
+import { wishKey } from '../wishlist/store';
 import type { WishCard } from '../wishlist/store';
 
 export interface GalleryPhoto {
   label: string;
   photos: Photo[];
   back?: string;
-  translation?: string;
+  labelLanguage?: string;
+  originalName?: {text: string; language: string};
   rarity?: string;
   wish?: WishCard;
   defaultVariant?: string;
@@ -31,6 +33,14 @@ export function galleryImages(gallery: PhotoGallery, index = gallery.index) {
   return item ? imagesForVariant(item, galleryVariant(gallery, index)) : [];
 }
 
+export function wishForVariant(item: GalleryPhoto, variant?: CardVariant): WishCard | undefined {
+  const wish = item.wish;
+  if (!wish?.cardId || !variant) return wish;
+  const [photo] = imagesForVariant(item, variant);
+  return {...wish, key: wishKey(wish.lang, wish.set, wish.cardId, variant.id),
+    variant: {id: variant.id, label: variant.label}, thumbnail: photo?.thumb ?? photo?.url};
+}
+
 export interface PhotoRequest extends GalleryPhoto {
   card: boolean;
   thumbnail: HTMLElement;
@@ -40,7 +50,8 @@ export interface PhotoRequest extends GalleryPhoto {
 
 export interface ViewerState {
   label: string;
-  translation?: string;
+  labelLanguage?: GalleryPhoto['labelLanguage'];
+  originalName?: GalleryPhoto['originalName'];
   card: boolean;
   face: 'front' | 'back';
   photoState: 'idle' | 'loading' | 'ready' | 'failed';

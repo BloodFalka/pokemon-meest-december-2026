@@ -8,6 +8,8 @@ import { mirroredCatalogImage } from '../data/service';
 import { cardBackUrl } from '../viewer/cardBack';
 import { PhotoTrigger } from '../viewer/PhotoTrigger';
 import { WishButton } from '../wishlist/Wishlist';
+import { wishKey } from '../wishlist/store';
+import { wishForVariant } from '../viewer/models';
 import type { GalleryPhoto, PhotoGallery } from '../viewer/models';
 import { cardName, cardNumber, checklistRarity, dateLabel, fold, imageVariant, localCards, setLogos, setName } from './catalog';
 import { editionCodes } from './models';
@@ -72,13 +74,14 @@ export function setCardPhoto(entry: ChecklistEntry, set: SetDetail): GalleryPhot
     library ? {url: library, thumb: imageVariant(card.image, '/low.webp')} : undefined,
     !official && card.photo ? {url: card.photo, thumb: card.photoThumb} : undefined,
   ];
-  const title = cardName(entry, set.lang);
+  const title = cardName(entry);
   const printed = cardNumber(entry, set);
   const label = [title, printed].filter(Boolean).join(' · ');
   const photos = choices.filter(choice => choice !== undefined);
-  const translation = set.lang !== 'en' && fold(card.englishName) !== fold(title) ? card.englishName : undefined;
-  return {label, translation, photos, back: cardBackUrl(set.lang), rarity: checklistRarity(entry), defaultVariant: card.defaultVariant, variants: card.variants,
-    wish: {key: JSON.stringify([set.lang, set.id, card.id]), lang: set.lang, set: set.id, label, query: printed || title,
+  const originalName = set.lang !== 'en' && fold(card.name) !== fold(title) ? {text: card.name, language: set.lang} : undefined;
+  const labelLanguage = card.englishName?.trim() ? 'en' : entry.unlisted ? undefined : set.lang;
+  return {label, labelLanguage, originalName, photos, back: cardBackUrl(set.lang), rarity: checklistRarity(entry), defaultVariant: card.defaultVariant, variants: card.variants,
+    wish: {key: wishKey(set.lang, set.id, card.id), lang: set.lang, set: set.id, cardId: card.id, label, query: printed || title,
       thumbnail: photos[0]?.thumb ?? photos[0]?.url}};
 }
 
@@ -86,20 +89,21 @@ export function CardTile({entry, set, owner, quantity, gallery, eager, selected}
   entry: ChecklistEntry; set: SetDetail; owner: SetOwner; quantity: number; gallery: PhotoGallery; eager: boolean; selected?: string;
 }) {
   const {local, unlisted} = entry;
-  const title = cardName(entry, set.lang);
+  const title = cardName(entry);
   const printed = cardNumber(entry, set);
   const item = gallery.items[gallery.index];
-  const {label, translation, rarity, wish, variants} = item;
+  const {label, labelLanguage, originalName, rarity, wish, variants} = item;
   const variant = selectedCardVariant(item, selected);
+  const wishChoice = wishForVariant(item, variant);
   const [photo, ...fallback] = imagesForVariant(item, variant);
   return (
     <article className="set-card h-full rounded-[13px] border border-solid border-line bg-surface p-2">
       <div className="set-card-artwork">
         <PhotoTrigger photo={photo} label={label} placeholder={printed || 'Pokémon'} fallback={fallback} gallery={gallery} eager={eager} />
-        {wish && <WishButton card={wish} />}
+        {wishChoice && <WishButton card={wishChoice} />}
       </div>
-      <h2>{title}</h2>
-      {translation && <p className="set-card-translated" lang="en">{translation}</p>}
+      <h2 lang={labelLanguage}>{title}</h2>
+      {originalName && <p className="set-card-translated" lang={originalName.language}>{originalName.text}</p>}
       <div className="set-card-info flex flex-wrap items-baseline gap-x-[7px] gap-y-1 text-muted">
         {printed && <span>{printed}</span>}
         {rarity && <RarityBadge rarity={rarity} />}

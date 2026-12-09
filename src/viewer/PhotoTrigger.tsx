@@ -48,7 +48,7 @@ export function PhotoTrigger({photo, label, className = '', fallback, placeholde
         if (!displayed && !gallery) return;
         const ordered = displayed ? [displayed, ...(isSet ? photos.filter(image => image !== displayed) : [])] : photos;
         open({photos: ordered, label: alt, card, back, thumbnail: event.currentTarget, gallery, input: event.detail ? 'pointer' : 'keyboard',
-          rarity: item?.rarity, translation: item?.translation});
+          rarity: item?.rarity, labelLanguage: item?.labelLanguage, originalName: item?.originalName});
       }}>
       {isSet && <span>{placeholder}</span>}
       {src && <img key={src} src={publicAsset(src)} alt={isSet ? '' : alt} loading={eager ? 'eager' : 'lazy'} decoding="async"

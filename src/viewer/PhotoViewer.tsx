@@ -45,7 +45,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   }, [sync]);
 
   const open = useCallback((request: PhotoRequest) => motionRef.current?.open(request), []);
-  const {label, translation, card, face, photoState, position, rarity, variant, variants, wish, defaultVariant} = state;
+  const {label, labelLanguage, originalName, card, face, photoState, position, rarity, variant, variants, wish, defaultVariant} = state;
   const loading = photoState === 'loading';
   return (
     <openContext.Provider value={open}>
@@ -54,10 +54,10 @@ export function PhotoViewer({children}: {children: ReactNode}) {
         <div className="photo-header">
           <div className="photo-heading">
             <div className="photo-title">
-              <h2 id="photo-caption">{label.replace(/^(Зображення карти |Фото (лота )?Mercari [—–-] )/u, '')}</h2>
+              <h2 id="photo-caption" lang={labelLanguage}>{label.replace(/^(Зображення карти |Фото (лота )?Mercari [—–-] )/u, '')}</h2>
               {rarity && <RarityBadge rarity={rarity} />}
             </div>
-            {translation && <p className="photo-translated" lang="en">{translation}</p>}
+            {originalName && <p className="photo-translated" lang={originalName.language}>{originalName.text}</p>}
           </div>
           <div className="photo-header-actions">
             {wish && <WishButton card={wish} />}

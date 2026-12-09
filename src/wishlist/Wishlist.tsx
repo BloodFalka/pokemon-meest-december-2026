@@ -15,7 +15,8 @@ function Heart({filled = false}: {filled?: boolean}) {
 export function WishButton({card}: {card: WishCard}) {
   const wished = useIsWished(card.key);
   const label = wished ? 'Прибрати з бажаного' : 'Додати до бажаного';
-  return <button type="button" className="wish-button" aria-label={label + ' · ' + card.label} aria-pressed={wished}
+  const name = [label, card.label, card.variant?.label].filter(Boolean).join(' · ');
+  return <button type="button" className="wish-button" aria-label={name} aria-pressed={wished}
     title={label} onClick={() => toggleWish(card)}><Heart filled={wished} /></button>;
 }
 
@@ -33,9 +34,10 @@ export function Wishlist({hash}: {hash: string}) {
         <header><h2 id="wishlist-title">Список бажаного</h2>
           <form method="dialog"><button type="submit" aria-label="Закрити список бажаного" autoFocus>×</button></form></header>
         {cards.length ? <ul>{cards.map(card => <li key={card.key}>
-          <a href={route('sets', hash, {lang: card.lang, set: card.set, q: card.query})}>
+          <a href={route('sets', hash, {lang: card.lang, set: card.set, q: card.query,
+            ...(card.cardId && card.variant ? {card: card.cardId, variant: card.variant.id} : {})})}>
             {card.thumbnail && <img src={publicAsset(card.thumbnail)} width="36" height="50" alt="" loading="lazy" referrerPolicy="no-referrer" />}
-            <span>{card.label}<small>{card.set.toUpperCase()} · {editionCodes[card.lang]}</small></span>
+            <span>{card.label}<small>{[card.variant?.label, card.set.toUpperCase(), editionCodes[card.lang]].filter(Boolean).join(' · ')}</small></span>
           </a>
           <WishButton card={card} />
         </li>)}</ul> : <p>Додавай карти серцем у сеті або в переглядачі.</p>}
