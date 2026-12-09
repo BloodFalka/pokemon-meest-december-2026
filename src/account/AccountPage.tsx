@@ -34,7 +34,7 @@ function AccountArt() {
   </aside>;
 }
 
-function AccessForm({returnPath}: {returnPath: string}) {
+function AccessForm({returnPath, scan}: {returnPath: string; scan: boolean}) {
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [showPasswords, setShowPasswords] = useState(false);
@@ -58,7 +58,8 @@ function AccessForm({returnPath}: {returnPath: string}) {
     setError('');
     try {
       await authenticate(mode, {email, password, ...(registering ? {nickname: String(data.get('nickname') ?? ''), confirmation} : {})});
-      location.replace(returnPath);
+      if (scan) location.reload();
+      else location.replace(returnPath);
     } catch (failure) {
       setError(failure instanceof Error && failure.name === 'Error' && !(failure instanceof TypeError)
         ? failure.message : 'Не вдалося підключитися. Спробуй ще раз.');
@@ -79,7 +80,8 @@ function AccessForm({returnPath}: {returnPath: string}) {
             }}>{label}</button>)}
         </div>
         <h1 id="account-title">{registering ? 'Створи акаунт' : 'Вітаємо знову'}</h1>
-        <p className="account-subtitle">{registering ? 'Твій прогрес буде з тобою на будь-якому пристрої.' : 'Увійди, щоб продовжити збирати карти.'}</p>
+        <p className="account-subtitle">{scan ? 'Після входу відкриється сканер карт.' : registering
+          ? 'Твій прогрес буде з тобою на будь-якому пристрої.' : 'Увійди, щоб продовжити збирати карти.'}</p>
         <form className="account-form" onSubmit={submit} key={mode}>
           {registering && <label>Нікнейм<input name="nickname" autoComplete="nickname" minLength={2} maxLength={32} required /></label>}
           <label>Імейл<input name="email" type="email" autoComplete="username" maxLength={254}
@@ -123,7 +125,7 @@ function ProfileLinks({returnPath}: {returnPath: string}) {
   </nav>;
 }
 
-function Profile({user, cards, returnPath}: {user: CollectorUser; cards: ReadonlyMap<string, SavedCard>; returnPath: string}) {
+function Profile({user, cards, returnPath, scan}: {user: CollectorUser; cards: ReadonlyMap<string, SavedCard>; returnPath: string; scan: boolean}) {
   const [view, setView] = useState<'collection' | 'favorites'>('collection');
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState('');
@@ -156,7 +158,7 @@ function Profile({user, cards, returnPath}: {user: CollectorUser; cards: Readonl
     {error && <p className="account-error" role="alert">{error}</p>}
     <ProfileLinks returnPath={returnPath} />
     <CollectorNotice />
-    <CollectionScanner />
+    <CollectionScanner focusOnOpen={scan} />
     <ThemePicker />
     <section className="profile-library" aria-label="Твої карти">
       <div className="profile-library-header">
@@ -184,12 +186,13 @@ function Profile({user, cards, returnPath}: {user: CollectorUser; cards: Readonl
 export function AccountPage() {
   const {status, user, cards} = useAccount();
   const returnPath = accountReturn(useLocationHash());
+  const scan = new URLSearchParams(location.search).get('scan') === '1';
   return <>
     <Header account={false} />
     <main className="shell account-main">
-      {status === 'guest' ? <div className="account-guest-layout"><AccessForm returnPath={returnPath} /><ThemePicker /></div>
+      {status === 'guest' ? <div className="account-guest-layout"><AccessForm returnPath={returnPath} scan={scan} /><ThemePicker /></div>
         : status === 'ready' && user ? <><a className="account-back" href={returnPath}>До каталогу</a>
-          <Profile user={user} cards={cards} returnPath={returnPath} /></>
+          <Profile user={user} cards={cards} returnPath={returnPath} scan={scan} /></>
           : <section className="account-loading" aria-label="Акаунт">
             {status === 'loading' && <p role="status">Завантажую акаунт…</p>}
             <CollectorNotice /><a href={returnPath}>До каталогу</a>

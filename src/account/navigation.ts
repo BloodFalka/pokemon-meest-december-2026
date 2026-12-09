@@ -3,10 +3,11 @@ import type { WishCard } from '../wishlist/store';
 
 export const setsHome = () => route('sets', '');
 
-export function accountLink() {
+export function accountLink(view?: 'scan') {
   const base = import.meta.env.BASE_URL;
   const returnPath = location.pathname + location.search + location.hash;
-  return base + 'account.html#' + new URLSearchParams({return: returnPath});
+  const query = view === 'scan' ? '?scan=1' : '';
+  return base + 'account.html' + query + '#' + new URLSearchParams({return: returnPath});
 }
 
 export function accountReturn(hash: string) {

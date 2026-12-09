@@ -99,7 +99,7 @@ function scanError(error: unknown) {
     : 'Не вдалося завершити запит. Спробуй ще раз.';
 }
 
-export function CollectionScanner() {
+export function CollectionScanner({focusOnOpen}: {focusOnOpen: boolean}) {
   const [draft, setDraft] = useState<Draft>();
   const [working, setWorking] = useState('');
   const [error, setError] = useState('');
@@ -119,6 +119,12 @@ export function CollectionScanner() {
   const open = useOpenPhoto();
 
   useEffect(() => () => operation.current?.abort(), []);
+
+  useEffect(() => {
+    if (!focusOnOpen || !panel.current) return;
+    panel.current.focus({preventScroll: true});
+    panel.current.scrollIntoView({block: 'start'});
+  }, [focusOnOpen]);
 
   function begin(label: string) {
     operation.current?.abort();
@@ -321,7 +327,7 @@ export function CollectionScanner() {
   const unread = entries.filter(entry => !entry.skipped && (entry.failed || entry.result && !entry.result.candidates.length)).length;
   const canEdit = !working && !commit;
 
-  return <section className="collection-scanner" ref={panel} aria-labelledby="collection-scan-title" aria-busy={Boolean(working)}>
+  return <section className="collection-scanner" ref={panel} tabIndex={focusOnOpen ? -1 : undefined} aria-labelledby="collection-scan-title" aria-busy={Boolean(working)}>
     <input type="file" ref={camera} accept="image/*" capture="environment" hidden onChange={event => void upload(event, 'camera')} />
     <input type="file" ref={gallery} accept="image/*" hidden onChange={event => void upload(event, 'gallery')} />
     <header className="scan-header">
