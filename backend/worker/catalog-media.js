@@ -28,7 +28,8 @@ async function mediaInventory(bucket, body, collectionPhotos = false) {
 function decodeCatalogImage(encoded) {
   if (typeof encoded !== 'string' || encoded.length > Math.ceil(maxImageBytes / 3) * 4) return null;
   try {
-    const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+    const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(encoded)
+      : Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
     if (bytes.length < 12 || bytes.length > maxImageBytes) return null;
     const decoder = new TextDecoder();
     return decoder.decode(bytes.subarray(0, 4)) === 'RIFF' && decoder.decode(bytes.subarray(8, 12)) === 'WEBP'

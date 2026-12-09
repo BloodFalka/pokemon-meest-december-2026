@@ -400,6 +400,7 @@ function mediaTotals(stored) {
 const assetHost = 'https://assets.tcgdex.net/';
 const maxImageBytes = 5 * 1024 * 1024;
 const maxUploadBytes = 7 * 1024 * 1024;
+const maxWorkerUploadBytes = 1024 * 1024;
 
 async function readImage(url) {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -464,10 +465,11 @@ async function cardImages(key, stored, unavailable, resize, origin) {
 
 async function uploadImages(images, origin) {
   const groups = [[]];
+  const limit = origin === backend ? maxUploadBytes : maxWorkerUploadBytes;
   let size = 0;
   for (const image of images) {
     const bytes = (image.data?.length ?? 0) + image.key.length + 100;
-    if (groups.at(-1).length >= 24 || size + bytes > maxUploadBytes) {
+    if (groups.at(-1).length >= 24 || size + bytes > limit) {
       groups.push([]);
       size = 0;
     }
@@ -479,7 +481,18 @@ async function uploadImages(images, origin) {
   }
 }
 
+async function waitForMediaOrigin(origin) {
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const response = await fetch(origin, {method: 'HEAD', signal: AbortSignal.timeout(8000)}).catch(() => null);
+    if (response && response.status < 500) return;
+    if (attempt === 0) console.log('Waiting for the new media origin to respond over HTTPS');
+    await pause(15000);
+  }
+  throw new Error('The new media origin is unavailable over HTTPS');
+}
+
 async function copyMedia(origin, copyPrevious) {
+  if (copyPrevious) await waitForMediaOrigin(origin);
   const root = new URL('../public/photos/', import.meta.url);
   const [paths, previous, current, photos] = await Promise.all([
     readdir(root, {recursive: true}),
@@ -497,26 +510,28 @@ async function copyMedia(origin, copyPrevious) {
   }}));
   const jobs = pending.concat(paths.filter(path => path.endsWith('.webp')).sort()
     .map(path => ({key: 'photos/' + path, read: () => readFile(new URL(path, root))})));
-  const copied = new Map();
+  const expected = new Map();
   console.log(previous.size + ' existing mirror objects, ' + pending.length + ' to copy; ' + (jobs.length - pending.length) + ' repository photos');
   let batches = 0;
+  let copied = 0;
   await across(group(jobs, 16), 4, async batch => {
     const files = await Promise.all(batch.map(async ({key, read}) => {
       const bytes = await read();
       const etag = createHash('md5').update(bytes).digest('hex');
+      expected.set(key, {size: bytes.length, etag});
       if (photos.get(key)?.etag === etag) return;
       return {...uploadEntry(key, bytes), md5: etag};
     }));
     const changes = files.filter(Boolean);
     await uploadImages(changes, origin);
-    for (const {key, md5, data} of changes) copied.set(key, {size: Buffer.byteLength(data, 'base64'), etag: md5});
-    if (++batches % 150 === 0) console.log('Copied and checked during upload:', copied.size);
+    copied += changes.length;
+    if (++batches % 150 === 0) console.log('Copied and checked during upload:', copied);
   });
   const [verifiedCatalog, verifiedPhotos] = await Promise.all([
     copyPrevious ? listMedia(origin) : current,
     listMedia(origin, {photos: true}),
   ]);
-  for (const [key, file] of copied) {
+  for (const [key, file] of expected) {
     const verified = (key.startsWith('photos/') ? verifiedPhotos : verifiedCatalog).get(key);
     if (verified?.etag !== file.etag || verified.size !== file.size) throw new Error('Copy verification failed: ' + key);
   }
@@ -526,12 +541,20 @@ async function copyMedia(origin, copyPrevious) {
       throw new Error('Existing mirror is missing at the destination: ' + key);
     }
   }
-  console.log('R2 copy complete:', JSON.stringify({copied: copied.size, photos: verifiedPhotos.size, checkedCatalog: previous.size}));
+  const bytes = files => [...files.values()].reduce((sum, file) => sum + file.size, 0);
+  console.log('R2 copy complete:', JSON.stringify({
+    copied, photos: verifiedPhotos.size, photosBytes: bytes(verifiedPhotos),
+    checkedCatalog: previous.size, catalogBytes: bytes(previous),
+  }));
 }
 
 async function mirrorMedia() {
   const origin = mediaOrigin();
-  if (origin !== backend) await copyMedia(origin, process.env.CATALOG_R2_COPY_SOURCE === 'true');
+  if (origin !== backend) {
+    const copyPrevious = process.env.CATALOG_R2_COPY_SOURCE === 'true';
+    await copyMedia(origin, copyPrevious);
+    if (copyPrevious) return;
+  }
   const limit = Number(process.env.CATALOG_IMAGE_BATCH || 6000);
   if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('CATALOG_IMAGE_BATCH must be a positive integer');
   const [{stored, unavailable}, {cards, artwork}, {default: sharp}] = await Promise.all([
@@ -591,6 +614,8 @@ async function mirrorMedia() {
 }
 
 async function reportMedia() {
+  const origin = mediaOrigin();
+  if (origin !== backend && process.env.CATALOG_R2_COPY_SOURCE === 'true') await waitForMediaOrigin(origin);
   const [{stored, unavailable}, {cards}] = await Promise.all([storedImages(), imageInventory()]);
   console.log('R2 inventory:', JSON.stringify(mediaTotals(stored)));
   console.log('Preview coverage:', JSON.stringify(mediaCoverage(cards, stored, unavailable)));

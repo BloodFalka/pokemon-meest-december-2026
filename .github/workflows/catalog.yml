@@ -62,8 +62,8 @@ jobs:
       - run: node scripts/sync-catalog.mjs images
         env:
           CATALOG_IMAGE_BATCH: ${{ inputs.image_batch || 6000 }}
-          CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN }}
-          CATALOG_R2_COPY_SOURCE: ${{ vars.CATALOG_R2_COPY_SOURCE }}
+          CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN || 'https://one-last-dep-media.poki-collector.workers.dev' }}
+          CATALOG_R2_COPY_SOURCE: ${{ vars.CATALOG_R2_COPY_SOURCE || 'true' }}
 
   inventory:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.image_batch == 0)
@@ -78,4 +78,5 @@ jobs:
           node-version: '22'
       - run: node scripts/sync-catalog.mjs inventory
         env:
-          CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN }}
+          CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN || 'https://one-last-dep-media.poki-collector.workers.dev' }}
+          CATALOG_R2_COPY_SOURCE: ${{ vars.CATALOG_R2_COPY_SOURCE || 'true' }}
