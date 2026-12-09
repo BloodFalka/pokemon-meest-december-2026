@@ -16,6 +16,7 @@ export const referenceAliases = {
     mep: 'MEP',
     mfb: 'my-first-battle',
     miscp: 'MP',
+    'sv03.5': 'MEW',
     sve: 'SVE',
     svp: 'PR-SV',
   },
