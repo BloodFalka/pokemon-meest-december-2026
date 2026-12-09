@@ -677,7 +677,8 @@ async function reportMedia() {
 }
 
 if (process.argv[2] === 'metadata') await metadata();
+else if (process.argv[2] === 'reindex') await reindexCards();
 else if (process.argv[2] === 'images') await mirrorMedia();
 else if (process.argv[2] === 'inventory') await reportMedia();
 else if (process.argv[2] === 'rates') await exchangeRates();
-else throw new Error('Expected metadata, images, inventory or rates');
+else throw new Error('Expected metadata, reindex, images, inventory or rates');

@@ -17,6 +17,10 @@ on:
       timezone: 'Europe/Kyiv'
   workflow_dispatch:
     inputs:
+      reindex_only:
+        description: Rebuild card search from stored checklists without refreshing sources or images
+        type: boolean
+        default: false
       image_batch:
         description: Maximum card image paths to process, or 0 to report the inventory
         type: number
@@ -48,7 +52,7 @@ jobs:
       - run: node scripts/sync-catalog.mjs rates
 
   metadata:
-    if: github.event_name != 'workflow_dispatch' || (!inputs.rates_only && inputs.image_batch != 0)
+    if: github.event_name != 'workflow_dispatch' || inputs.reindex_only || (!inputs.rates_only && inputs.image_batch != 0)
     concurrency:
       group: catalog-metadata
       cancel-in-progress: false
@@ -61,11 +65,11 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
-      - run: node scripts/sync-catalog.mjs metadata
+      - run: node scripts/sync-catalog.mjs ${{ inputs.reindex_only && 'reindex' || 'metadata' }}
 
   images:
     needs: metadata
-    if: vars.CATALOG_R2_COPY_SOURCE == 'false'
+    if: vars.CATALOG_R2_COPY_SOURCE == 'false' && !inputs.reindex_only
     concurrency:
       group: catalog-mirror
       cancel-in-progress: false
@@ -86,7 +90,7 @@ jobs:
           CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN || 'https://one-last-dep-media.poki-collector.workers.dev' }}
 
   media-migration:
-    if: vars.CATALOG_R2_COPY_SOURCE != 'false' && (github.event_name != 'workflow_dispatch' || (!inputs.rates_only && inputs.image_batch != 0))
+    if: vars.CATALOG_R2_COPY_SOURCE != 'false' && !inputs.reindex_only && (github.event_name != 'workflow_dispatch' || (!inputs.rates_only && inputs.image_batch != 0))
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -112,7 +116,7 @@ jobs:
           CATALOG_R2_COPY_SHARD: ${{ matrix.shard }}
 
   inventory:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.rates_only && inputs.image_batch == 0)
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.rates_only && !inputs.reindex_only && inputs.image_batch == 0)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

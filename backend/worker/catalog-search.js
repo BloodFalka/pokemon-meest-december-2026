@@ -1,4 +1,13 @@
 const catalogCardPageSize = 36;
+const catalogCardIndexVersion = 2;
+const missingSearchRarity = 'Без даних';
+const catalogRarityNames = new Map([
+  ['c', 'C'], ['common', 'C'], ['u', 'U'], ['uncommon', 'U'], ['r', 'R'], ['rare', 'R'],
+  ['rr', 'RR'], ['double rare', 'RR'], ['ar', 'AR'], ['art rare', 'AR'],
+  ['sr', 'SR'], ['super rare', 'SR'], ['sar', 'SAR'], ['special art rare', 'SAR'],
+  ['chr', 'CHR'], ['character rare', 'CHR'], ['promo', 'Промо'],
+  ['black star promo', 'Промо'], ['basic energy', 'Базова енергія'],
+]);
 // Mix the title, the card number in the catalog ID, and rarity into a stable order.
 const catalogCardShuffle = `(
   length(title) * 2246822519
@@ -48,6 +57,14 @@ function searchRarityRank(rarity) {
   return catalogRarityRank.get(value) ?? catalogRarityRank.get(match?.[2]) ?? catalogRarityRank.get(match?.[1]) ?? 0;
 }
 
+function cardSearchRarity(rarity) {
+  const label = typeof rarity === 'string' ? rarity.trim().normalize('NFKC').replace(/\s+/gu, ' ') : '';
+  const key = normalizeCardSearch(label);
+  if (!key || /^(unknown|none|unmarked|n\/a)$/.test(key)) return missingSearchRarity;
+  const code = /\(([A-Z]{1,6})\)$/.exec(label)?.[1];
+  return code ?? catalogRarityNames.get(key) ?? (label.length <= 80 ? label : missingSearchRarity);
+}
+
 function catalogSearchQuote(card, market, currency) {
   if (!Array.isArray(card.variants)) return null;
   const variant = card.variants.find(item => item?.id === card.defaultVariant) ?? card.variants[0];
@@ -68,7 +85,7 @@ function catalogCardIndexRows(set) {
       normalizeCardSearch(set.id), normalizeCardSearch(set.name), normalizeCardSearch(set.englishName),
       normalizeCardSearch(set.originalName), normalizeCardSearch(card.rarity)]);
     rows.set(card.id, [card.id, position, title, original, [...searchTerms].filter(Boolean).join(' '),
-      searchRarityRank(card.rarity), releaseDate, catalogSearchQuote(card, 'tcgplayer', 'USD'), catalogSearchQuote(card, 'cardmarket', 'EUR')]);
+      searchRarityRank(card.rarity), releaseDate, catalogSearchQuote(card, 'tcgplayer', 'USD'), catalogSearchQuote(card, 'cardmarket', 'EUR'), cardSearchRarity(card.rarity)]);
   }
   return [...rows.values()];
 }
@@ -76,7 +93,7 @@ function catalogCardIndexRows(set) {
 function prepareCardIndex(db, language, set, updatedAt = null) {
   const rows = catalogCardIndexRows(set);
   const source = `
-    SELECT 1 FROM catalog WHERE language = ? AND set_id = ? AND cards_indexed = 0
+    SELECT 1 FROM catalog WHERE language = ? AND set_id = ? AND cards_indexed < ${catalogCardIndexVersion}
     AND (? IS NULL OR updated_at = ?)
   `;
   return [
@@ -87,20 +104,20 @@ function prepareCardIndex(db, language, set, updatedAt = null) {
     `).bind(language, set.id, language, set.id, updatedAt, updatedAt, JSON.stringify(rows.map(row => row[0]))),
     db.prepare(`
       INSERT INTO catalog_search_cards (language, set_id, card_id, position, title, original, terms,
-        rarity_rank, release_date, price_usd, price_eur)
+        rarity_rank, release_date, price_usd, price_eur, rarity)
       SELECT ?, ?, value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4,
-        value ->> 5, value ->> 6, value ->> 7, value ->> 8
+        value ->> 5, value ->> 6, value ->> 7, value ->> 8, value ->> 9
       FROM json_each(?) WHERE EXISTS (${source})
       ON CONFLICT (language, set_id, card_id) DO UPDATE SET
         position = excluded.position, title = excluded.title, original = excluded.original, terms = excluded.terms,
         rarity_rank = excluded.rarity_rank, release_date = excluded.release_date,
-        price_usd = excluded.price_usd, price_eur = excluded.price_eur
-      WHERE (position, title, original, terms, rarity_rank, release_date, price_usd, price_eur)
+        price_usd = excluded.price_usd, price_eur = excluded.price_eur, rarity = excluded.rarity
+      WHERE (position, title, original, terms, rarity_rank, release_date, price_usd, price_eur, rarity)
         IS NOT (excluded.position, excluded.title, excluded.original, excluded.terms, excluded.rarity_rank,
-          excluded.release_date, excluded.price_usd, excluded.price_eur)
+          excluded.release_date, excluded.price_usd, excluded.price_eur, excluded.rarity)
     `).bind(language, set.id, JSON.stringify(rows), language, set.id, updatedAt, updatedAt),
     db.prepare(`
-      UPDATE catalog SET cards_indexed = 1 WHERE language = ? AND set_id = ? AND cards_indexed = 0
+      UPDATE catalog SET cards_indexed = ${catalogCardIndexVersion} WHERE language = ? AND set_id = ? AND cards_indexed < ${catalogCardIndexVersion}
       AND (? IS NULL OR updated_at = ?)
     `).bind(language, set.id, updatedAt, updatedAt),
   ];
@@ -109,11 +126,16 @@ function prepareCardIndex(db, language, set, updatedAt = null) {
 async function reindexCatalogCards(db) {
   const {results} = await db.prepare(`
     SELECT language, set_id, payload, updated_at FROM catalog
-    WHERE cards_indexed = 0 AND set_id <> '' ORDER BY language, set_id LIMIT 8
+    WHERE cards_indexed < ${catalogCardIndexVersion} AND set_id <> '' ORDER BY language, set_id LIMIT 8
   `).all();
   if (results.length) await db.batch(results.flatMap(row =>
     prepareCardIndex(db, row.language, {...JSON.parse(row.payload), id: row.set_id}, row.updated_at)));
   return Response.json({processed: results.length});
+}
+
+function cardSearchPrice(value) {
+  if (value === null) return undefined;
+  return /^\d{1,8}(?:\.\d{1,4})?$/.test(value) ? Number(value) : NaN;
 }
 
 async function publicCardSearch(request, url, db) {
@@ -123,7 +145,15 @@ async function publicCardSearch(request, url, db) {
   const sort = url.searchParams.get('sort') ?? 'best';
   const offset = Number(url.searchParams.get('offset') ?? 0);
   const order = catalogSearchOrders.get(sort);
+  const rarities = [...new Set(url.searchParams.getAll('rarity'))];
+  const market = url.searchParams.get('market') ?? 'usd';
+  const minPrice = cardSearchPrice(url.searchParams.get('min'));
+  const maxPrice = cardSearchPrice(url.searchParams.get('max'));
+  const withFacets = offset === 0 && url.searchParams.get('facets') === '1';
   if (rawQuery.length > 100 || (language && !catalogLanguages.has(language)) || !order
+    || rarities.length > 128 || rarities.some(rarity => !rarity || rarity.length > 80)
+    || !['usd', 'eur'].includes(market) || Number.isNaN(minPrice) || Number.isNaN(maxPrice)
+    || (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice)
     || !Number.isSafeInteger(offset) || offset < 0 || offset > 500_000) return catalogPublic('{"error":"invalid_search"}', 400);
 
   const query = normalizeCardSearch(rawQuery);
@@ -139,7 +169,7 @@ async function publicCardSearch(request, url, db) {
     bindings.push(language);
   }
   if (featuredYear) {
-    conditions.push('rarity_rank > 0 AND release_date >= ? AND release_date < ?');
+    conditions.push('release_date >= ? AND release_date < ?');
     bindings.push(featuredYear + '-01-01', (featuredYear + 1) + '-01-01');
   }
   if (match) {
@@ -151,9 +181,23 @@ async function publicCardSearch(request, url, db) {
     bindings.push(word);
   }
 
+  const priceColumn = market === 'eur' ? 'price_eur' : 'price_usd';
+  const price = [];
+  const priceBindings = [];
+  if (minPrice !== undefined) {
+    price.push(priceColumn + ' >= ?');
+    priceBindings.push(minPrice);
+  }
+  if (maxPrice !== undefined) {
+    price.push(priceColumn + ' <= ?');
+    priceBindings.push(maxPrice);
+  }
+  const rarity = rarities.length ? ['rarity IN (SELECT value FROM json_each(?))'] : featuredYear ? ['rarity_rank > 0'] : [];
+  const rarityBindings = rarities.length ? [JSON.stringify(rarities)] : [];
+  const where = (parts) => parts.join(' AND ') || 'true';
   const ordering = order + (sort === 'best' ? ', language, set_id, card_id' : ', language, set_id, position, card_id');
   const shuffle = sort === 'best' ? catalogCardShuffle + ' AS shuffle_order,' : '';
-  const {results} = await db.prepare(`
+  const pageQuery = db.prepare(`
     WITH search_input(query) AS (VALUES (?)), matches AS (
       SELECT language, set_id, card_id, position, title, release_date, price_usd, price_eur,
         ${shuffle}
@@ -161,7 +205,7 @@ async function publicCardSearch(request, url, db) {
              WHEN instr(title, query) = 1 OR instr(original, query) = 1 THEN 1 ELSE 2 END AS relevance,
         count(*) OVER () AS total
       FROM catalog_search_cards CROSS JOIN search_input
-      WHERE ${conditions.join(' AND ') || 'true'}
+      WHERE ${where([...conditions, ...rarity, ...price])}
       ORDER BY ${ordering}
       LIMIT ? OFFSET ?
     )
@@ -170,13 +214,39 @@ async function publicCardSearch(request, url, db) {
       json_extract(catalog.payload, '$.cards[' || matches.position || ']') AS card
     FROM matches JOIN catalog USING (language, set_id)
     ORDER BY ${ordering}
-  `).bind(query, ...bindings, catalogCardPageSize, offset).all();
+  `).bind(query, ...bindings, ...rarityBindings, ...priceBindings, catalogCardPageSize, offset);
+
+  const queries = [pageQuery];
+  if (withFacets) {
+    queries.push(db.prepare(`
+      SELECT rarity, count(*) FILTER (WHERE ${where(price)}) AS count
+      FROM catalog_search_cards WHERE ${where(conditions)}
+      GROUP BY rarity
+      ORDER BY rarity = '', rarity = '${missingSearchRarity}', rarity COLLATE NOCASE
+    `).bind(...priceBindings, ...bindings));
+    queries.push(db.prepare(`
+      SELECT min(price_usd) AS usdMin, max(price_usd) AS usdMax,
+        min(price_eur) AS eurMin, max(price_eur) AS eurMax
+      FROM catalog_search_cards WHERE ${where([...conditions, ...rarity])}
+    `).bind(...bindings, ...rarityBindings));
+  }
+
+  const [page, rarityFacets, priceFacets] = withFacets ? await db.batch(queries) : [await pageQuery.all()];
+  const {results} = page;
+  const bounds = priceFacets?.results[0];
+  const facets = bounds && {
+    rarities: rarityFacets.results.filter(row => row.rarity).map(row => ({value: row.rarity, count: row.count})),
+    price: {
+      usd: bounds.usdMin === null ? null : {min: bounds.usdMin, max: bounds.usdMax},
+      eur: bounds.eurMin === null ? null : {min: bounds.eurMin, max: bounds.eurMax},
+    },
+  };
 
   const items = results.map(row => ({
     set: {id: row.set_id, lang: row.language, name: row.set_name, englishName: row.set_english_name, releaseDate: row.release_date},
     card: JSON.parse(row.card),
   }));
   const total = results[0]?.total ?? 0;
-  return catalogPublic(JSON.stringify({items, total, featuredYear,
+  return catalogPublic(JSON.stringify({items, total, featuredYear, facets,
     nextOffset: offset + items.length < total ? offset + items.length : null}), 200, query ? 30 : 120);
 }
