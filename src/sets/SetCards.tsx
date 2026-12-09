@@ -14,7 +14,7 @@ export function SetArt({logos, preview, fallback, imageClass, previewClass, code
   const [failed, setFailed] = useState<string[]>([]);
   const logoCandidates = logos.flatMap(source => [mirroredCatalogImage(source), source]);
   const logo = logoCandidates.find(candidate => candidate && !failed.includes(candidate));
-  const previewSource = preview && [mirroredCatalogImage(preview), preview]
+  const previewSource = preview && [mirroredCatalogImage(preview.replace(/\/low\.webp$/, '/high.webp')), preview]
     .find(candidate => candidate && !failed.includes(candidate));
   const image = logo || previewSource;
   return image ? <img key={image} src={image} className={logo ? imageClass : previewClass ?? imageClass} alt="" decoding="async"
