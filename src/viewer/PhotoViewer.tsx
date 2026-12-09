@@ -96,7 +96,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           {wish && <div className="photo-collector"><span>У колекції</span><CollectorQuantity card={wish} /><CollectorNotice /></div>}
           {variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти"
             onSelect={id => motionRef.current?.selectVariant(id)} />}
-          {position && <div className="photo-gallery-nav" role="group" aria-label="Карти сету">
+          {position && <div className="photo-gallery-nav" role="group" aria-label="Навігація між картами">
             <button type="button" aria-label="Попередня карта" aria-disabled={position.index === 0}
               onClick={() => motionRef.current?.navigate(-1)}><span aria-hidden="true" /></button>
             <span className="photo-gallery-position" role="status" aria-live="polite" aria-atomic="true">

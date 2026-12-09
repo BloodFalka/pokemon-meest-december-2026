@@ -62,7 +62,7 @@ export function SetTile({set, owned, chinese, hash}: {set: CatalogSet; owned: nu
   );
 }
 
-export function setCardPhoto(entry: ChecklistEntry, set: SetDetail): GalleryPhoto {
+export function setCardPhoto(entry: ChecklistEntry, set: CatalogSet): GalleryPhoto {
   const {card, local} = entry;
   const library = imageVariant(card.image, '/high.webp');
   const mirror = mirroredCatalogImage(library);
@@ -86,8 +86,9 @@ export function setCardPhoto(entry: ChecklistEntry, set: SetDetail): GalleryPhot
       thumbnail: firstPhotoThumbnail(photos)}};
 }
 
-export function CardTile({entry, set, owned, gallery, eager, selected}: {
-  entry: ChecklistEntry; set: SetDetail; owned: boolean; gallery: PhotoGallery; eager: boolean; selected?: string;
+export function CardTile({entry, set, owned, gallery, eager, selected, setLink}: {
+  entry: ChecklistEntry; set: CatalogSet & Pick<SetDetail, 'incomplete'>; owned: boolean;
+  gallery: PhotoGallery; eager: boolean; selected?: string; setLink?: string;
 }) {
   const {unlisted} = entry;
   const title = cardName(entry);
@@ -111,6 +112,9 @@ export function CardTile({entry, set, owned, gallery, eager, selected}: {
         {rarity && <RarityBadge rarity={rarity} />}
         {unlisted && !set.incomplete && <span>Поза чеклістом</span>}
       </div>
+      {setLink && <a className="card-result-set" href={setLink}>
+        <abbr title={set.lang}>{editionCodes[set.lang]}</abbr><span>{setName(set)}</span>
+      </a>}
       {variant && variants && wish && <VariantPicker variants={variants} selected={variant} defaultVariant={item.defaultVariant} label={'Варіант · ' + label}
         onSelect={id => gallery.writeVariant?.(wish.key, id)} />}
       {wishChoice && <div className="set-card-counter"><CollectorQuantity card={wishChoice} /></div>}

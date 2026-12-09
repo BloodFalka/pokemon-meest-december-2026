@@ -26,8 +26,8 @@ const newSetNames: Record<string, string> = {
 };
 
 export const setKey = (id: string) => id.toUpperCase().replaceAll('-', '');
-const numberKey = (value: string | null | undefined) =>
-  (value ?? '').normalize('NFKC').split('/')[0].trim().toUpperCase().replace(/^0+(?=\d+$)/, '');
+const numberKey = (value: string | number | null | undefined) =>
+  String(value ?? '').normalize('NFKC').split('/')[0].trim().toUpperCase().replace(/^0+(?=\d+$)/, '');
 export const fold = (value: string | null | undefined) =>
   (value ?? '').normalize('NFKD').replace(/\p{Mark}/gu, '').toLowerCase().trim();
 const tokens = (query: string) => fold(query).split(/\s+/).filter(Boolean);
@@ -105,9 +105,13 @@ export function cardNumber({card, local}: ChecklistEntry, set: CatalogSet) {
   return '#' + card.localId;
 }
 
+export function checklistEntry(card: SetCard, set: CatalogSet): ChecklistEntry {
+  return {card, local: localCards(set)?.get(numberKey(card.localId))};
+}
+
 export function setEntries(set: SetDetail) {
   const local = localCards(set);
-  const entries: ChecklistEntry[] = set.cards.filter(validCard).map(card => ({ card, local: local?.get(numberKey(card.localId)) }));
+  const entries: ChecklistEntry[] = set.cards.filter(validCard).map(card => checklistEntry(card, set));
   const listed = new Set(entries.map(({card}) => numberKey(card.localId)));
   for (const [key, card] of local ?? []) {
     if (!listed.has(key)) entries.push({

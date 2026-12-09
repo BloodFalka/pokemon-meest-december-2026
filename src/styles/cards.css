@@ -1,0 +1,85 @@
+.card-search-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(155px, 25%);
+  align-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 200px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--catalog-hero);
+  box-shadow: 0 9px 26px color-mix(in srgb, var(--shadow-color), transparent 65%);
+}
+.card-search-content { z-index: 1; padding: clamp(18px, 4vw, 42px); }
+.card-search-content h1 { font-size: clamp(2rem, 5.5vw, 3.65rem); }
+.card-search-form { display: flex; gap: 7px; margin-top: 17px; max-width: 640px; }
+.card-search-form .search { background: var(--surface); }
+.card-search-form button {
+  min-height: 47px;
+  padding: 0 17px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--strong-fill);
+  color: var(--on-strong);
+  font-weight: 760;
+}
+.card-search-form button:hover { border-color: var(--indigo); }
+.card-search-art { display: grid; place-items: center; padding-right: 16px; pointer-events: none; }
+.card-search-art img {
+  grid-area: 1 / 1;
+  width: clamp(75px, 10vw, 111px);
+  height: auto;
+  border-radius: 5% / 4%;
+  transform: translateX(-27%) rotate(-15deg);
+  box-shadow: 0 12px 22px #21151f68;
+}
+.card-search-art img + img { transform: translate(23%, 4%) rotate(11deg); }
+.card-search-tools { display: flex; align-items: center; gap: 8px; margin-block: 16px; }
+.card-search-tools .wishlist-launch { margin-inline-start: auto; }
+.card-results-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 20px 0 9px;
+}
+.card-results-heading h2 { margin: 0; font-size: clamp(1.1rem, 2.2vw, 1.35rem); line-height: 1.1; }
+.card-results-heading p { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--quiet); font-size: .85rem; }
+.card-results-heading time { border: 1px solid var(--line); border-radius: 7px; padding: 2px 6px; font-weight: 750; }
+.card-search-empty { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.card-search-empty p { margin: 0 0 5px; }
+.card-result-set {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-top: 7px;
+  color: var(--indigo-dark);
+  font-size: .75rem;
+  line-height: 1.24;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.card-result-set:hover span { text-decoration: underline; }
+.card-result-set abbr {
+  flex: none;
+  padding: 2px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--quiet);
+  text-decoration: none;
+  font-weight: 750;
+}
+@media (max-width: 640px) {
+  .card-search-hero { display: block; min-height: 0; }
+  .card-search-content { position: relative; }
+  .card-search-content h1 { padding-right: 48px; }
+  .card-search-art { position: absolute; top: 0; right: -15px; bottom: 53%; padding: 0; opacity: .64; }
+  .card-search-art img { width: 53px; }
+  .card-search-form { margin-top: 14px; }
+  .card-search-form button { padding-inline: 10px; font-size: .82rem; }
+  .card-search-tools { flex-wrap: wrap; }
+  .card-search-tools .sets-select { flex: 1 1 42%; min-width: 0; }
+  .card-search-tools .sets-select select { font-size: 1rem; }
+}

@@ -78,14 +78,15 @@ function AccessForm({returnPath}: {returnPath: string}) {
             value={email} onChange={event => setEmail(event.currentTarget.value)} required /></label>
           <div className="account-password-field"><label htmlFor="account-password">Пароль</label><span className="account-password">
             <input id="account-password" name="password" type={passwordType} autoComplete={registering ? 'new-password' : 'current-password'}
-              minLength={registering ? 12 : undefined} maxLength={128} aria-describedby={registering ? 'account-password-hint' : undefined} required />
+              minLength={registering ? 8 : undefined}
+              pattern={registering ? String.raw`(?=.*\p{Ll})(?=.*\p{Lu})(?=.*\p{Nd})(?=.*[\p{P}\p{S}]).*` : undefined} maxLength={128} aria-describedby={registering ? 'account-password-hint' : undefined} required />
             <button type="button" aria-pressed={showPasswords} aria-label={showPasswords ? 'Приховати пароль' : 'Показати пароль'}
               onClick={() => setShowPasswords(!showPasswords)}><svg viewBox="0 0 24 24" width="20" height="20" fill="none"
                 stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
               <path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6-10-6-10-6Z" /><circle cx="12" cy="12" r="2.5" />
               {showPasswords && <path d="m4 3 16 18" />}
             </svg></button>
-          </span>{registering && <small id="account-password-hint">Щонайменше 12 символів</small>}</div>
+          </span>{registering && <small id="account-password-hint">Від 8 символів, мала й велика літера, цифра та спецсимвол.</small>}</div>
           {registering && <label>Повтори пароль<input name="confirmation" type={passwordType} autoComplete="new-password" maxLength={128} required /></label>}
           {error && <p className="account-error" role="alert">{error}</p>}
           <button className="account-primary" type="submit" disabled={saving}>

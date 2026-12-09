@@ -9,7 +9,7 @@ export function useLocationHash() {
   return useSyncExternalStore(subscribe, () => location.hash);
 }
 
-export function route(page: 'purchases' | 'sets', hash: string, query: Record<string, string> = {}) {
+export function route(page: 'purchases' | 'sets' | 'cards', hash: string, query: Record<string, string> = {}) {
   const params = new URLSearchParams(query).toString();
-  return import.meta.env.BASE_URL + (page === 'sets' ? 'sets.html' : '') + (params ? '?' + params : '') + hash;
+  return import.meta.env.BASE_URL + (page + '.html') + (params ? '?' + params : '') + hash;
 }

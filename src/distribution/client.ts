@@ -2,7 +2,7 @@ import { collectorService } from '../data/service';
 import type { Action, Board } from './models';
 
 const endpoint = collectorService + '/distribution';
-const publicCatalog = 'https://bloodfalka.github.io/pokemon-meest-december-2026/';
+const publicCatalog = 'https://bloodfalka.github.io/pokemon-meest-december-2026/purchases.html';
 
 export function editLink(shareKey: string) {
   return publicCatalog + '#shared=' + shareKey;

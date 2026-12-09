@@ -9,6 +9,9 @@ export default defineConfig(({mode}) => ({
       target: loadEnv(mode, process.cwd()).VITE_ACCOUNT_PROXY_TARGET || 'https://pokemon-meest-shared.abiboblf.chatgpt.site',
       changeOrigin: true,
       configure(proxy) { proxy.on('proxyReq', request => request.removeHeader('origin')); },
+    }, '^/catalog/cards': {
+      target: loadEnv(mode, process.cwd()).VITE_CARDS_PROXY_TARGET || 'https://pokemon-meest-shared.abiboblf.chatgpt.site',
+      changeOrigin: true,
     }},
   },
   base: '/pokemon-meest-december-2026/',
@@ -16,7 +19,9 @@ export default defineConfig(({mode}) => ({
   build: {
     rolldownOptions: {
       input: {
-        purchases: fileURLToPath(new URL('./index.html', import.meta.url)),
+        home: fileURLToPath(new URL('./index.html', import.meta.url)),
+        purchases: fileURLToPath(new URL('./purchases.html', import.meta.url)),
+        cards: fileURLToPath(new URL('./cards.html', import.meta.url)),
         sets: fileURLToPath(new URL('./sets.html', import.meta.url)),
         account: fileURLToPath(new URL('./account.html', import.meta.url)),
       },

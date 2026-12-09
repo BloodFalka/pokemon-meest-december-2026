@@ -59,7 +59,8 @@ export const useCardBusy = (key: string) => useSyncExternalStore(subscribe, () =
 const messages: Record<string, string> = {
   invalid_email: 'Перевір адресу електронної пошти.',
   invalid_nickname: 'Нікнейм має містити від 2 до 32 символів.',
-  invalid_password: 'Пароль має містити від 12 до 128 символів.',
+  invalid_password: 'Введи пароль до 128 символів.',
+  weak_password: 'Пароль має містити від 8 символів, малу й велику літеру, цифру та спецсимвол.',
   password_mismatch: 'Паролі не збігаються.',
   invalid_credentials: 'Неправильний імейл або пароль.',
   email_in_use: 'На цей імейл уже є акаунт. Спробуй увійти.',
