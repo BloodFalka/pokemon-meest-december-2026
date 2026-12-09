@@ -5,7 +5,7 @@ const obstructionSelector =
 const editableSelector =
   'textarea, select, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"])'
 
-export function useNavigationVisibility(pathname: string) {
+export function useNavigationVisibility(pathname?: string) {
   const [hidden, setHidden] = useState(false)
   const [compact, setCompact] = useState(false)
   const resetRef = useRef<() => void>(() => {})

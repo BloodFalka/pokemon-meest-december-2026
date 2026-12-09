@@ -9,9 +9,9 @@ export function accountLink() {
   return base + 'account.html#' + new URLSearchParams({return: returnPath});
 }
 
-export function accountReturn() {
+export function accountReturn(hash: string) {
   const base = import.meta.env.BASE_URL;
-  const value = new URLSearchParams(location.hash.slice(1)).get('return');
+  const value = new URLSearchParams(hash.slice(1)).get('return');
   if (!value || !value.startsWith('/') || /^\/[\\/]/.test(value)) return setsHome();
   const url = new URL(value, location.origin);
   const allowed = [base, ...['index.html', 'sets.html', 'cards.html', 'purchases.html'].map(page => base + page)];

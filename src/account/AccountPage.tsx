@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Header } from '../app/Shell';
+import { route, useLocationHash } from '../app/navigation';
 import { cardPhotos } from '../data/card-photos';
 import { CardThumbnail } from '../viewer/CardThumbnail';
 import { SavedCardDetails, WishButton } from '../wishlist/Wishlist';
@@ -13,6 +14,11 @@ import { CollectionScanner } from './scan/CollectionScanner';
 import type { CollectorUser, SavedCard } from './store';
 
 const art = ['139/103', '132/103', '164/103'].map(number => cardPhotos['M6a ' + number]);
+const profileLinks = [
+  {view: 'cards', label: 'Покупки', path: 'M3 8.5 12 4l9 4.5v9L12 22l-9-4.5v-9Zm0 0 9 4.5 9-4.5M12 13v9M7.5 6.25l9 4.5'},
+  {view: 'binder', label: 'Альбом', path: 'M12 6C9.5 4.5 7.5 4 3 4v14c4 0 6.5.5 9 2m0-14c2.5-1.5 4.5-2 9-2v14c-4 0-6.5.5-9 2m0-14v14M6 9h3m6 0h3'},
+  {view: 'lots', label: 'Лоти Mercari', path: 'M5 8h14l2 12H3L5 8Zm4 0V6a3 3 0 1 1 6 0v2'},
+];
 type Mode = 'login' | 'register';
 
 function AccountArt() {
@@ -101,7 +107,23 @@ function AccessForm({returnPath}: {returnPath: string}) {
   </div>;
 }
 
-function Profile({user, cards}: {user: CollectorUser; cards: ReadonlyMap<string, SavedCard>}) {
+function ProfileLinks({returnPath}: {returnPath: string}) {
+  const {hash} = new URL(returnPath, location.origin);
+  return <nav className="profile-links" aria-label="Покупки й альбом">
+    {profileLinks.map(({view, label, path}) => <a className="profile-link" key={view}
+      href={route('purchases', hash, view === 'cards' ? {} : {view})}>
+      <span className="profile-link-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.65"
+          strokeLinecap="round" strokeLinejoin="round"><path d={path} /></svg>
+      </span>
+      <span>{label}</span>
+      <svg className="profile-link-arrow" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor"
+        strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4" /></svg>
+    </a>)}
+  </nav>;
+}
+
+function Profile({user, cards, returnPath}: {user: CollectorUser; cards: ReadonlyMap<string, SavedCard>; returnPath: string}) {
   const [view, setView] = useState<'collection' | 'favorites'>('collection');
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState('');
@@ -132,6 +154,7 @@ function Profile({user, cards}: {user: CollectorUser; cards: ReadonlyMap<string,
       </dl>
     </section>
     {error && <p className="account-error" role="alert">{error}</p>}
+    <ProfileLinks returnPath={returnPath} />
     <CollectorNotice />
     <CollectionScanner />
     <ThemePicker />
@@ -160,12 +183,13 @@ function Profile({user, cards}: {user: CollectorUser; cards: ReadonlyMap<string,
 
 export function AccountPage() {
   const {status, user, cards} = useAccount();
-  const returnPath = accountReturn();
+  const returnPath = accountReturn(useLocationHash());
   return <>
     <Header account={false} />
     <main className="shell account-main">
       {status === 'guest' ? <div className="account-guest-layout"><AccessForm returnPath={returnPath} /><ThemePicker /></div>
-        : status === 'ready' && user ? <><a className="account-back" href={returnPath}>До каталогу</a><Profile user={user} cards={cards} /></>
+        : status === 'ready' && user ? <><a className="account-back" href={returnPath}>До каталогу</a>
+          <Profile user={user} cards={cards} returnPath={returnPath} /></>
           : <section className="account-loading" aria-label="Акаунт">
             {status === 'loading' && <p role="status">Завантажую акаунт…</p>}
             <CollectorNotice /><a href={returnPath}>До каталогу</a>

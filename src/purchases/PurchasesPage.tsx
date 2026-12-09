@@ -70,16 +70,6 @@ export function PurchasesPage() {
     return () => window.removeEventListener('popstate', onPopstate);
   }, []);
 
-  function selectView(next: View) {
-    if (next === view) { jumpToCatalog(); return; }
-    const url = new URL(location.href);
-    if (next === 'cards') url.searchParams.delete('view');
-    else url.searchParams.set('view', next);
-    history.pushState(history.state, '', url);
-    setView(next);
-    window.requestAnimationFrame(jumpToCatalog);
-  }
-
   function jumpToCatalog() {
     controls.current?.focus({preventScroll: true});
     controls.current?.scrollIntoView({block: 'start'});
@@ -113,7 +103,7 @@ export function PurchasesPage() {
         <ExternalLink href="https://www.30th.pokemon-card.com/product/m6a">Каталог Pokémon</ExternalLink>
         <ExternalLink href="https://jp.mercari.com/">Фото Mercari</ExternalLink>
       </Footer>
-      <BottomNav active={view} hash={hash} onView={selectView} />
+      <BottomNav hash={hash} />
     </>
   );
 }
