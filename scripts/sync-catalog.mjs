@@ -402,13 +402,13 @@ const maxImageBytes = 5 * 1024 * 1024;
 const maxUploadBytes = 7 * 1024 * 1024;
 const maxWorkerUploadBytes = 1024 * 1024;
 
-async function readImage(url) {
+async function readImage(url, timeout = 18000) {
   for (let attempt = 0; attempt < 3; attempt++) {
     let delay = 700 * 2 ** attempt;
     let reason = 'network';
     try {
       const response = await fetch(url, {
-        signal: AbortSignal.timeout(18000),
+        signal: AbortSignal.timeout(timeout),
         headers: {'user-agent': 'PokiCollectorCatalogMirror/1.0'},
       });
       if (response.status === 404 || response.status === 410) {
@@ -493,43 +493,74 @@ async function waitForMediaOrigin(origin) {
 
 async function copyMedia(origin, copyPrevious) {
   if (copyPrevious) await waitForMediaOrigin(origin);
+  const shards = Number(process.env.CATALOG_R2_COPY_SHARDS ?? 1);
+  const shard = Number(process.env.CATALOG_R2_COPY_SHARD ?? 0);
+  if (!Number.isSafeInteger(shards) || shards < 1 || !Number.isSafeInteger(shard) || shard < 0 || shard >= shards) {
+    throw new Error('Invalid R2 copy shard');
+  }
+  const owns = key => shards === 1 || createHash('sha256').update(key).digest().readUInt32BE(0) % shards === shard;
   const root = new URL('../public/photos/', import.meta.url);
-  const [paths, previous, current, photos] = await Promise.all([
-    readdir(root, {recursive: true}),
+  const [paths, source, current, photos] = await Promise.all([
+    shard === 0 ? readdir(root, {recursive: true}) : [],
     copyPrevious ? listMedia(backend) : new Map(),
     copyPrevious ? listMedia(origin) : new Map(),
-    listMedia(origin, {photos: true}),
+    shard === 0 ? listMedia(origin, {photos: true}) : new Map(),
   ]);
+  const previous = new Map([...source].filter(([key]) => owns(key)));
   const pending = [...previous].filter(([key, file]) => {
     const target = current.get(key);
     return target?.size !== file.size || (file.etag && target.etag !== file.etag);
   }).map(([key, file]) => ({key, read: async () => {
-    const bytes = await readImage(backend + '/media/' + key);
+    const bytes = await readImage(backend + '/media/' + key, 30000);
     if (bytes?.length !== file.size) throw new Error('Source image missing or size changed: ' + key);
     return bytes;
   }}));
   const jobs = pending.concat(paths.filter(path => path.endsWith('.webp')).sort()
     .map(path => ({key: 'photos/' + path, read: () => readFile(new URL(path, root))})));
   const expected = new Map();
-  console.log(previous.size + ' existing mirror objects, ' + pending.length + ' to copy; ' + (jobs.length - pending.length) + ' repository photos');
+  console.log('Shard ' + shard + ' of ' + shards + ': ' + previous.size + ' existing mirror objects, ' + pending.length + ' to copy; ' + (jobs.length - pending.length) + ' repository photos');
   let batches = 0;
   let copied = 0;
-  await across(group(jobs, 16), 4, async batch => {
-    const files = await Promise.all(batch.map(async ({key, read}) => {
-      const bytes = await read();
-      const etag = createHash('md5').update(bytes).digest('hex');
-      expected.set(key, {size: bytes.length, etag});
-      if (photos.get(key)?.etag === etag) return;
-      return {...uploadEntry(key, bytes), md5: etag};
-    }));
-    const changes = files.filter(Boolean);
-    await uploadImages(changes, origin);
-    copied += changes.length;
-    if (++batches % 150 === 0) console.log('Copied and checked during upload:', copied);
-  });
+  let retry = new Map();
+  const failure = (job, error) => {
+    retry.set(job.key, job);
+    if (retry.size <= 8) console.error(job.key + ': ' + error.message);
+  };
+  async function copyBatches(input) {
+    await across(group(input, 12), 4, async batch => {
+      const files = await Promise.all(batch.map(async job => {
+        try {
+          const {key} = job;
+          const bytes = await job.read();
+          const etag = createHash('md5').update(bytes).digest('hex');
+          expected.set(key, {size: bytes.length, etag});
+          if (photos.get(key)?.etag === etag) return;
+          return {job, entry: {...uploadEntry(key, bytes), md5: etag}};
+        } catch (error) {
+          failure(job, error);
+        }
+      }));
+      const changes = files.filter(Boolean);
+      try {
+        await uploadImages(changes.map(change => change.entry), origin);
+        copied += changes.length;
+      } catch (error) {
+        for (const {job} of changes) failure(job, error);
+      }
+      if (++batches % 80 === 0) console.log('Copied and checked during upload:', copied, 'to retry:', retry.size);
+    });
+  }
+  await copyBatches(jobs);
+  for (let pass = 0; retry.size && pass < 2; pass++) {
+    const outstanding = [...retry.values()];
+    retry = new Map();
+    await pause(5000);
+    await copyBatches(outstanding);
+  }
+  if (retry.size) throw new Error(retry.size + ' objects still need copying on the next run');
   const [verifiedCatalog, verifiedPhotos] = await Promise.all([
     copyPrevious ? listMedia(origin) : current,
-    listMedia(origin, {photos: true}),
+    shard === 0 ? listMedia(origin, {photos: true}) : photos,
   ]);
   for (const [key, file] of expected) {
     const verified = (key.startsWith('photos/') ? verifiedPhotos : verifiedCatalog).get(key);

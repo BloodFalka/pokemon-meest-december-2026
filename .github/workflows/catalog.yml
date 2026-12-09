@@ -45,6 +45,7 @@ jobs:
 
   images:
     needs: metadata
+    if: vars.CATALOG_R2_COPY_SOURCE == 'false'
     concurrency:
       group: catalog-mirror
       cancel-in-progress: false
@@ -63,7 +64,32 @@ jobs:
         env:
           CATALOG_IMAGE_BATCH: ${{ inputs.image_batch || 6000 }}
           CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN || 'https://one-last-dep-media.poki-collector.workers.dev' }}
-          CATALOG_R2_COPY_SOURCE: ${{ vars.CATALOG_R2_COPY_SOURCE || 'true' }}
+
+  media-migration:
+    if: vars.CATALOG_R2_COPY_SOURCE != 'false' && (github.event_name != 'workflow_dispatch' || inputs.image_batch != 0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    concurrency:
+      group: catalog-media-copy-${{ matrix.shard }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - run: node scripts/sync-catalog.mjs images
+        env:
+          CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN || 'https://one-last-dep-media.poki-collector.workers.dev' }}
+          CATALOG_R2_COPY_SOURCE: 'true'
+          CATALOG_R2_COPY_SHARDS: '8'
+          CATALOG_R2_COPY_SHARD: ${{ matrix.shard }}
 
   inventory:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.image_batch == 0)
