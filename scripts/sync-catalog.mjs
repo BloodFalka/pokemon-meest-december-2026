@@ -122,7 +122,12 @@ function matchName(value) {
   return String(value ?? '').normalize('NFKC').toLowerCase().replace(/[\p{Punctuation}\s]/gu, '');
 }
 
-function referenceSets(index) {
+function referenceSets(index, source) {
+  const titleCount = new Map();
+  for (const set of source) {
+    const name = matchName(set.name);
+    titleCount.set(name, (titleCount.get(name) ?? 0) + 1);
+  }
   const codes = new Map(index.map(set => [set.id.toUpperCase(), set]));
   const names = new Map();
   for (const set of index) {
@@ -136,10 +141,11 @@ function referenceSets(index) {
   return set => {
     const code = codes.get(set.id.toUpperCase());
     if (code) return code;
-    const matches = (names.get(matchName(set.name)) ?? []).filter(
-      reference => reference.cardCount.total === set.cardCount?.total
-    );
-    return matches.length === 1 ? matches[0] : undefined;
+    const title = matchName(set.name);
+    const matches = names.get(title) ?? [];
+    if (matches.length === 1 && titleCount.get(title) === 1) return matches[0];
+    const sameCount = matches.filter(reference => reference.cardCount.total === set.cardCount?.total);
+    return sameCount.length === 1 && titleCount.get(title) === 1 ? sameCount[0] : undefined;
   };
 }
 
@@ -175,8 +181,8 @@ async function metadata() {
       console.warn(language + ': reference art unavailable: ' + error.message);
     });
     const korean = language === 'ko' ? corpus : undefined;
-    const referenceFor = referenceSets(corpus?.index ?? []);
     const source = korean?.index ?? await sourceIndex(language);
+    const referenceFor = referenceSets(corpus?.index ?? [], source);
     const index = source.map(set => {
       const replacement = referenceFor(set);
       return replacement && !korean

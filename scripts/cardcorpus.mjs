@@ -53,7 +53,10 @@ export async function cardCorpusCatalog(load, catalog) {
     const set = await load(corpus + 'sets/' + source + '.json', {headers});
     if (!Array.isArray(set.cards)) throw new Error('Invalid ' + catalog + ' checklist ' + id);
     const cards = set.cards.map(card => {
-      const imageId = card.picture?.front?.image;
+      const variants = card.variants ?? [];
+      const imageId = card.picture?.front?.image
+        ?? variants.find(variant => variant.id === card.defaultVariant)?.picture?.front?.image
+        ?? variants.find(variant => variant.picture?.front?.image)?.picture?.front.image;
       return {
         id: id + '-' + card.id,
         localId: card.number?.short ?? card.id,
