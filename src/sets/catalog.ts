@@ -1,5 +1,6 @@
 import { collection } from '../data/collection';
 import { cardPhotos } from '../data/card-photos';
+import { catalogSetDestination, omittedCatalogSet } from '../data/catalog-set-aliases';
 import { photoKey, publicAsset } from '../data/format';
 import { setNamesJa } from '../data/set-names-ja';
 import { setReleases } from '../data/set-releases';
@@ -47,8 +48,9 @@ export function readSetRoute(search: string) {
   const params = new URLSearchParams(search);
   const lang = params.get('lang') ?? '';
   const language: Language = lang === 'zh' || Object.hasOwn(languageLabels, lang) ? lang as Language : 'ja';
-  const requestedSet = params.get('set') ?? '';
-  const setId = language !== 'zh' && /^[a-z0-9][a-z0-9_+.-]{0,63}$/i.test(requestedSet) ? requestedSet : '';
+  const requestedSet = catalogSetDestination(language, params.get('set') ?? '');
+  const setId = language !== 'zh' && /^[a-z0-9][a-z0-9_+.-]{0,63}$/i.test(requestedSet)
+    && !omittedCatalogSet(language, requestedSet) ? requestedSet : '';
   const languageGroup = language === 'zh-cn' || language === 'zh-tw' ? 'zh' : language;
   return { language, setId, languageGroup };
 }

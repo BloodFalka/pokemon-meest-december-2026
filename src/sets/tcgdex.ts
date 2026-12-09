@@ -1,4 +1,5 @@
 import { collectorService } from '../data/service';
+import { omittedCatalogSet } from '../data/catalog-set-aliases';
 import { setReleases } from '../data/set-releases';
 import { mergeRelease, purchases, setKey } from './catalog';
 import type { CatalogSet, Edition, SetDetail, SetResults, SetSummary, SupplementalRelease } from './models';
@@ -58,8 +59,9 @@ function isDetail(value: unknown): value is Omit<SetDetail, 'lang'> {
   return isSummary(value) && 'cards' in value && Array.isArray(value.cards);
 }
 
-function fetchIndex(lang: Edition, signal: AbortSignal) {
-  return cached(lang, () => request(lang + '/sets', signal), isIndex);
+async function fetchIndex(lang: Edition, signal: AbortSignal) {
+  const sets = await cached(lang, () => request(lang + '/sets', signal), isIndex);
+  return sets.filter(set => !omittedCatalogSet(lang, set.id));
 }
 
 export async function loadIndex(language: Edition | 'zh', signal: AbortSignal): Promise<SetResults> {
@@ -72,7 +74,7 @@ export async function loadIndex(language: Edition | 'zh', signal: AbortSignal): 
       ...Object.values(setReleases), ...purchases.values(),
     ];
     for (const entry of supplemental) {
-      if (listed.has(setKey(entry.id))) continue;
+      if (listed.has(setKey(entry.id)) || omittedCatalogSet('ja', entry.id)) continue;
       sets.push({...entry, lang: 'ja', name: entry.name ?? entry.id});
       listed.add(setKey(entry.id));
     }

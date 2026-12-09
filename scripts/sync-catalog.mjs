@@ -3,6 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { setTimeout as pause } from 'node:timers/promises';
 import { applyCardCorpusPrices, cardCorpusCatalog, cardCorpusMarketProducts, cardCorpusPrices } from './cardcorpus.mjs';
 import { extraReferenceSetIds, normalReferenceName, referenceAliases, referenceCardKey } from './catalog-reference.mjs';
+import { catalogChecklistStats, matchingSourceSummary, prepareCatalogSets } from './catalog-repairs.mjs';
 import { pocketSetLogo, restorePocketArt } from './pocket-reference.mjs';
 import { restoreEnglishCardArt, restoreEnglishSetArt } from './tcgdex-recover-art.mjs';
 import { setReleases } from '../src/data/set-releases.ts';
@@ -241,7 +242,7 @@ async function metadata() {
       console.warn(language + ': reference art unavailable: ' + error.message);
     });
     const korean = language === 'ko' ? corpus : undefined;
-    const source = korean?.index ?? await sourceIndex(language);
+    const {index: source, restored} = prepareCatalogSets(language, korean?.index ?? await sourceIndex(language), corpus?.index ?? []);
     const referenceFor = referenceSets(corpus?.index ?? [], source, language);
     const byId = new Map(source.map(set => [set.id, set]));
     const index = source.map(original => {
@@ -252,19 +253,20 @@ async function metadata() {
         ? {...set, referenceLogo, referenceSymbol: replacement?.symbol} : set;
     });
     const previous = await readSnapshot(language, '', true);
-    const old = new Map((previous ?? []).map(({hasChecklist, coverPreview, ...set}) => [set.id, {summary: JSON.stringify(set), hasChecklist, coverPreview}]));
+    const old = new Map((previous ?? []).map(set => [set.id, set]));
     const newest = [...index].sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '')).slice(0, 8);
     const recent = new Set(newest.map(({id}) => id));
     const full = !previous || ['push', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME) || new Date().getUTCDay() === 0;
-    const targets = new Set(index.filter(set => full || recent.has(set.id) || old.get(set.id)?.summary !== JSON.stringify(set)).map(set => set.id));
+    const targets = new Set(index.filter(set => full || recent.has(set.id) || !old.has(set.id)
+      || matchingSourceSummary(old.get(set.id)) !== matchingSourceSummary(set)).map(set => set.id));
     const extraIds = extraReferenceSetIds[language] ?? {};
     const corpusById = new Map((corpus?.index ?? []).map(set => [set.id, set]));
-    const priceSources = set => [(korean ? set : referenceFor(set))?.sourceId,
+    const priceSources = set => [(restored.get(set.id) ?? (korean ? set : referenceFor(set)))?.sourceId,
       ...(extraIds[set.id] ?? []).map(id => corpusById.get(id)?.sourceId)];
     const prices = await cardCorpusPrices(json, index.flatMap(priceSources));
     let written = 0;
     let priceWrites = 0;
-    let withoutChecklist = 0;
+    const withoutChecklist = [];
     let withReferenceArt = 0;
     let withRarity = 0;
     const checks = new Map();
@@ -282,10 +284,12 @@ async function metadata() {
           return;
         }
         const release = language === 'ja' ? Object.values(setReleases).find(item => normalId(item.id) === normalId(id)) : undefined;
-        const set = korean ? await korean.detail(id)
+        const recovered = restored.get(id);
+        const set = recovered || korean ? await corpus.detail(recovered?.id ?? id)
           : await json(upstream + language + '/sets/' + encodeURIComponent(id), {}, {optional: true});
-        let detail = mergeSupplement(set, release);
-        const reference = !korean ? referenceFor(summary) : undefined;
+        if (recovered && !set?.cards?.length) throw new Error('Empty CardCorpus repair for ' + language + '/' + id);
+        let detail = mergeSupplement(set ? {...set, id} : set, release);
+        const reference = !korean && !recovered ? referenceFor(summary) : undefined;
         if (language === 'en') detail = restoreEnglishCardArt(detail);
         if (corpus && reference && Array.isArray(detail?.cards)) {
           try {
@@ -313,18 +317,23 @@ async function metadata() {
               : card)};
           }
         }
+        if (!detail?.cards?.length && old.get(id)?.hasChecklist) {
+          const saved = await readSnapshot(language, id, true);
+          if (saved?.cards?.length) detail = saved;
+        }
         withReferenceArt += detail?.cards?.filter(card => card.photo?.startsWith('https://img.cardcorpus.com/')).length ?? 0;
         withRarity += detail?.cards?.filter(card => card.rarity).length ?? 0;
-        const hasChecklist = !!detail?.cards?.length;
-        checks.set(id, hasChecklist);
-        if (!hasChecklist) withoutChecklist++;
+        const count = detail?.cards?.length ?? 0;
+        checks.set(id, {count});
+        if (!count) withoutChecklist.push(id);
         if (Array.isArray(detail?.cards)) {
           const preview = detail.cards.find(card => card.photoThumb || card.photo || card.image?.startsWith('https://assets.tcgdex.net/'));
           const coverPreview = preview?.photoThumb || preview?.photo || (preview?.image ? preview.image + '/low.webp' : undefined)
             || (language === 'en' ? englishCoverPreviews.get(id) : undefined);
           previews.set(id, coverPreview);
           const withMarketProducts = await addMarketProducts(detail);
-          snapshots.set(id, {...applyCardCorpusPrices(withMarketProducts, prices), id, coverPreview, logo: summary.logo ?? detail.logo, symbol: summary.symbol ?? detail.symbol,
+          snapshots.set(id, {...applyCardCorpusPrices(withMarketProducts, prices), id, coverPreview,
+            cardCount: {...detail.cardCount, total: count}, logo: summary.logo ?? detail.logo, symbol: summary.symbol ?? detail.symbol,
             referenceLogo: summary.referenceLogo, referenceSymbol: summary.referenceSymbol});
         }
       });
@@ -335,14 +344,15 @@ async function metadata() {
       }
     }
     const published = index.map(set => ({...set,
-      hasChecklist: checks.get(set.id) ?? old.get(set.id)?.hasChecklist,
+      ...catalogChecklistStats(set, checks.get(set.id), old.get(set.id)),
       coverPreview: previews.get(set.id) ?? old.get(set.id)?.coverPreview
         ?? (language === 'en' ? englishCoverPreviews.get(set.id) : undefined),
     }));
     await write('/catalog/import', {language, index: published});
     totalPriceWrites += priceWrites;
-    console.log(language + ': ' + index.length + ' sets, ' + written + ' checklists updated, ' + withoutChecklist + ' unavailable, '
+    console.log(language + ': ' + index.length + ' sets, ' + written + ' checklists updated, ' + withoutChecklist.length + ' unavailable, '
       + withReferenceArt + ' cards with CardCorpus scans, ' + withRarity + ' with rarity data, ' + priceWrites + ' historical prices inserted or corrected');
+    if (withoutChecklist.length) console.log(language + ' unavailable checklists: ' + withoutChecklist.join(', '));
   }
   const after = await measure();
   if (Number.isSafeInteger(after.databaseBytes)) console.log('D1 after catalog import: ' + after.databaseBytes + ' bytes; price rows changed: ' + totalPriceWrites);
