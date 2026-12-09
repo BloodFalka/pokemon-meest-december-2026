@@ -8,6 +8,7 @@ import { useModalScroll } from './useModalScroll';
 
 const openContext = createContext<(request: PhotoRequest) => void>(() => {});
 const initial: ViewerState = { label: '', card: false, face: 'back', photoState: 'idle' };
+const cardBack = publicAsset('./photos/pokemon-card-back-ja.webp');
 
 export const useOpenPhoto = () => useContext(openContext);
 
@@ -17,6 +18,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const stage = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const neighbor = useRef<HTMLDivElement>(null);
+  const neighborTurn = useRef<HTMLDivElement>(null);
   const neighborImage = useRef<HTMLImageElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const turn = useRef<HTMLDivElement>(null);
@@ -27,11 +29,11 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const sync = useModalScroll();
 
   useLayoutEffect(() => {
-    if (!dialog.current || !stage.current || !frame.current || !neighbor.current || !neighborImage.current || !surface.current || !turn.current
+    if (!dialog.current || !stage.current || !frame.current || !neighbor.current || !neighborTurn.current || !neighborImage.current || !surface.current || !turn.current
       || !preview.current || !image.current || !form.current) return;
     const motion = connectPhotoMotion({
       dialog: dialog.current, stage: stage.current, frame: frame.current, surface: surface.current,
-      neighbor: neighbor.current, neighborImage: neighborImage.current,
+      neighbor: neighbor.current, neighborTurn: neighborTurn.current, neighborImage: neighborImage.current,
       turn: turn.current, preview: preview.current, image: image.current, form: form.current,
     }, setState, sync);
     motionRef.current = motion;
@@ -60,7 +62,14 @@ export function PhotoViewer({children}: {children: ReactNode}) {
         </div>
         <div ref={stage} className="photo-stage" aria-busy={loading}>
           <div ref={neighbor} className="photo-neighbor" hidden aria-hidden="true">
-            <img ref={neighborImage} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer" />
+            <div ref={neighborTurn} className="photo-turn photo-neighbor-turn">
+              <div className="photo-face photo-face-back">
+                <img src={cardBack} alt="" draggable={false} width="400" height="559" />
+              </div>
+              <div className="photo-face photo-face-front">
+                <img ref={neighborImage} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer" />
+              </div>
+            </div>
           </div>
           <div ref={frame} className="photo-frame" tabIndex={card ? 0 : -1} role={card ? 'button' : undefined}
             aria-label={card ? 'Перевернути карту' : undefined}
@@ -68,7 +77,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
             <div ref={surface} className="photo-surface">
               <div ref={turn} className="photo-turn">
                 <div className="photo-face photo-face-back" aria-hidden="true">
-                  <img src={publicAsset('./photos/pokemon-card-back-ja.webp')} alt="" draggable={false} width="400" height="559" />
+                  <img src={cardBack} alt="" draggable={false} width="400" height="559" />
                 </div>
                 <div className="photo-face photo-face-front">
                   <img ref={preview} className="photo-preview" alt="" aria-hidden="true" draggable={false} />

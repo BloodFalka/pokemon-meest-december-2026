@@ -131,22 +131,11 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   translate: -50% -50%;
   width: var(--photo-card-width);
   aspect-ratio: 63 / 88;
-  border-radius: 5.5% / 4%;
-  background: var(--photo-panel) url('/photos/pokemon-card-back-ja.webp') center / cover no-repeat;
-  box-shadow: 0 18px 42px var(--shadow-color), 0 0 0 1px var(--photo-line);
-  overflow: hidden;
+  perspective: 1420px;
   pointer-events: none;
 }
-.photo-neighbor img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.photo-neighbor img:not([src]) { display: none; }
-.photo-neighbor::after {
-  position: absolute;
-  inset: 0;
-  content: '';
-  background: linear-gradient(117deg, transparent 19%, var(--on-photo) 46%, transparent 70%) var(--carousel-light, 50%) 50% / 220% 100%;
-  mix-blend-mode: screen;
-  opacity: var(--carousel-glint, 0);
-}
+#photo-dialog.is-card .photo-neighbor[data-photo-face="front"] .photo-neighbor-turn { transform: rotateY(180deg); }
+#photo-dialog.is-card .photo-neighbor img:not([src]) { display: none; }
 .photo-stage[data-photo-carousel] :is(.photo-frame, .photo-neighbor) { will-change: transform; }
 .photo-frame {
   display: grid;
@@ -271,6 +260,11 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   mix-blend-mode: screen;
   opacity: var(--glare-opacity, .08);
 }
+#photo-dialog.is-card .photo-neighbor .photo-face-front::after {
+  background: linear-gradient(117deg, transparent 19%, var(--on-photo) 46%, transparent 70%) var(--carousel-light, 50%) 50% / 220% 100%;
+  mask-image: none;
+  opacity: var(--carousel-glint, 0);
+}
 .photo-toolbar {
   width: min(100%, 900px);
   min-height: 24px;
@@ -333,5 +327,5 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   #photo-dialog.is-card .photo-surface { transform: none; will-change: auto; }
   #photo-dialog.is-card .photo-surface[data-photo-state="ready"] #large-photo { animation: none; }
   .photo-stage[data-photo-carousel]::before { display: none; }
-  .photo-neighbor::after { display: none; }
+  #photo-dialog.is-card .photo-neighbor .photo-face-front::after { display: none; }
 }

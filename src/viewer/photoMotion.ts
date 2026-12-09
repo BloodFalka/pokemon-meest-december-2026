@@ -9,12 +9,14 @@ type Face = ViewerState['face'];
 type PhotoState = ViewerState['photoState'];
 type FlightStep = {at: number; transform: string; angle: number; opacity?: number};
 type SensorReading = {angle: number; beta: number; gamma: number};
+const scanTurnDuration = 440;
 
 interface ViewerElements {
   dialog: HTMLDialogElement;
   stage: HTMLDivElement;
   frame: HTMLDivElement;
   neighbor: HTMLDivElement;
+  neighborTurn: HTMLDivElement;
   neighborImage: HTMLImageElement;
   surface: HTMLDivElement;
   turn: HTMLDivElement;
@@ -24,7 +26,7 @@ interface ViewerElements {
 }
 
 export function connectPhotoMotion(
-  {dialog, stage, frame, neighbor, neighborImage, surface, turn, preview, image, form}: ViewerElements,
+  {dialog, stage, frame, neighbor, neighborTurn, neighborImage, surface, turn, preview, image, form}: ViewerElements,
   publish: (state: ViewerState) => void,
   syncPageScroll: () => void,
 ) {
@@ -60,7 +62,6 @@ export function connectPhotoMotion(
   let permission: PermissionState | null = null;
   let permissionRequest: Promise<PermissionState> | undefined;
   let openSequence = 0;
-  let revealTimer = 0;
   let awaitingReveal = false;
   let origin: HTMLElement | null = null;
   let opener: HTMLElement | null = null;
@@ -79,6 +80,8 @@ export function connectPhotoMotion(
   let sliding = false;
   let queuedDirection: CarouselDirection | undefined;
   let neighborDirection: CarouselDirection | undefined;
+  let neighborSequence = 0;
+  let neighborFlip: Animation | null = null;
   let navTimer = 0;
   let wheelDistance = 0;
   let wheelConsumed = false;
@@ -139,6 +142,14 @@ export function connectPhotoMotion(
     return {transform:`rotateY(${angle}deg)`};
   }
 
+  function rotateFace(element: HTMLElement, from: number, to: number, duration: number, elapsed = 0) {
+    const motion = element.animate([turnFrame(from), turnFrame(to)], {
+      duration, easing: 'cubic-bezier(.37,.09,.27,1)', fill: 'both',
+    });
+    if (elapsed > 0) motion.currentTime = elapsed;
+    return motion;
+  }
+
   function stopFaceTurn() {
     faceTurn?.cancel();
     faceTurn = null;
@@ -183,7 +194,6 @@ export function connectPhotoMotion(
       return;
     }
     closing = true;
-    window.clearTimeout(revealTimer);
     stopSensor();
     stopAnimation();
     const transform = getComputedStyle(frame).transform;
@@ -299,7 +309,7 @@ export function connectPhotoMotion(
     if (!gesture) tilt(sensorPose.x,sensorPose.y);
   });
   listen(frame, "pointerdown",(event)=>{
-    if ((!gallery && !canTilt()) || flight || faceTurn || sliding || carousel.active || !event.isPrimary
+    if ((!gallery && !canTilt()) || flight || sliding || carousel.active || !event.isPrimary
       || event.button !== 0 || gesture || closing) return;
     gesture = {id:event.pointerId, x:event.clientX, y:event.clientY};
     ignoreClick = false;
@@ -465,7 +475,6 @@ export function connectPhotoMotion(
   listen(dialog, "close",()=>{
     if (dialog.open) return;
     ++openSequence;
-    window.clearTimeout(revealTimer);
     stopFlight();
     stopFaceTurn();
     resetCarousel();
@@ -503,12 +512,11 @@ export function connectPhotoMotion(
     }
     stopFlight();
     stopFaceTurn();
+    stopNeighborFlip();
     stopSensor();
     centerViewer();
-    if (awaitingReveal && isCard() && photoState === 'ready') showFace('front');
-    awaitingReveal = false;
-    publishState();
-    if (!carousel.active) finishArrival();
+    if (carousel.active) revealPhoto();
+    else finishArrival();
   }, {signal: listeners.signal});
 
   function publishState() {
@@ -521,20 +529,7 @@ export function connectPhotoMotion(
     photoFace = face;
   }
 
-  function turnToFace(face: Face, onFinish?: () => void) {
-    const start = turnAngle();
-    const end = face === "front" ? 180 : start >= 180 ? 360 : 0;
-    stopFaceTurn();
-    stopAnimation();
-    showFace(face);
-    publishState();
-    if (reducedMotion.matches || start === end) {
-      onFinish?.();
-      return;
-    }
-    const animation = turn.animate([turnFrame(start),turnFrame(end)],{
-      duration:540,easing:"cubic-bezier(.37,.09,.27,1)",fill:"both",
-    });
+  function trackFaceTurn(animation: Animation, onFinish?: () => void) {
     faceTurn = animation;
     animation.finished.then(()=>{
       if (faceTurn === animation) {
@@ -546,8 +541,14 @@ export function connectPhotoMotion(
 
   function flipCard() {
     if (!dialog.open || !isCard() || flight || carousel.active || closing || photoState !== "ready") return;
-    window.clearTimeout(revealTimer);
-    turnToFace(photoFace === "front" ? "back" : "front");
+    const face = photoFace === 'front' ? 'back' : 'front';
+    const start = turnAngle();
+    const end = face === 'front' ? 180 : start >= 180 ? 360 : 0;
+    stopFaceTurn();
+    stopAnimation();
+    showFace(face);
+    publishState();
+    if (!reducedMotion.matches && start !== end) trackFaceTurn(rotateFace(turn, start, end, 540));
   }
 
   function setPhotoState(state: PhotoState) {
@@ -580,39 +581,67 @@ export function connectPhotoMotion(
       if (current()) {
         if (index !== undefined && full.includes(url)) scans.remember(index, url);
         setPhotoState("ready");
-        revealPhoto(sequence);
+        revealPhoto();
       }
       return;
     }
     if (current()) setPhotoState("failed");
   }
 
-  function revealPhoto(sequence: number) {
-    if (!isCard() || flight || carousel.active || photoState !== "ready" || photoFace === "front") return;
-    window.clearTimeout(revealTimer);
-    if (reducedMotion.matches) {
-      awaitingReveal = false;
-      showFace("front");
-      publishState();
+  function showScannedFace(elapsed = 0) {
+    awaitingReveal = false;
+    stopFaceTurn();
+    stopAnimation();
+    showFace('front');
+    publishState();
+    if (!reducedMotion.matches && elapsed < scanTurnDuration) {
+      trackFaceTurn(rotateFace(turn, 0, 180, scanTurnDuration, elapsed), () => {
+        if (!carousel.active) centerViewer();
+      });
     }
-    else revealTimer = window.setTimeout(()=>{
-      if (dialog.open && sequence === openSequence && !carousel.active && !closing) {
-        awaitingReveal = false;
-        turnToFace('front', centerViewer);
-      }
-    },80);
   }
 
-  function refreshNeighbor() {
-    if (!carousel.active || neighborDirection === undefined || !gallery) return;
+  function revealPhoto() {
+    if (dialog.open && !closing && isCard() && !flight && awaitingReveal && photoState === 'ready') showScannedFace();
+  }
+
+  function refreshNeighbor(duringSetup = false) {
+    if (!carousel.active || neighborDirection === undefined || !gallery || closing || !dialog.open) return;
     const src = scans.get(gallery.index + neighborDirection);
-    if (src && neighborImage.src !== src) neighborImage.src = src;
+    if (!src || neighborImage.src === src) return;
+    const sequence = neighborSequence;
+    neighborImage.src = src;
+    // A cached scan can face forward before the neighbor first enters the scene.
+    if (duringSetup && neighborImage.complete && neighborImage.naturalWidth) {
+      neighbor.dataset.photoFace = 'front';
+      return;
+    }
+    void neighborImage.decode().then(() => {
+      if (sequence !== neighborSequence || !carousel.active || closing || !dialog.open) return;
+      neighbor.dataset.photoFace = 'front';
+      if (reducedMotion.matches) return;
+      const flip = rotateFace(neighborTurn, 0, 180, scanTurnDuration);
+      neighborFlip = flip;
+      void flip.finished.then(() => { if (neighborFlip === flip) stopNeighborFlip(); }, () => {});
+    }, () => {});
+  }
+
+  function stopNeighborFlip() {
+    neighborFlip?.cancel();
+    neighborFlip = null;
+  }
+
+  function clearNeighbor() {
+    ++neighborSequence;
+    stopNeighborFlip();
+    delete neighbor.dataset.photoFace;
+    neighborImage.removeAttribute('src');
   }
 
   function resetCarousel() {
     carousel.reset();
     neighborDirection = undefined;
-    neighborImage.removeAttribute('src');
+    clearNeighbor();
     sliding = false;
     queuedDirection = undefined;
   }
@@ -630,14 +659,12 @@ export function connectPhotoMotion(
     if (!gallery || neighborDirection === direction) return;
     if (!carousel.active) {
       stopAnimation();
-      stopFaceTurn();
-      window.clearTimeout(revealTimer);
       startingTilt = {...pose};
     }
     neighborDirection = direction;
-    neighborImage.removeAttribute('src');
+    clearNeighbor();
     carousel.start(direction, Boolean(gallery.items[gallery.index + direction]));
-    refreshNeighbor();
+    refreshNeighbor(true);
   }
 
   function dragGallery(drag: Drag, dx: number, dy: number) {
@@ -665,7 +692,7 @@ export function connectPhotoMotion(
     const queued = queuedDirection;
     queuedDirection = undefined;
     if (queued) navigate(queued);
-    revealPhoto(openSequence);
+    revealPhoto();
   }
 
   function settleGallery(direction: CarouselDirection, commit: boolean) {
@@ -676,10 +703,12 @@ export function connectPhotoMotion(
     carousel.settle(Boolean(next), () => {
       sliding = false;
       neighborDirection = undefined;
-      const featured = scans.get(index);
-      neighborImage.removeAttribute('src');
+      const featured = neighbor.dataset.photoFace === 'front' ? scans.get(index) : undefined;
+      const elapsed = neighborFlip?.currentTime;
+      clearNeighbor();
       centerViewer();
       if (next && gallery) {
+        stopFaceTurn();
         gallery.index = index;
         label = next.label;
         translation = next.translation;
@@ -692,6 +721,7 @@ export function connectPhotoMotion(
         showFace(featured ? 'front' : 'back');
         awaitingReveal = !featured;
         setPhotoState('loading');
+        if (featured && typeof elapsed === 'number') showScannedFace(elapsed);
         const sequence = ++openSequence;
         void loadPhoto(next.photos, sequence);
         if (!sensorListening) void enableSensor(sequence);
@@ -757,7 +787,6 @@ export function connectPhotoMotion(
     dispose() {
       listeners.abort();
       ++openSequence;
-      window.clearTimeout(revealTimer);
       window.clearTimeout(navTimer);
       stopFlight();
       stopFaceTurn();
