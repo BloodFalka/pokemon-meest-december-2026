@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       image_batch:
-        description: Maximum card image paths to process in this run
+        description: Maximum card image paths to process, or 0 to report the inventory
         type: number
         default: 6000
 
@@ -27,6 +27,7 @@ permissions:
 
 jobs:
   metadata:
+    if: github.event_name != 'workflow_dispatch' || inputs.image_batch != 0
     concurrency:
       group: catalog-metadata
       cancel-in-progress: false
@@ -60,3 +61,16 @@ jobs:
       - run: node scripts/sync-catalog.mjs images
         env:
           CATALOG_IMAGE_BATCH: ${{ inputs.image_batch || 6000 }}
+
+  inventory:
+    if: github.event_name == 'workflow_dispatch' && inputs.image_batch == 0
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - run: node scripts/sync-catalog.mjs inventory

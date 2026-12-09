@@ -414,9 +414,18 @@ async function readImage(url) {
 const readUpstreamImage = key => readImage(assetHost + key.slice(7));
 const previewKey = (key, size) => key.replace(/\/high\.webp$/, '/' + size + '.webp');
 const uploadEntry = (key, bytes) => bytes ? {key, data: bytes.toString('base64')} : {key, missing: true};
+const pendingImage = (key, stored, unavailable) => !stored.has(key) && !unavailable.has(key);
+
+function mediaCoverage(cards, stored, unavailable) {
+  const queued = key => pendingImage(key, stored, unavailable);
+  const cardsWithBoth = cards.filter(key => stored.has(previewKey(key, 'low')) && stored.has(previewKey(key, 'medium'))).length;
+  const queuedPreviews = cards.filter(key => queued(previewKey(key, 'low')) || queued(previewKey(key, 'medium'))).length;
+  const queuedCards = cards.filter(key => [key, previewKey(key, 'low'), previewKey(key, 'medium')].some(queued)).length;
+  return {cards: cards.length, cardsWithBoth, queuedPreviews, queuedCards, checkedWithoutBoth: cards.length - cardsWithBoth - queuedPreviews};
+}
 
 async function cardImages(key, stored, unavailable, resize) {
-  const needed = path => !stored.has(path) && !unavailable.has(path);
+  const needed = path => pendingImage(path, stored, unavailable);
   const low = previewKey(key, 'low');
   const medium = previewKey(key, 'medium');
   const [small, high] = await Promise.all([
@@ -455,7 +464,7 @@ async function mirrorMedia() {
   const [{stored, unavailable}, {cards, artwork}, {default: sharp}] = await Promise.all([
     storedImages(), imageInventory(), import('sharp'),
   ]);
-  const pending = key => !stored.has(key) && !unavailable.has(key);
+  const pending = key => pendingImage(key, stored, unavailable);
   const cardPending = key => [key, previewKey(key, 'low'), previewKey(key, 'medium')].some(pending);
   const pendingCards = cards.filter(cardPending);
   const pendingArtwork = artwork.filter(pending);
@@ -503,15 +512,18 @@ async function mirrorMedia() {
     await pause(10000);
     await runBatches(pendingRetry);
   }
-  const cardsWithBoth = cards.filter(key => stored.has(previewKey(key, 'low')) && stored.has(previewKey(key, 'medium'))).length;
-  const queuedPreviews = cards.filter(key => pending(previewKey(key, 'low')) || pending(previewKey(key, 'medium'))).length;
-  const queuedCards = cards.filter(cardPending).length;
-  console.log(JSON.stringify({...totals, cards: cards.length, cardsWithBoth, queuedCards, queuedPreviews,
-    checkedWithoutBoth: cards.length - cardsWithBoth - queuedPreviews, retry: retry.length}));
+  console.log(JSON.stringify({...totals, ...mediaCoverage(cards, stored, unavailable), retry: retry.length}));
   console.log('R2 inventory at finish:', JSON.stringify(mediaTotals(stored)));
   if (retry.length) throw new Error('Remaining images will be retried on the next run');
 }
 
+async function reportMedia() {
+  const [{stored, unavailable}, {cards}] = await Promise.all([storedImages(), imageInventory()]);
+  console.log('R2 inventory:', JSON.stringify(mediaTotals(stored)));
+  console.log('Preview coverage:', JSON.stringify(mediaCoverage(cards, stored, unavailable)));
+}
+
 if (process.argv[2] === 'metadata') await metadata();
 else if (process.argv[2] === 'images') await mirrorMedia();
-else throw new Error('Expected metadata or images');
+else if (process.argv[2] === 'inventory') await reportMedia();
+else throw new Error('Expected metadata, images or inventory');
