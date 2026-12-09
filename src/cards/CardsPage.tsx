@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CollectorNotice } from '../account/CollectorControls';
 import { savedCardLink } from '../account/navigation';
@@ -6,6 +6,7 @@ import { useAccount } from '../account/store';
 import { BottomNav } from '../app/BottomNav';
 import { Header } from '../app/Shell';
 import { useLocationHash } from '../app/navigation';
+import { useLoadMoreOnScroll } from '../app/useInfiniteWindow';
 import { cardPhotos } from '../data/card-photos';
 import { publicAsset } from '../data/format';
 import { CardTile, setCardPhoto } from '../sets/SetCards';
@@ -63,11 +64,17 @@ function SearchResults({criteria, hash}: {criteria: CardCriteria; hash: string})
   const owned = useMemo(() => new Set([...account.cards.values()].filter(saved => saved.quantity > 0)
     .map(({card}) => wishKey(card.lang, card.set, card.cardId))), [account.cards]);
 
-  function loadPage(offset: number) {
+  const loadPage = useCallback((offset: number) => {
     setIssue(false);
     setLoading(true);
     setRequest({offset});
-  }
+  }, []);
+
+  const nextOffset = page?.nextOffset;
+  const loadMore = useCallback(() => {
+    if (!loading && !issue && nextOffset != null) loadPage(nextOffset);
+  }, [loading, issue, nextOffset, loadPage]);
+  const marker = useLoadMoreOnScroll(!loading && !issue && nextOffset != null, loadMore);
 
   function writeVariant(key: string, variant: string) {
     const next = {...selection.current, [key]: variant};
@@ -104,10 +111,10 @@ function SearchResults({criteria, hash}: {criteria: CardCriteria; hash: string})
         </li>;
       })}
     </ul>
-    {!issue && page?.nextOffset != null && <button type="button" className="sets-more"
+    {!issue && nextOffset != null && <button ref={marker} type="button" className="sets-more"
       disabled={loading} onClick={event => {
         if (!event.detail) focus.current = hits.length;
-        loadPage(page.nextOffset!);
+        loadMore();
       }}>{loading ? 'Завантажую карти…' : 'Показати ще карти'}</button>}
   </>;
 }
