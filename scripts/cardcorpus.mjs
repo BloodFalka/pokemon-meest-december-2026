@@ -2,13 +2,14 @@ const corpus = 'https://pokemon.cardcorpus.com/v1/';
 const headers = {'user-agent': 'PokiCollectorCatalogMirror/1.0 (+https://bloodfalka.github.io/pokemon-meest-december-2026/)'};
 const safeId = /^[\da-z][\da-z_+.-]{0,63}$/i;
 
-export async function koreanCatalog(load) {
+export async function cardCorpusCatalog(load, catalog) {
+  if (catalog !== 'korean' && catalog !== 'japanese') throw new Error('Unsupported CardCorpus catalog');
   const [{pictures}, {sets}] = await Promise.all([
     load(corpus + 'index.json', {headers}),
-    load(corpus + 'sets/korean.json', {headers}),
+    load(corpus + 'sets/' + catalog + '.json', {headers}),
   ]);
   if (!sets?.length || !pictures?.sized?.startsWith('https://img.cardcorpus.com/')) {
-    throw new Error('Invalid Korean CardCorpus catalog');
+    throw new Error('Invalid CardCorpus catalog ' + catalog);
   }
   const codeCount = new Map();
   for (const set of sets) {
@@ -20,8 +21,8 @@ export async function koreanCatalog(load) {
 
   const sources = new Map();
   const common = set => {
-    const slug = set.id?.match(/^korean\/(.+)$/)?.[1];
-    if (!slug || !safeId.test(slug)) throw new Error('Invalid Korean set identifier');
+    const slug = set.id?.startsWith(catalog + '/') ? set.id.slice(catalog.length + 1) : undefined;
+    if (!slug || !/^[a-z\d][a-z\d-]{0,159}$/i.test(slug)) throw new Error('Invalid ' + catalog + ' set identifier');
     const id = set.code && codeCount.get(set.code.toUpperCase()) === 1 ? set.code : slug;
     return {
       id, name: set.name, englishName: set.englishName,
@@ -37,9 +38,9 @@ export async function koreanCatalog(load) {
       : undefined;
   }
 
-  const index = sets.map(set => {
+  const index = sets.filter(set => catalog === 'korean' || codeCount.get(set.code?.toUpperCase()) === 1).map(set => {
     const summary = common(set);
-    if (sources.has(summary.id)) throw new Error('Duplicate Korean set identifier ' + summary.id);
+    if (!safeId.test(summary.id) || sources.has(summary.id)) throw new Error('Invalid or repeated ' + catalog + ' set identifier ' + summary.id);
     sources.set(summary.id, set.id);
     return summary;
   });
@@ -48,7 +49,7 @@ export async function koreanCatalog(load) {
     const source = sources.get(id);
     if (!source) return null;
     const set = await load(corpus + 'sets/' + source + '.json', {headers});
-    if (!Array.isArray(set.cards)) throw new Error('Invalid Korean checklist ' + id);
+    if (!Array.isArray(set.cards)) throw new Error('Invalid ' + catalog + ' checklist ' + id);
     const cards = set.cards.map(card => {
       const imageId = card.picture?.front?.image;
       return {

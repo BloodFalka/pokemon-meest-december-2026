@@ -63,9 +63,10 @@ export function setName(set: CatalogSet) {
 
 export function setLogo(set: CatalogSet) {
   const logo = releaseFor(set)?.logo;
+  if (logo) return publicAsset(logo);
   const source = set.logo || set.symbol;
   if (source?.startsWith('https://img.cardcorpus.com/')) return source;
-  return logo ? publicAsset(logo) : imageVariant(source, '.webp');
+  return imageVariant(source, '.webp');
 }
 
 function groupPurchases() {

@@ -148,8 +148,9 @@ export function SetsPage() {
         }}>Показати ще {Math.min(pageSize, total - limit)}</button>}
       </main>
       <Footer caption="Прогрес за викупленими картами Meest" sourcesId="sets-sources">
-        {language === 'ko' ? <ExternalLink href="https://www.cardcorpus.com/docs/download">Корейський каталог · CardCorpus (CC BY 4.0)</ExternalLink>
-          : <ExternalLink href="https://tcgdex.dev/">Дані TCGdex</ExternalLink>}
+        {language !== 'ko' && <ExternalLink href="https://tcgdex.dev/">Дані TCGdex</ExternalLink>}
+        {(language === 'ko' || language === 'ja') &&
+          <ExternalLink href="https://www.cardcorpus.com/docs/download">Дані CardCorpus (CC BY 4.0)</ExternalLink>}
         {detail && releaseFor(detail)?.sources.map(url => <ExternalLink key={url} href={url}>
           {new URL(url).hostname === 'scrydex.com' ? 'Scrydex' : 'Каталог Pokémon'}
         </ExternalLink>)}

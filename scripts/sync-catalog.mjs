@@ -1,5 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { koreanCatalog } from './cardcorpus-korean.mjs';
+import { cardCorpusCatalog } from './cardcorpus.mjs';
 import { setReleases } from '../src/data/set-releases.ts';
 
 const upstream = 'https://api.tcgdex.net/v2/';
@@ -116,10 +116,39 @@ function readSnapshot(language, id = '', optional = false) {
     {cache: 'no-store'}, {optional});
 }
 
+function addJapaneseArt(set, reference) {
+  if (!reference?.cards?.length || !set?.cards?.length) return set;
+  const byNumber = new Map();
+  const ambiguous = new Set();
+  for (const card of reference.cards) {
+    const number = normalNumber(card.localId);
+    if (byNumber.has(number)) ambiguous.add(number);
+    byNumber.set(number, card);
+  }
+  const cards = set.cards.map(card => {
+    if (card.image || card.photo) return card;
+    const number = normalNumber(card.localId);
+    const art = byNumber.get(number);
+    if (!art?.photo || ambiguous.has(number) || card.name.normalize('NFKC').replace(/\s+/g, '') !==
+      art.name.normalize('NFKC').replace(/\s+/g, '')) return card;
+    return {...card, photo: art.photo, photoThumb: art.photoThumb};
+  });
+  return {...set, cards};
+}
+
 async function metadata() {
   for (const language of languages) {
-    const korean = language === 'ko' ? await koreanCatalog(json) : undefined;
-    const index = korean?.index ?? await sourceIndex(language);
+    const korean = language === 'ko' ? await cardCorpusCatalog(json, 'korean') : undefined;
+    const japanese = language === 'ja' ? await cardCorpusCatalog(json, 'japanese').catch(error => {
+      console.warn('Japanese reference art unavailable:', error.message);
+    }) : undefined;
+    const japaneseByCode = new Map(japanese?.index.map(set => [set.id.toUpperCase(), set]));
+    const source = korean?.index ?? await sourceIndex(language);
+    const index = source.map(set => {
+      const replacement = japaneseByCode.get(set.id.toUpperCase());
+      return replacement && !set.logo && !set.symbol
+        ? {...set, logo: replacement.logo, symbol: replacement.symbol} : set;
+    });
     const previous = await readSnapshot(language, '', true);
     const old = new Map((previous ?? []).map(({hasChecklist, ...set}) => [set.id, {summary: JSON.stringify(set), hasChecklist}]));
     const newest = [...index].sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '')).slice(0, 8);
@@ -135,7 +164,15 @@ async function metadata() {
         const release = language === 'ja' ? Object.values(setReleases).find(item => normalId(item.id) === normalId(id)) : undefined;
         const set = korean ? await korean.detail(id)
           : await json(upstream + language + '/sets/' + encodeURIComponent(id), {}, {optional: true});
-        const detail = mergeSupplement(set, release);
+        let detail = mergeSupplement(set, release);
+        const reference = japaneseByCode.get(id.toUpperCase());
+        if (japanese && reference && detail?.cards?.some(card => !card.image && !card.photo)) {
+          try {
+            detail = addJapaneseArt(detail, await japanese.detail(reference.id));
+          } catch (error) {
+            console.warn(id + ': Japanese reference art unavailable: ' + error.message);
+          }
+        }
         const hasChecklist = !!detail?.cards?.length;
         checks.set(id, hasChecklist);
         if (!hasChecklist) withoutChecklist++;
