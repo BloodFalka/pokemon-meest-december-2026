@@ -41,7 +41,17 @@ export function wishForVariant(item: GalleryPhoto, variant?: CardVariant): WishC
     variant: {id: variant.id, label: variant.label}, thumbnail: firstPhotoThumbnail(imagesForVariant(item, variant))};
 }
 
+export interface PhotoReview {
+  photo: string;
+  progress: string;
+  labels: string[];
+  choose: (index: number) => void;
+  skip: () => void;
+  search: () => void;
+}
+
 export interface PhotoRequest extends GalleryPhoto {
+  review?: PhotoReview;
   card: boolean;
   thumbnail: HTMLElement;
   input: 'pointer' | 'keyboard';

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { collectorService } from '../data/service';
 import type { WishCard } from '../wishlist/store';
+import type { ScanBox, ScanResult, ScanSelection } from './scan/photo';
 
 export interface CollectorUser {
   id: string;
@@ -66,13 +67,19 @@ const messages: Record<string, string> = {
   email_in_use: 'На цей імейл уже є акаунт. Спробуй увійти.',
   rate_limited: 'Забагато спроб. Спробуй ще раз через 15 хвилин.',
   unauthorized: 'Сесія завершилася. Увійди знову.',
+  scan_unavailable: 'Сканування зараз недоступне. Спробуй пізніше.',
+  scan_failed: 'Не вдалося розпізнати фото. Спробуй ще раз.',
+  invalid_scan_photo: 'Перезніми фото або вибери інший файл.',
+  invalid_scan_selection: 'Один із вибраних варіантів більше недоступний у каталозі.',
+  scan_quantity_limit: 'Одна з карт досягла ліміту в 9999 копій.',
+  scan_batch_conflict: 'Цей пакет уже додано з іншим вибором. Онови колекцію.',
 };
 
 class AccountError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-async function request<T>(path: string, payload?: unknown, sessionToken?: string | null): Promise<T> {
+async function request<T>(path: string, payload?: unknown, sessionToken?: string | null, signal?: AbortSignal): Promise<T> {
   const headers = new Headers();
   if (sessionToken) headers.set('Authorization', 'Bearer ' + sessionToken);
   if (payload !== undefined) headers.set('Content-Type', 'application/json');
@@ -82,7 +89,7 @@ async function request<T>(path: string, payload?: unknown, sessionToken?: string
     headers,
     credentials: 'omit',
     cache: 'no-store',
-    signal: AbortSignal.timeout(12_000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(58_000)]) : AbortSignal.timeout(12_000),
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
@@ -194,6 +201,52 @@ export async function saveCard(card: WishCard, change: {delta: 1 | -1} | {favori
       busy.delete(card.key);
       setState({...state, busy});
       if (!busy.size && (reconcile || state.error)) void refreshAccount();
+    }
+  }
+}
+
+async function scanRequest<T>(path: string, payload: unknown, signal?: AbortSignal) {
+  const activeToken = token;
+  if (!activeToken || state.status !== 'ready') throw new Error(messages.unauthorized);
+  try {
+    const result = await request<T>(path, payload, activeToken, signal);
+    if (activeToken !== token) throw new Error(messages.unauthorized);
+    return result;
+  } catch (error) {
+    if (activeToken === token && error instanceof AccountError && error.status === 401) clearSession();
+    throw error;
+  }
+}
+
+export const detectScanCards = (image: string, signal: AbortSignal, review = false) =>
+  scanRequest<{boxes: ScanBox[]; card: ScanResult | null}>('/scan/detect', {image, review}, signal);
+
+export const readScanCards = (images: string[], signal: AbortSignal, review = false) =>
+  scanRequest<{cards: ScanResult[]}>('/scan/read', {images, review}, signal);
+
+export function scanSaveRejected(error: unknown) {
+  return error instanceof AccountError && error.status >= 400 && error.status < 500;
+}
+
+export async function saveScanCards(batchId: string, cards: ScanSelection[]) {
+  const activeToken = token;
+  const keys = Array.from(new Set(cards.map(({lang, setId, cardId, variantId}) =>
+    JSON.stringify(variantId ? [lang, setId, cardId, variantId] : [lang, setId, cardId]))));
+  if (keys.some(key => state.busy.has(key))) throw new Error('Дочекайся збереження попередньої зміни й повтори.');
+  revision++;
+  setState({...state, busy: new Set([...state.busy, ...keys])});
+  try {
+    const data = await scanRequest<{added: number; cards: SavedCard[]}>('/scan/collection', {batchId, cards});
+    const collection = new Map(state.cards);
+    for (const key of keys) collection.delete(key);
+    for (const entry of data.cards) collection.set(entry.card.key, entry);
+    setState({...state, cards: collection});
+    return data.added;
+  } finally {
+    if (activeToken === token) {
+      const busy = new Set(state.busy);
+      for (const key of keys) busy.delete(key);
+      setState({...state, busy});
     }
   }
 }

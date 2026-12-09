@@ -4,6 +4,7 @@ const accountRateWindow = 15 * 60_000;
 const accountRoutes = new Map([
   ['/account/register', 'POST'], ['/account/login', 'POST'], ['/account/logout', 'POST'],
   ['/account/session', 'GET'], ['/account/collection', 'POST'], ['/account/favorites', 'POST'],
+  ['/account/scan/detect', 'POST'], ['/account/scan/read', 'POST'], ['/account/scan/collection', 'POST'],
 ]);
 
 const accountHex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -176,6 +177,8 @@ async function accountRequest(request, url, env) {
       JOIN collector_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?
     `).bind(hash, Date.now()).first();
     if (!user) return reply(401, {error: 'unauthorized'});
+    if (url.pathname === '/account/scan/collection') return await scanBatchCollection(db, user.id, await readBody(request), reply);
+    if (url.pathname.startsWith('/account/scan/')) return await scanPhotoRequest(request, url.pathname, env, user.id, reply);
     if (url.pathname !== '/account/session') return await accountWriteCard(db, user.id, url.pathname, await readBody(request), reply);
     const {results} = await db.prepare('SELECT card, quantity, favorite FROM collector_cards WHERE user_id = ?').bind(user.id).all();
     const cards = results.map(row => ({card: JSON.parse(row.card), quantity: row.quantity, favorite: Boolean(row.favorite)}));

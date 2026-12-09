@@ -9,6 +9,7 @@ import { CollectorNotice, CollectorQuantity } from './CollectorControls';
 import { ThemePicker } from './ThemePicker';
 import { accountReturn, setsHome } from './navigation';
 import { authenticate, signOut, useAccount } from './store';
+import { CollectionScanner } from './scan/CollectionScanner';
 import type { CollectorUser, SavedCard } from './store';
 
 const art = ['139/103', '132/103', '164/103'].map(number => cardPhotos['M6a ' + number]);
@@ -132,6 +133,7 @@ function Profile({user, cards}: {user: CollectorUser; cards: ReadonlyMap<string,
     </section>
     {error && <p className="account-error" role="alert">{error}</p>}
     <CollectorNotice />
+    <CollectionScanner />
     <ThemePicker />
     <section className="profile-library" aria-label="Твої карти">
       <div className="profile-library-header">

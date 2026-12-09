@@ -4,7 +4,7 @@ import { CollectorNotice, CollectorQuantity } from '../account/CollectorControls
 import { RarityBadge } from '../app/RarityBadge';
 import { VariantPicker } from '../app/VariantPicker';
 import { WishButton } from '../wishlist/Wishlist';
-import type { PhotoRequest, ViewerState } from './models';
+import type { PhotoRequest, PhotoReview, ViewerState } from './models';
 import { connectPhotoMotion } from './photoMotion';
 import { useModalScroll } from './useModalScroll';
 
@@ -28,6 +28,8 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const backImage = useRef<HTMLImageElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const [state, setState] = useState(initial);
+  const [review, setReview] = useState<PhotoReview>();
+  const reviewAction = useRef<(() => void) | undefined>(undefined);
   const sync = useModalScroll();
 
   useLayoutEffect(() => {
@@ -45,13 +47,34 @@ export function PhotoViewer({children}: {children: ReactNode}) {
     };
   }, [sync]);
 
-  const open = useCallback((request: PhotoRequest) => motionRef.current?.open(request), []);
+  const open = useCallback((request: PhotoRequest) => {
+    if (!motionRef.current || !dialog.current || dialog.current.open) return;
+    setReview(request.review);
+    motionRef.current.open(request);
+  }, []);
+
+  function finishReview(action: () => void) {
+    if (reviewAction.current) return;
+    reviewAction.current = action;
+    motionRef.current?.close();
+  }
+
+  function closeReview() {
+    const action = reviewAction.current;
+    reviewAction.current = undefined;
+    setReview(undefined);
+    action?.();
+  }
   const {label, labelLanguage, originalName, card, face, photoState, position, rarity, variant, variants, wish, defaultVariant} = state;
   const loading = photoState === 'loading';
   return (
     <openContext.Provider value={open}>
       {children}
-      <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption">
+      <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption" onClose={closeReview}>
+        {review && <div className="scan-modal-reference">
+          <img src={review.photo} alt="Вирізка з твого фото" />
+          <div><strong>{review.progress}</strong><span>{review.labels[state.position?.index ?? 0]}</span></div>
+        </div>}
         <div className="photo-header">
           <div className="photo-heading">
             <div className="photo-title">
@@ -61,7 +84,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
             {originalName && <p className="photo-translated" lang={originalName.language}>{originalName.text}</p>}
           </div>
           <div className="photo-header-actions">
-            {wish && <WishButton card={wish} />}
+            {!review && wish && <WishButton card={wish} />}
             <form ref={form} method="dialog"><button className="close-photo" aria-label="Закрити фото" autoFocus>×</button></form>
           </div>
         </div>
@@ -93,22 +116,27 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           </div>
         </div>
         <div className="photo-toolbar">
-          {wish && <div className="photo-collector"><span>У колекції</span><CollectorQuantity card={wish} /><CollectorNotice /></div>}
-          {variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти"
+          {!review && wish && <div className="photo-collector"><span>У колекції</span><CollectorQuantity card={wish} /><CollectorNotice /></div>}
+          {!review && variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти"
             onSelect={id => motionRef.current?.selectVariant(id)} />}
-          {position && <div className="photo-gallery-nav" role="group" aria-label="Навігація між картами">
-            <button type="button" aria-label="Попередня карта" aria-disabled={position.index === 0}
+          {position && (!review || position.length > 1) && <div className="photo-gallery-nav" role="group" aria-label={review ? "Варіанти карти" : "Навігація між картами"}>
+            <button type="button" aria-label={review ? "Попередній варіант" : "Попередня карта"} aria-disabled={position.index === 0}
               onClick={() => motionRef.current?.navigate(-1)}><span aria-hidden="true" /></button>
             <span className="photo-gallery-position" role="status" aria-live="polite" aria-atomic="true">
               {position.index + 1} / {position.length}<span className="visually-hidden"> · {label}{rarity ? ' · ' + rarity : ''}</span>
             </span>
-            <button type="button" aria-label="Наступна карта" aria-disabled={position.index >= position.length - 1}
+            <button type="button" aria-label={review ? "Наступний варіант" : "Наступна карта"} aria-disabled={position.index >= position.length - 1}
               onClick={() => motionRef.current?.navigate(1)}><span aria-hidden="true" /></button>
           </div>}
           <p id="photo-status" role="status" className={loading && card ? 'visually-hidden' : undefined}>
             {loading ? 'Завантажую фото…' : photoState === 'failed' ? 'Не вдалося завантажити фото.' : ''}
           </p>
         </div>
+        {review && <div className="scan-modal-actions">
+          <button type="button" className="scan-secondary" onClick={() => finishReview(review.skip)}>Пропустити</button>
+          <button type="button" className="scan-secondary" onClick={() => finishReview(review.search)}>Інша карта</button>
+          <button type="button" className="account-primary" onClick={() => finishReview(() => review.choose(position?.index ?? 0))}>Обрати</button>
+        </div>}
       </dialog>
     </openContext.Provider>
   );

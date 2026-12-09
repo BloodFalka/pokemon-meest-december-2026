@@ -189,11 +189,12 @@ export function connectPhotoMotion(
     }
     restoreThumbnail();
     dialog.close();
+    syncPageScroll();
   }
 
   function closePhoto() {
     if (!dialog.open || closing) return;
-    if (!motionAllowed()) {
+    if (!motionAllowed() || dialog.classList.contains("is-scan-review")) {
       closeDialog();
       return;
     }
@@ -771,11 +772,12 @@ export function connectPhotoMotion(
     finishArrival();
   }
 
-  function open({photos, label: caption, labelLanguage: language, originalName: original, rarity: cardRarity, card, back, thumbnail, input, gallery: requestGallery}: PhotoRequest) {
+  function open({photos, label: caption, labelLanguage: language, originalName: original, rarity: cardRarity, card, back, thumbnail, input, gallery: requestGallery, review}: PhotoRequest) {
     if (dialog.open) return;
     const sequence = ++openSequence;
     revealAfter = 0;
     dialog.classList.toggle("is-card",card);
+    dialog.classList.toggle("is-scan-review", Boolean(review));
     dialog.dataset.photoInput = input;
     opener = thumbnail;
     label = caption;
@@ -786,14 +788,14 @@ export function connectPhotoMotion(
     if (card) backImage.src = gallery?.items[gallery.index]?.back ?? back ?? cardBackUrl();
     else backImage.removeAttribute('src');
     const hasThumbPreview = card && loadThumbPreview(thumbnail);
-    const startsFront = Boolean(gallery && hasThumbPreview);
+    const startsFront = Boolean(gallery && (hasThumbPreview || review));
     centerViewer();
     awaitingReveal = card && !startsFront;
     if (card) showFace(startsFront ? 'front' : 'back');
     setPhotoState("loading");
     dialog.showModal();
     syncPageScroll();
-    if (motionAllowed()) {
+    if (!review && motionAllowed()) {
       origin = thumbnail;
       const start = thumbnailTransform();
       if (start && origin) {
@@ -818,6 +820,7 @@ export function connectPhotoMotion(
     open,
     navigate,
     selectVariant,
+    close: closePhoto,
     dispose() {
       listeners.abort();
       ++openSequence;

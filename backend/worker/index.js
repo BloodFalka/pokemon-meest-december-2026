@@ -31,16 +31,16 @@ function validCopies(copies, limit) {
     && copies[0] + copies[1] <= limit;
 }
 
-async function readBody(request) {
+async function readBody(request, maxBytes = maxBodyBytes) {
   if (!request.body || !request.headers.get('content-type')?.startsWith('application/json')) return null;
-  if (Number(request.headers.get('content-length')) > maxBodyBytes) return null;
+  if (Number(request.headers.get('content-length')) > maxBytes) return null;
   const reader = request.body.getReader();
-  const buffer = new Uint8Array(maxBodyBytes);
+  const buffer = new Uint8Array(maxBytes);
   let length = 0;
   while (true) {
     const {value, done} = await reader.read();
     if (done) break;
-    if (length + value.length > maxBodyBytes) {
+    if (length + value.length > maxBytes) {
       await reader.cancel();
       return null;
     }

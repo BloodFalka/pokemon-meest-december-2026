@@ -36,6 +36,13 @@
       "when": 1796854043665,
       "tag": "0004_catalog_card_search",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796860800000,
+      "tag": "0005_collector_photo_scans",
+      "breakpoints": true
     }
   ]
 }
