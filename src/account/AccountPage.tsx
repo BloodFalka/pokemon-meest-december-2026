@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Header } from '../app/Shell';
 import { route, useLocationHash } from '../app/navigation';
@@ -8,9 +8,8 @@ import { SavedCardDetails, WishButton } from '../wishlist/Wishlist';
 import { wishKey } from '../wishlist/store';
 import { CollectorNotice, CollectorQuantity } from './CollectorControls';
 import { ThemePicker } from './ThemePicker';
-import { accountReturn, setsHome } from './navigation';
+import { accountReturn, scanReturn, setsHome } from './navigation';
 import { authenticate, signOut, useAccount } from './store';
-import { CollectionScanner } from './scan/CollectionScanner';
 import type { CollectorUser, SavedCard } from './store';
 
 const art = ['139/103', '132/103', '164/103'].map(number => cardPhotos['M6a ' + number]);
@@ -58,8 +57,7 @@ function AccessForm({returnPath, scan}: {returnPath: string; scan: boolean}) {
     setError('');
     try {
       await authenticate(mode, {email, password, ...(registering ? {nickname: String(data.get('nickname') ?? ''), confirmation} : {})});
-      if (scan) location.reload();
-      else location.replace(returnPath);
+      location.replace(scan ? scanReturn(returnPath) : returnPath);
     } catch (failure) {
       setError(failure instanceof Error && failure.name === 'Error' && !(failure instanceof TypeError)
         ? failure.message : 'Не вдалося підключитися. Спробуй ще раз.');
@@ -125,7 +123,7 @@ function ProfileLinks({returnPath}: {returnPath: string}) {
   </nav>;
 }
 
-function Profile({user, cards, returnPath, scan}: {user: CollectorUser; cards: ReadonlyMap<string, SavedCard>; returnPath: string; scan: boolean}) {
+function Profile({user, cards, returnPath}: {user: CollectorUser; cards: ReadonlyMap<string, SavedCard>; returnPath: string}) {
   const [view, setView] = useState<'collection' | 'favorites'>('collection');
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState('');
@@ -158,7 +156,6 @@ function Profile({user, cards, returnPath, scan}: {user: CollectorUser; cards: R
     {error && <p className="account-error" role="alert">{error}</p>}
     <ProfileLinks returnPath={returnPath} />
     <CollectorNotice />
-    <CollectionScanner focusOnOpen={scan} />
     <ThemePicker />
     <section className="profile-library" aria-label="Твої карти">
       <div className="profile-library-header">
@@ -187,12 +184,15 @@ export function AccountPage() {
   const {status, user, cards} = useAccount();
   const returnPath = accountReturn(useLocationHash());
   const scan = new URLSearchParams(location.search).get('scan') === '1';
+  useEffect(() => {
+    if (scan && status === 'ready') location.replace(scanReturn(returnPath));
+  }, [scan, status, returnPath]);
   return <>
     <Header account={false} />
     <main className="shell account-main">
       {status === 'guest' ? <div className="account-guest-layout"><AccessForm returnPath={returnPath} scan={scan} /><ThemePicker /></div>
         : status === 'ready' && user ? <><a className="account-back" href={returnPath}>До каталогу</a>
-          <Profile user={user} cards={cards} returnPath={returnPath} scan={scan} /></>
+          <Profile user={user} cards={cards} returnPath={returnPath} /></>
           : <section className="account-loading" aria-label="Акаунт">
             {status === 'loading' && <p role="status">Завантажую акаунт…</p>}
             <CollectorNotice /><a href={returnPath}>До каталогу</a>

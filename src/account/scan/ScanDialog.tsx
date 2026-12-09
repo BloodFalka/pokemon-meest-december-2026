@@ -1,0 +1,58 @@
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { useAccount } from '../store';
+const CollectionScanner = lazy(() => import('./CollectionScanner').then(module => ({default: module.CollectionScanner})));
+
+const OpenScan = createContext<() => boolean>(() => false);
+
+export const useOpenScan = () => useContext(OpenScan);
+
+export function ScanDialog({children}: {children: ReactNode}) {
+  const {status} = useAccount();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [showing, setShowing] = useState(false);
+
+  const open = useCallback(() => {
+    if (status !== 'ready') return false;
+    setShowing(true);
+    return true;
+  }, [status]);
+
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const url = new URL(location.href);
+    if (url.searchParams.get('scan') !== '1') return;
+    url.searchParams.delete('scan');
+    history.replaceState(history.state, '', url);
+    open();
+  }, [status, open]);
+
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    if (showing && status === 'ready') {
+      if (!element.open) element.showModal();
+    } else if (element.open) element.close();
+  }, [showing, status]);
+
+  return <OpenScan.Provider value={open}>
+    {children}
+    <dialog ref={dialog} className="scan-dialog" aria-labelledby="collection-scan-title"
+      onClose={() => setShowing(false)}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return;
+        const {left, right, top, bottom} = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) event.currentTarget.close();
+      }}>
+      {showing && status === 'ready' && <Suspense fallback={
+        <section className="collection-scanner">
+          <header className="scan-header">
+            <h2 id="collection-scan-title">Додати з фото</h2>
+            <button type="button" className="scan-close" aria-label="Закрити сканер" onClick={() => dialog.current?.close()}>×</button>
+          </header>
+          <p className="scan-working" role="status">Відкриваємо сканер…</p>
+        </section>
+      }><CollectionScanner onClose={() => dialog.current?.close()} /></Suspense>}
+    </dialog>
+  </OpenScan.Provider>;
+}

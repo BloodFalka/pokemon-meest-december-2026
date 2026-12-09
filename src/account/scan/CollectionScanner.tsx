@@ -9,6 +9,7 @@ import { useOpenPhoto } from '../../viewer/PhotoViewer';
 import { detectScanCards, readScanCards, saveScanCards, scanSaveRejected } from '../store';
 import { decodeScanPhoto, findScanGrid, maxScanCards, scanPhotoJpeg, scanReadSize } from './photo';
 import type { ScanBox, ScanResult, ScanSelection } from './photo';
+import { rankScanArtwork } from './artwork';
 
 interface Entry {
   box: ScanBox;
@@ -28,6 +29,10 @@ interface Draft {
 }
 
 const fullPhoto: ScanBox = {left: 0, top: 0, right: 1000, bottom: 1000};
+
+function selectionKey({card, set}: CardHit) {
+  return JSON.stringify([set.lang, set.id, card.id]);
+}
 
 function selection({card, set}: CardHit, variantId?: string): ScanSelection {
   return {lang: set.lang, setId: set.id, cardId: card.id, variantId};
@@ -99,7 +104,7 @@ function scanError(error: unknown) {
     : 'Не вдалося завершити запит. Спробуй ще раз.';
 }
 
-export function CollectionScanner({focusOnOpen}: {focusOnOpen: boolean}) {
+export function CollectionScanner({onClose}: {onClose: () => void}) {
   const [draft, setDraft] = useState<Draft>();
   const [working, setWorking] = useState('');
   const [error, setError] = useState('');
@@ -119,12 +124,6 @@ export function CollectionScanner({focusOnOpen}: {focusOnOpen: boolean}) {
   const open = useOpenPhoto();
 
   useEffect(() => () => operation.current?.abort(), []);
-
-  useEffect(() => {
-    if (!focusOnOpen || !panel.current) return;
-    panel.current.focus({preventScroll: true});
-    panel.current.scrollIntoView({block: 'start'});
-  }, [focusOnOpen]);
 
   function begin(label: string) {
     operation.current?.abort();
@@ -149,8 +148,24 @@ export function CollectionScanner({focusOnOpen}: {focusOnOpen: boolean}) {
   async function readEntries(id: string, entries: Entry[], start: number, signal: AbortSignal, review = false) {
     try {
       const {cards} = await readScanCards(entries.map(entry => entry.readingPhoto), signal, review);
+      const needsDetail = review ? [] : cards.flatMap((card, index) => !card.exact && (!card.number || !card.candidates.length) ? [index] : []);
+      if (needsDetail.length && !signal.aborted) {
+        const detailed = await readScanCards(needsDetail.map(index => entries[index].readingPhoto), signal, true).catch(() => null);
+        detailed?.cards.forEach((card, offset) => {
+          const index = needsDetail[offset];
+          if (card.exact) { cards[index] = card; return; }
+          const first = cards[index];
+          const candidates = new Map<string, CardHit>();
+          for (const hit of [...card.candidates, ...first.candidates]) {
+            candidates.set(selectionKey(hit), hit);
+          }
+          cards[index] = {...(card.candidates.length ? card : first), candidates: [...candidates.values()].slice(0, 12)};
+        });
+      }
+      if (signal.aborted) return;
+      const ranked = await Promise.all(cards.map((card, index) => rankScanArtwork(card, entries[index].crop, signal)));
       if (!signal.aborted) updateEntries(id, start, (entry, index) =>
-        cards[index] ? applyResult(entry, cards[index]) : {...entry, failed: true}, entries.length);
+        ranked[index] ? applyResult(entry, ranked[index]) : {...entry, failed: true}, entries.length);
     } catch (failure) {
       if (!signal.aborted) {
         updateEntries(id, start, entry => ({...entry, failed: true}), entries.length);
@@ -246,7 +261,7 @@ export function CollectionScanner({focusOnOpen}: {focusOnOpen: boolean}) {
   function review(index: number, queue: number[] = [], candidates?: CardHit[]) {
     if (!draft) return;
     const entry = draft.entries[index];
-    const hits = candidates ?? entry.result?.candidates ?? [];
+    const hits = candidates ?? (entry.selected ? entry.result?.candidates : entry.result?.candidates.slice(0, 3)) ?? [];
     const anchor = anchors.current.get(index);
     if (!anchor) return;
     if (!hits.length) {
@@ -327,15 +342,16 @@ export function CollectionScanner({focusOnOpen}: {focusOnOpen: boolean}) {
   const unread = entries.filter(entry => !entry.skipped && (entry.failed || entry.result && !entry.result.candidates.length)).length;
   const canEdit = !working && !commit;
 
-  return <section className="collection-scanner" ref={panel} tabIndex={focusOnOpen ? -1 : undefined} aria-labelledby="collection-scan-title" aria-busy={Boolean(working)}>
+  return <section className="collection-scanner" ref={panel} aria-labelledby="collection-scan-title" aria-busy={Boolean(working)}>
     <input type="file" ref={camera} accept="image/*" capture="environment" hidden onChange={event => void upload(event, 'camera')} />
     <input type="file" ref={gallery} accept="image/*" hidden onChange={event => void upload(event, 'gallery')} />
     <header className="scan-header">
+      <button type="button" className="scan-close" aria-label="Закрити сканер" onClick={onClose} autoFocus>×</button>
       <div><h2 id="collection-scan-title">Додати з фото</h2>
         {added !== undefined ? <p role="status">Додано {added} до колекції</p>
           : !draft && <p>Від однієї карти до цілого розвороту · до 18 карт</p>}</div>
       <div className="scan-actions">
-        <button className="account-primary" type="button" disabled={!canEdit} onClick={() => chooseFile(added ? source.current : 'camera')}>
+        <button className="scan-primary" type="button" disabled={!canEdit} onClick={() => chooseFile(added ? source.current : 'camera')}>
           {added !== undefined ? 'Сканувати наступне фото' : draft ? 'Нове фото' : 'Зняти фото'}
         </button>
         <button className="scan-secondary" type="button" disabled={!canEdit} onClick={() => chooseFile('gallery')}>Вибрати фото</button>
@@ -381,7 +397,7 @@ export function CollectionScanner({focusOnOpen}: {focusOnOpen: boolean}) {
               ref={element => { if (element) anchors.current.set(index, element); else anchors.current.delete(index); }}
               onClick={() => review(index)}>
               <img src={entry.crop} alt="" />
-              <span><small>Карта {index + 1}</small><strong>{entryLabel(entry)}</strong></span>
+              <span><small>Карта {index + 1}{entry.result?.artworkMatch && ' · збіг за ілюстрацією'}</small><strong>{entryLabel(entry)}</strong></span>
               {entry.selected && <span className="scan-check" aria-label="Готова до додавання">✓</span>}
             </button>
           </li>)}
@@ -406,9 +422,9 @@ export function CollectionScanner({focusOnOpen}: {focusOnOpen: boolean}) {
       </div>
     </div>}
     {working && <p className="scan-working" role="status">{working}</p>}
-    {error && <p className="account-error" role="alert">{error}</p>}
+    {error && <p className="scan-error" role="alert">{error}</p>}
     {draft && ready > 0 && <footer className="scan-footer">
-      <button className="account-primary" type="button" disabled={Boolean(working)} onClick={() => void save()}>
+      <button className="scan-primary" type="button" disabled={Boolean(working)} onClick={() => void save()}>
         {commit && !working ? 'Повторити додавання' : 'Додати ' + ready + (ready === 1 ? ' карту' : ready < 5 ? ' карти' : ' карт')}
       </button>
     </footer>}

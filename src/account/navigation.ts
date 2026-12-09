@@ -20,6 +20,12 @@ export function accountReturn(hash: string) {
     ? url.pathname + url.search + url.hash : setsHome();
 }
 
+export function scanReturn(path: string) {
+  const url = new URL(path, location.origin);
+  url.searchParams.set('scan', '1');
+  return url.pathname + url.search + url.hash;
+}
+
 export function savedCardLink(card: WishCard, hash = '') {
   return route('sets', hash, {lang: card.lang, set: card.set, q: card.query, card: card.cardId,
     ...(card.variant ? {variant: card.variant.id} : {})});
