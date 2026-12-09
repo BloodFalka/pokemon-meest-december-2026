@@ -325,72 +325,96 @@ function assetKey(base, suffix) {
 }
 
 async function imageInventory() {
-  const keys = new Set();
+  const artwork = new Set();
+  const cardsBySet = [];
+  const sampleSets = new Set(['ja:SV2a', 'en:sv03.5', 'en:base1']);
   for (const language of languages) {
     const index = await readSnapshot(language);
-    // Seed the original English Base Set early so the public media route can be checked during the import.
-    if (language === 'en') index.sort((a, b) => Number(b.id === 'base1') - Number(a.id === 'base1'));
     for (const set of index) {
-      keys.add(assetKey(set.logo, '.webp'));
-      keys.add(assetKey(set.symbol, '.webp'));
+      artwork.add(assetKey(set.logo, '.webp'));
+      artwork.add(assetKey(set.symbol, '.webp'));
     }
-    await across(index, 5, async ({id}) => {
+    await across(index.filter(set => set.hasChecklist !== false), 6, async ({id, releaseDate = ''}) => {
       const set = await readSnapshot(language, id, true);
-      for (const card of set?.cards ?? []) keys.add(assetKey(card.image, '/high.webp'));
+      const name = language + ':' + id;
+      const cards = (set?.cards ?? []).map(card => assetKey(card.image, '/high.webp')).filter(Boolean);
+      if (cards.length) cardsBySet.push({name, releaseDate, cards});
     });
   }
-  keys.delete('');
-  const baseCard = 'tcgdex/en/base/base1/1/high.webp';
-  return keys.delete(baseCard) ? [baseCard, ...keys] : [...keys];
+  cardsBySet.sort((a, b) => Number(sampleSets.has(b.name)) - Number(sampleSets.has(a.name))
+    || b.releaseDate.localeCompare(a.releaseDate) || a.name.localeCompare(b.name));
+  artwork.delete('');
+  return {artwork: [...artwork], cards: [...new Set(cardsBySet.flatMap(set => set.cards))]};
 }
 
 async function storedImages() {
-  const known = new Set();
+  const stored = new Set();
+  const unavailable = new Set();
   for (const missing of [false, true]) {
     let cursor;
     do {
       const page = await write('/catalog/media/inventory', {cursor, missing});
-      for (const {key} of page.items) known.add(key);
+      for (const {key} of page.items) (missing ? unavailable : stored).add(key);
       cursor = page.cursor ?? undefined;
     } while (cursor);
   }
-  return known;
+  return {stored, unavailable};
 }
 
 const assetHost = 'https://assets.tcgdex.net/';
-const mediaProbe = 'tcgdex/en/base/base1/1/high.webp';
 const maxImageBytes = 5 * 1024 * 1024;
 const maxUploadBytes = 7 * 1024 * 1024;
 
-async function readImage(key) {
+async function readImage(url) {
   for (let attempt = 0; attempt < 3; attempt++) {
     let delay = 700 * 2 ** attempt;
     let reason = 'network';
     try {
-      const response = await fetch(assetHost + key.slice(7), {
+      const response = await fetch(url, {
         signal: AbortSignal.timeout(18000),
         headers: {'user-agent': 'PokiCollectorCatalogMirror/1.0'},
       });
       if (response.status === 404 || response.status === 410) {
         await response.body?.cancel();
-        return {key, missing: true};
+        return undefined;
       }
       if (response.ok && Number(response.headers.get('content-length')) <= maxImageBytes) {
         const bytes = Buffer.from(await response.arrayBuffer());
         if (bytes.length <= maxImageBytes && bytes.toString('ascii', 0, 4) === 'RIFF'
-          && bytes.toString('ascii', 8, 12) === 'WEBP') return {key, data: bytes.toString('base64')};
-        return {key, error: 'unexpected image format or size'};
+          && bytes.toString('ascii', 8, 12) === 'WEBP') return bytes;
+        throw new Error('unexpected image format or size');
       }
       const retryAfter = response.headers.get('retry-after');
       if (retryAfter && /^\d+$/.test(retryAfter)) delay = Math.max(delay, Number(retryAfter) * 1000);
       await response.body?.cancel();
       reason = 'upstream HTTP ' + response.status;
     } catch (error) {
-      reason = error.name;
+      reason = error.message;
     }
-    if (attempt === 2) return {key, error: reason};
+    if (attempt === 2) throw new Error(reason);
     await pause(delay);
   }
+}
+
+const readUpstreamImage = key => readImage(assetHost + key.slice(7));
+const previewKey = (key, size) => key.replace(/\/high\.webp$/, '/' + size + '.webp');
+const uploadEntry = (key, bytes) => bytes ? {key, data: bytes.toString('base64')} : {key, missing: true};
+
+async function cardImages(key, stored, unavailable, resize) {
+  const needed = path => !stored.has(path) && !unavailable.has(path);
+  const low = previewKey(key, 'low');
+  const medium = previewKey(key, 'medium');
+  const [small, high] = await Promise.all([
+    needed(low) ? readUpstreamImage(low) : undefined,
+    needed(key) ? readUpstreamImage(key) : undefined,
+  ]);
+  const full = high ?? (stored.has(key) && (needed(medium) || needed(low) && !small)
+    ? await readImage(backend + '/media/' + key) ?? await readUpstreamImage(key) : undefined);
+  const files = [];
+  if (needed(key)) files.push(uploadEntry(key, high));
+  if (needed(low)) files.push(uploadEntry(low, small ?? (full && await resize(full, 245))));
+  if (needed(medium)) files.push(uploadEntry(medium, full && await resize(full, 480)));
+  return files;
 }
 
 async function uploadImages(images) {
@@ -398,7 +422,7 @@ async function uploadImages(images) {
   let size = 0;
   for (const image of images) {
     const bytes = (image.data?.length ?? 0) + image.key.length + 100;
-    if (size + bytes > maxUploadBytes) {
+    if (groups.at(-1).length >= 24 || size + bytes > maxUploadBytes) {
       groups.push([]);
       size = 0;
     }
@@ -411,54 +435,62 @@ async function uploadImages(images) {
 }
 
 async function mirrorMedia() {
-  const [known, keys] = await Promise.all([storedImages(), imageInventory()]);
-  const pending = keys.filter(key => !known.has(key));
+  const limit = Number(process.env.CATALOG_IMAGE_BATCH || 6000);
+  if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('CATALOG_IMAGE_BATCH must be a positive integer');
+  const [{stored, unavailable}, {cards, artwork}, {default: sharp}] = await Promise.all([
+    storedImages(), imageInventory(), import('sharp'),
+  ]);
+  const pending = key => !stored.has(key) && !unavailable.has(key);
+  const cardPending = key => [key, previewKey(key, 'low'), previewKey(key, 'medium')].some(pending);
+  const pendingCards = cards.filter(cardPending);
+  const pendingArtwork = artwork.filter(pending);
+  const batch = pendingCards.slice(0, limit);
   const totals = {saved: 0, missing: 0};
-  if (pending[0] === mediaProbe) {
-    const sample = await readImage(pending.shift());
-    if (sample.error || sample.missing) throw new Error('Media preflight could not read the sample: ' + (sample.error ?? '404'));
-    await uploadImages([sample]);
-    const mirrored = await fetch(backend + '/media/' + mediaProbe, {method: 'HEAD', cache: 'no-store'});
-    if (!mirrored.ok || mirrored.headers.get('content-type') !== 'image/webp') {
-      throw new Error('Media preflight could not read the uploaded sample: ' + mirrored.status);
-    }
-    totals.saved++;
-    console.log('Verified first high-resolution image in our storage.');
-  }
-  console.log(keys.length + ' source images, ' + known.size + ' previously checked, ' + pending.length + ' pending');
+  const resize = (bytes, width) => sharp(bytes, {limitInputPixels: 12_000_000})
+    .resize({width, withoutEnlargement: true}).webp({quality: 79}).toBuffer();
+  const jobs = [...batch.map(key => ({key, read: () => cardImages(key, stored, unavailable, resize)})),
+    ...pendingArtwork.map(key => ({key, read: async () => [uploadEntry(key, await readUpstreamImage(key))]}))];
+  console.log(cards.length + ' TCGdex card paths, ' + pendingCards.length + ' pending, ' + batch.length + ' in this batch');
   let count = 0;
   let retry = [];
   async function runBatches(input) {
-    await across(group(input, 12), 4, async keys => {
+    await across(group(input, 8), 4, async jobs => {
       const found = [];
-      await across(keys, 4, async key => {
-        const image = await readImage(key);
-        if (image.error) {
-          retry.push(key);
-          if (retry.length <= 4) console.error(key + ': ' + image.error);
-        } else found.push(image);
+      await across(jobs, 4, async job => {
+        try {
+          found.push(...await job.read());
+        } catch (error) {
+          retry.push(job);
+          if (retry.length <= 4) console.error(job.key + ': ' + error.message);
+        }
       });
       try {
         await uploadImages(found);
-        totals.saved += found.filter(image => !image.missing).length;
-        totals.missing += found.filter(image => image.missing).length;
+        for (const {key, missing} of found) {
+          (missing ? unavailable : stored).add(key);
+          totals[missing ? 'missing' : 'saved']++;
+        }
       } catch (error) {
         if (retry.length <= 4) console.error(error.message);
-        retry.push(...found.map(image => image.key));
+        retry.push(...jobs.filter(job => !retry.includes(job)));
       }
       count++;
       if (count % 40 === 0) console.log('Batches:', count, 'saved:', totals.saved, 'upstream missing:', totals.missing, 'retry:', retry.length);
       await pause(300);
     });
   }
-  await runBatches(pending);
+  await runBatches(jobs);
   if (retry.length) {
     const pendingRetry = retry;
     retry = [];
     await pause(10000);
     await runBatches(pendingRetry);
   }
-  console.log(JSON.stringify({...totals, retry: retry.length}));
+  const cardsWithBoth = cards.filter(key => stored.has(previewKey(key, 'low')) && stored.has(previewKey(key, 'medium'))).length;
+  const queuedPreviews = cards.filter(key => pending(previewKey(key, 'low')) || pending(previewKey(key, 'medium'))).length;
+  const queuedCards = cards.filter(cardPending).length;
+  console.log(JSON.stringify({...totals, cards: cards.length, cardsWithBoth, queuedCards, queuedPreviews,
+    checkedWithoutBoth: cards.length - cardsWithBoth - queuedPreviews, retry: retry.length}));
   if (retry.length) throw new Error('Remaining images will be retried on the next run');
 }
 
