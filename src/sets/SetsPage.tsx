@@ -11,7 +11,7 @@ import { languageLabels } from './models';
 import type { Language, LocalCard, SetOwner, SetResults, SetScope, SetSort } from './models';
 import { loadIndex, loadSet } from './tcgdex';
 
-const languages: [Language, string][] = [['ja', 'Японські'], ['en', 'Англійські'], ['zh', 'Китайські']];
+const languages: [Language, string][] = [['ja', 'Японські'], ['en', 'Англійські'], ['zh', 'Китайські'], ['ko', 'Корейські']];
 const indexSort: [SetSort, string][] = [['new', 'Спочатку нові'], ['old', 'Спочатку давні'], ['name', 'За назвою'], ['owned', 'Найбільше зібрано']];
 const detailSort: [SetSort, string][] = [['number', 'За номером'], ['name', 'За назвою']];
 

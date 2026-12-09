@@ -2,6 +2,7 @@ import type { Photo } from '../data/models';
 
 export const languageLabels = {
   ja: 'Японський реліз',
+  ko: 'Корейський реліз',
   en: 'Англомовний реліз',
   'zh-cn': 'Китайська · спрощена',
   'zh-tw': 'Китайська · традиційна',

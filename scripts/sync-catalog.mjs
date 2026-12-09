@@ -4,7 +4,7 @@ import { setReleases } from '../src/data/set-releases.ts';
 const upstream = 'https://api.tcgdex.net/v2/';
 const backend = 'https://pokemon-meest-shared.abiboblf.chatgpt.site';
 const audience = 'pokemon-meest-shared:catalog-import';
-const languages = ['ja', 'en', 'zh-cn', 'zh-tw'];
+const languages = ['ja', 'en', 'zh-cn', 'zh-tw', 'ko'];
 let identity;
 let validUntil = 0;
 let tokenRequest;
@@ -151,7 +151,7 @@ function assetKey(base, suffix) {
     const url = new URL(base);
     if (url.origin !== 'https://assets.tcgdex.net' || url.search || url.hash) return '';
     const key = 'tcgdex' + url.pathname + suffix;
-    return /^tcgdex\/(ja|en|zh-cn|zh-tw)\/(?:[a-z\d_+.%@-]+\/){0,8}[a-z\d_+.%@-]+\.webp$/i.test(key)
+    return /^tcgdex\/(ja|en|zh-cn|zh-tw|ko)\/(?:[a-z\d_+.%@-]+\/){0,8}[a-z\d_+.%@-]+\.webp$/i.test(key)
       && key.length <= 230 && !/%(?:2f|5c|2e|25|00)/i.test(key) ? key : '';
   } catch {
     return '';
@@ -191,33 +191,98 @@ async function storedImages() {
   return known;
 }
 
+const assetHost = 'https://assets.tcgdex.net/';
+const mediaProbe = 'tcgdex/en/base/base1/1/high.webp';
+const maxImageBytes = 5 * 1024 * 1024;
+const maxUploadBytes = 7 * 1024 * 1024;
+
+async function readImage(key) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let delay = 700 * 2 ** attempt;
+    let reason = 'network';
+    try {
+      const response = await fetch(assetHost + key.slice(7), {
+        signal: AbortSignal.timeout(18000),
+        headers: {'user-agent': 'PokiCollectorCatalogMirror/1.0'},
+      });
+      if (response.status === 404 || response.status === 410) {
+        await response.body?.cancel();
+        return {key, missing: true};
+      }
+      if (response.ok && Number(response.headers.get('content-length')) <= maxImageBytes) {
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (bytes.length <= maxImageBytes && bytes.toString('ascii', 0, 4) === 'RIFF'
+          && bytes.toString('ascii', 8, 12) === 'WEBP') return {key, data: bytes.toString('base64')};
+        return {key, error: 'unexpected image format or size'};
+      }
+      const retryAfter = response.headers.get('retry-after');
+      if (retryAfter && /^\d+$/.test(retryAfter)) delay = Math.max(delay, Number(retryAfter) * 1000);
+      await response.body?.cancel();
+      reason = 'upstream HTTP ' + response.status;
+    } catch (error) {
+      reason = error.name;
+    }
+    if (attempt === 2) return {key, error: reason};
+    await pause(delay);
+  }
+}
+
+async function uploadImages(images) {
+  const groups = [[]];
+  let size = 0;
+  for (const image of images) {
+    const bytes = (image.data?.length ?? 0) + image.key.length + 100;
+    if (size + bytes > maxUploadBytes) {
+      groups.push([]);
+      size = 0;
+    }
+    groups.at(-1).push(image);
+    size += bytes;
+  }
+  for (const group of groups) {
+    if (group.length) await write('/catalog/media/upload', {images: group});
+  }
+}
+
 async function mirrorMedia() {
   const [known, keys] = await Promise.all([storedImages(), imageInventory()]);
   const pending = keys.filter(key => !known.has(key));
-  if (pending.length) {
-    const sample = await write('/catalog/media/copy', {keys: pending.slice(0, 1)});
-    console.log('First image result:', Object.values(sample.results).join(','));
+  const totals = {saved: 0, missing: 0};
+  if (pending[0] === mediaProbe) {
+    const sample = await readImage(pending.shift());
+    if (sample.error || sample.missing) throw new Error('Media preflight could not read the sample: ' + (sample.error ?? '404'));
+    await uploadImages([sample]);
+    const mirrored = await fetch(backend + '/media/' + mediaProbe, {method: 'HEAD', cache: 'no-store'});
+    if (!mirrored.ok || mirrored.headers.get('content-type') !== 'image/webp') {
+      throw new Error('Media preflight could not read the uploaded sample: ' + mirrored.status);
+    }
+    totals.saved++;
+    console.log('Verified first high-resolution image in our storage.');
   }
-  console.log(keys.length + ' source images, ' + (keys.length - pending.length) + ' already checked, ' + pending.length + ' pending');
+  console.log(keys.length + ' source images, ' + known.size + ' previously checked, ' + pending.length + ' pending');
   let count = 0;
-  const totals = {saved: 0, existing: 0, missing: 0};
   let retry = [];
   async function runBatches(input) {
-    await across(group(input, 24), 3, async keys => {
+    await across(group(input, 12), 4, async keys => {
+      const found = [];
+      await across(keys, 4, async key => {
+        const image = await readImage(key);
+        if (image.error) {
+          retry.push(key);
+          if (retry.length <= 4) console.error(key + ': ' + image.error);
+        } else found.push(image);
+      });
       try {
-        const {results} = await write('/catalog/media/copy', {keys});
-        for (const key of keys) {
-          const result = results[key];
-          if (Object.hasOwn(totals, result)) totals[result]++;
-          else retry.push(key);
-        }
+        await uploadImages(found);
+        totals.saved += found.filter(image => !image.missing).length;
+        totals.missing += found.filter(image => image.missing).length;
       } catch (error) {
-        console.error(error.message);
-        retry.push(...keys);
+        if (retry.length <= 4) console.error(error.message);
+        retry.push(...found.map(image => image.key));
       }
       count++;
       if (count % 40 === 0) console.log('Batches:', count, 'saved:', totals.saved, 'upstream missing:', totals.missing, 'retry:', retry.length);
-      await pause(200);
+      await pause(300);
     });
   }
   await runBatches(pending);
