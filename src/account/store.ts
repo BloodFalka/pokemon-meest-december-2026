@@ -1,0 +1,198 @@
+import { useSyncExternalStore } from 'react';
+import { collectorService } from '../data/service';
+import type { WishCard } from '../wishlist/store';
+
+export interface CollectorUser {
+  id: string;
+  email: string;
+  nickname: string;
+}
+
+export interface SavedCard {
+  card: WishCard;
+  quantity: number;
+  favorite: boolean;
+}
+
+interface Session {
+  user: CollectorUser;
+  cards: SavedCard[];
+}
+
+interface AccountState {
+  status: 'guest' | 'loading' | 'ready' | 'error';
+  user?: CollectorUser;
+  cards: ReadonlyMap<string, SavedCard>;
+  busy: ReadonlySet<string>;
+  error?: string;
+}
+
+const storageKey = 'poki-collector-session-v1';
+const endpoint = import.meta.env.DEV ? '/account' : collectorService + '/account';
+const subscribers = new Set<() => void>();
+
+function readToken() {
+  try { return localStorage.getItem(storageKey); } catch { return null; }
+}
+
+let token = readToken();
+const emptyCards = new Map<string, SavedCard>();
+const emptyBusy = new Set<string>();
+let state: AccountState = {status: token ? 'loading' : 'guest', cards: emptyCards, busy: emptyBusy};
+let revision = 0;
+let requestId = 0;
+
+function setState(next: AccountState) {
+  state = next;
+  for (const notify of subscribers) notify();
+}
+
+function subscribe(notify: () => void) {
+  subscribers.add(notify);
+  return () => { subscribers.delete(notify); };
+}
+
+export const useAccount = () => useSyncExternalStore(subscribe, () => state);
+export const useSavedCard = (key: string) => useSyncExternalStore(subscribe, () => state.cards.get(key));
+export const useCardBusy = (key: string) => useSyncExternalStore(subscribe, () => state.busy.has(key));
+
+const messages: Record<string, string> = {
+  invalid_email: 'Перевір адресу електронної пошти.',
+  invalid_nickname: 'Нікнейм має містити від 2 до 32 символів.',
+  invalid_password: 'Пароль має містити від 12 до 128 символів.',
+  password_mismatch: 'Паролі не збігаються.',
+  invalid_credentials: 'Неправильний імейл або пароль.',
+  email_in_use: 'На цей імейл уже є акаунт. Спробуй увійти.',
+  rate_limited: 'Забагато спроб. Спробуй ще раз через 15 хвилин.',
+  unauthorized: 'Сесія завершилася. Увійди знову.',
+};
+
+class AccountError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+async function request<T>(path: string, payload?: unknown, sessionToken?: string | null): Promise<T> {
+  const headers = new Headers();
+  if (sessionToken) headers.set('Authorization', 'Bearer ' + sessionToken);
+  if (payload !== undefined) headers.set('Content-Type', 'application/json');
+  const response = await fetch(endpoint + path, {
+    method: payload === undefined ? 'GET' : 'POST',
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+    headers,
+    credentials: 'omit',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new AccountError(response.status, messages[data.error] ?? 'Акаунт тимчасово недоступний. Спробуй ще раз.');
+  }
+  return response.json();
+}
+
+function clearSession() {
+  token = null;
+  try { localStorage.removeItem(storageKey); } catch { /* The current page still signs out. */ }
+  setState({status: 'guest', cards: emptyCards, busy: emptyBusy});
+}
+
+export async function refreshAccount() {
+  if (!token || state.busy.size) return;
+  const savedToken = token;
+  const version = revision;
+  const current = ++requestId;
+  if (state.status === 'error') setState({...state, status: 'loading', error: undefined});
+  try {
+    const session = await request<Session>('/session', undefined, savedToken);
+    if (token !== savedToken || requestId !== current || revision !== version) return;
+    const cards = new Map(session.cards.map(entry => [entry.card.key, entry]));
+    setState({...state, status: 'ready', user: session.user, cards});
+  } catch (error) {
+    if (token !== savedToken || requestId !== current || revision !== version) return;
+    if (error instanceof AccountError && error.status === 401) clearSession();
+    else if (state.status !== 'ready') setState({...state, status: 'error', error: 'Не вдалося завантажити акаунт.'});
+  }
+}
+
+export function startAccount() {
+  void refreshAccount();
+  window.addEventListener('storage', event => {
+    if (event.key !== storageKey && event.key !== null) return;
+    const next = readToken();
+    if (next === token) return;
+    token = next;
+    setState({status: token ? 'loading' : 'guest', cards: emptyCards, busy: emptyBusy});
+    void refreshAccount();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      const next = readToken();
+      if (next !== token) {
+        token = next;
+        setState({status: token ? 'loading' : 'guest', cards: emptyCards, busy: emptyBusy});
+      }
+      void refreshAccount();
+    }
+  });
+  window.addEventListener('focus', () => { void refreshAccount(); });
+}
+
+export async function authenticate(mode: 'login' | 'register', fields: Record<string, string>) {
+  const result = await request<{token: string}>('/' + mode, fields);
+  try {
+    localStorage.setItem(storageKey, result.token);
+  } catch {
+    throw new Error('Дозволь зберігання даних у браузері, щоб увійти.');
+  }
+}
+
+export async function signOut() {
+  const sessionToken = token;
+  if (!sessionToken) return;
+  await request('/logout', {}, sessionToken);
+  if (token === sessionToken) clearSession();
+}
+
+export function clearAccountError() {
+  setState({...state, error: undefined});
+}
+
+export async function saveCard(card: WishCard, change: {delta: 1 | -1} | {favorite: boolean}) {
+  if (!token || state.status !== 'ready' || state.busy.has(card.key)) return;
+  const savedToken = token;
+  const editingFavorite = 'favorite' in change;
+  revision++;
+  setState({...state, busy: new Set([...state.busy, card.key]), error: undefined});
+  let reconcile = false;
+  try {
+    const saved = await request<{card: WishCard; quantity?: number; favorite?: boolean}>(
+      editingFavorite ? '/favorites' : '/collection', {card, ...change}, savedToken);
+    if (token !== savedToken) return;
+    const cards = new Map(state.cards);
+    const previous = cards.get(card.key);
+    const entry = {
+      card: saved.card,
+      quantity: saved.quantity ?? previous?.quantity ?? 0,
+      favorite: saved.favorite ?? previous?.favorite ?? false,
+    };
+    if (entry.quantity || entry.favorite) cards.set(card.key, entry);
+    else cards.delete(card.key);
+    setState({...state, cards});
+  } catch (error) {
+    if (token !== savedToken) return;
+    if (error instanceof AccountError && error.status === 401) {
+      clearSession();
+      setState({...state, error: error.message});
+    } else {
+      reconcile = true;
+      setState({...state, error: 'Не вдалося підтвердити зміну. Оновлюю дані акаунта.'});
+    }
+  } finally {
+    if (token === savedToken) {
+      const busy = new Set(state.busy);
+      busy.delete(card.key);
+      setState({...state, busy});
+      if (!busy.size && (reconcile || state.error)) void refreshAccount();
+    }
+  }
+}

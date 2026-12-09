@@ -61,9 +61,6 @@ export interface LocalCard {
   number: string | null;
   rarity: string;
   photo?: Photo;
-  bought: number;
-  pending: number;
-  boughtKeys: Set<string>;
 }
 
 export interface ChecklistEntry {
@@ -72,7 +69,6 @@ export interface ChecklistEntry {
   unlisted?: boolean;
 }
 
-export type SetOwner = 'all' | 'max' | 'anton';
 export type SetScope = 'all' | 'owned' | 'missing';
 export type SetSort = 'new' | 'old' | 'name' | 'owned' | 'number';
 

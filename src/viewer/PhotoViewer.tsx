@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { CollectorNotice, CollectorQuantity } from '../account/CollectorControls';
 import { RarityBadge } from '../app/RarityBadge';
 import { VariantPicker } from '../app/VariantPicker';
 import { WishButton } from '../wishlist/Wishlist';
@@ -92,6 +93,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           </div>
         </div>
         <div className="photo-toolbar">
+          {wish && <div className="photo-collector"><span>У колекції</span><CollectorQuantity card={wish} /><CollectorNotice /></div>}
           {variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти"
             onSelect={id => motionRef.current?.selectVariant(id)} />}
           {position && <div className="photo-gallery-nav" role="group" aria-label="Карти сету">

@@ -3,23 +3,23 @@ import japaneseFlag from 'flag-icons/flags/4x3/jp.svg?url';
 import englishFlag from 'flag-icons/flags/4x3/gb.svg?url';
 import chineseFlag from 'flag-icons/flags/4x3/cn.svg?url';
 import koreanFlag from 'flag-icons/flags/4x3/kr.svg?url';
+import { CollectorNotice } from '../account/CollectorControls';
+import { accountLink } from '../account/navigation';
+import { useAccount } from '../account/store';
 import { BottomNav } from '../app/BottomNav';
 import { Header, Footer, ExternalLink, siteName } from '../app/Shell';
 import { route, useLocationHash } from '../app/navigation';
 import { useInfiniteWindow } from '../app/useInfiniteWindow';
 import { cardPhotos } from '../data/card-photos';
-import { selectedCardVariant } from '../data/cardVariants';
 import { publicAsset } from '../data/format';
-import { useDistribution } from '../distribution/useDistribution';
 import { cardBackStyle, cardBackUrl } from '../viewer/cardBack';
-import { wishForVariant } from '../viewer/models';
 import { Wishlist } from '../wishlist/Wishlist';
-import { assignDefaultWishVariants, wishKey } from '../wishlist/store';
+import { wishKey } from '../wishlist/store';
 import { CardTile, SetArt, SetProgress, SetTile, setCardPhoto } from './SetCards';
 import { RarityFilter } from './RarityFilter';
-import { checklistRarity, collected, dateLabel, filterChecklist, filterSetIndex, fold, readSetRoute, releaseFor, setEntries, setLogos, setName, setYear, unknownRarity } from './catalog';
+import { checklistRarity, dateLabel, filterChecklist, filterSetIndex, fold, readSetRoute, releaseFor, setEntries, setLogos, setName, setYear, unknownRarity } from './catalog';
 import { editionCodes, languageLabels } from './models';
-import type { Language, LocalCard, SetOwner, SetResults, SetScope, SetSort } from './models';
+import type { ChecklistEntry, Language, SetResults, SetScope, SetSort } from './models';
 import { loadIndex, loadSet } from './tcgdex';
 
 const languages: [Language, string, string][] = [
@@ -33,10 +33,10 @@ export function SetsPage() {
   const [{language, setId, languageGroup}] = useState(() => readSetRoute(location.search));
   const [params] = useState(() => new URLSearchParams(location.search));
   const hash = useLocationHash();
-  const distribution = useDistribution();
+  const account = useAccount();
+  const signedIn = account.status === 'ready';
   const pageSize = setId ? 36 : 24;
   const skeletonBack = setId && language !== 'zh' ? cardBackStyle(cardBackUrl(language)) : undefined;
-  const [owner, setOwner] = useState<SetOwner>('all');
   const [scope, setScope] = useState<SetScope>('all');
   const [query, setQuery] = useState(() => setId ? params.get('q') ?? '' : '');
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>(() => {
@@ -84,22 +84,26 @@ export function SetsPage() {
   useEffect(() => {
     document.title = title + ' · ' + siteName;
   }, [title]);
-  useEffect(() => {
-    if (!detail) return;
-    const defaults = entries.flatMap(entry => {
-      const item = setCardPhoto(entry, detail);
-      const defaultWish = wishForVariant(item, selectedCardVariant(item));
-      return item.wish && defaultWish?.variant ? [[item.wish.key, defaultWish] as const] : [];
-    });
-    assignDefaultWishVariants(new Map(defaults));
-  }, [detail, entries]);
-  const quantity = (card?: LocalCard) => collected(card, owner, distribution.assignments);
-  const filters = {scope, query, sort, quantity, rarities};
-  const indexed = data?.kind === 'index' ? filterSetIndex(data.sets, filters) : null;
-  const checklist = detail ? filterChecklist(entries, detail, filters) : null;
+  const ownedBySet = useMemo(() => {
+    const sets = new Map<string, Set<string>>();
+    for (const {card, quantity} of account.cards.values()) {
+      if (!quantity) continue;
+      const key = wishKey(card.lang, card.set, '');
+      const owned = sets.get(key) ?? new Set<string>();
+      owned.add(card.cardId);
+      sets.set(key, owned);
+    }
+    return sets;
+  }, [account.cards]);
+  const ownedHere = detail && ownedBySet.get(wishKey(detail.lang, detail.id, ''));
+  const hasCard = (entry: ChecklistEntry) => ownedHere?.has(entry.card.id) ?? false;
+  const filters = {scope: signedIn ? scope : 'all' as const, query, sort, rarities};
+  const indexed = data?.kind === 'index' ? filterSetIndex(data.sets, {...filters,
+    owned: set => ownedBySet.get(wishKey(set.lang, set.id, ''))?.size ?? 0}) : null;
+  const checklist = detail ? filterChecklist(entries, detail, {...filters, owned: hasCard}) : null;
   const checked = checklist?.items ?? [];
   const total = indexed?.items.length ?? checked.length;
-  const {limit, hasMore, loadMore, marker} = useInfiniteWindow(JSON.stringify([owner, scope, query, sort, attempt, rarities && [...rarities].sort()]), total, pageSize);
+  const {limit, hasMore, loadMore, marker} = useInfiniteWindow(JSON.stringify([filters.scope, query, sort, attempt, rarities && [...rarities].sort()]), total, pageSize);
   const gallery = detail ? checked.map(entry => setCardPhoto(entry, detail)) : [];
   useLayoutEffect(() => {
     if (moreFocus.current === null) return;
@@ -112,9 +116,10 @@ export function SetsPage() {
   const description = detail ? (detail.lang === 'ja' && detail.id === 'M6a'
     ? '165 номерних карт, 8 базових енергій і 3 RGB Mew'
     : fold(original) === fold(title) || original === detail.id ? '' : original)
-    : indexed?.inCollection ? 'Сетів із викупленими картами: ' + indexed.inCollection : '';
-  const scopes: [SetScope, string][] = [['all', setId ? 'Усі карти' : 'Усі сети'], ['owned', 'Є в колекції']];
-  if (setId && !detail?.incomplete) scopes.push(['missing', 'Бракує']);
+    : indexed?.inCollection ? 'Сетів у твоїй колекції: ' + indexed.inCollection : '';
+  const scopes: [SetScope, string][] = [['all', setId ? 'Усі карти' : 'Усі сети']];
+  if (signedIn) scopes.push(['owned', 'Є в колекції']);
+  if (signedIn && setId && !detail?.incomplete) scopes.push(['missing', 'Бракує']);
   const emptyMessage = detail && !detail.incomplete && entries.length === 0
     ? 'Джерело поки не додало карти до цього сету.' : 'За цими фільтрами нічого не знайдено.';
   const message = data ? [data.notice, total ? '' : emptyMessage].filter(Boolean).join(' ')
@@ -137,7 +142,8 @@ export function SetsPage() {
             </> : 'Pokémon Trading Card Game'}</p>
             <h1 id="sets-title">{title}</h1>
             {description && <p id="sets-description">{description}</p>}
-            {detail && <SetProgress entries={entries} quantity={quantity} />}
+            {detail && signedIn && <SetProgress entries={entries} hasCard={hasCard} />}
+            {account.status === 'guest' && <a className="sets-collector-link" href={accountLink()}>Увійти, щоб збирати карти</a>}
           </div>
           <div id="sets-hero-art" className={'sets-hero-art' + (!setId ? ' sets-hero-stack' : '')} aria-hidden="true">
             {detail ? <SetArt logos={setLogos(detail)} preview={detail.coverPreview} fallback={detail.id.toUpperCase()} imageClass="sets-hero-logo" codeClass="sets-hero-code" lazy={false} />
@@ -148,6 +154,7 @@ export function SetsPage() {
           </div>
         </section>
 
+        <CollectorNotice />
         <div className="sets-tools">
           <div className="sets-tools-heading">
             {!setId && <nav id="sets-languages" className="sets-switch" aria-label="Мова сету">
@@ -167,15 +174,7 @@ export function SetsPage() {
             <label className="sets-select">
               <span className="visually-hidden">Сортування</span>
               <select id="sets-sort" value={sort} onChange={event => setSort(event.currentTarget.value as SetSort)}>
-                {(setId ? detailSort : indexSort).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-              </select>
-            </label>
-            <label className="sets-select">
-              <span className="visually-hidden">Власник</span>
-              <select id="sets-owner" value={owner} onChange={event => setOwner(event.currentTarget.value as SetOwner)}>
-                <option value="all">Уся колекція</option>
-                <option value="max" disabled={!distribution.ready}>Макс</option>
-                <option value="anton" disabled={!distribution.ready}>Антон</option>
+                {(setId ? detailSort : indexSort.filter(([key]) => signedIn || key !== 'owned')).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select>
             </label>
             {!!rarityOptions.length && <RarityFilter options={rarityOptions} selected={rarities} onChange={setRarities} />}
@@ -184,14 +183,13 @@ export function SetsPage() {
             <div id="sets-scope" className={'sets-switch sets-switch-subtle' + (setId ? ' set-card-scopes' : '')} role="group" aria-label="Наявність">
               {scopes.map(([key, label]) => {
                 const count = checklist?.counts[key] ?? (indexed && (key === 'all' ? indexed.allCount : indexed.ownedCount));
-                return <button type="button" key={key} data-scope={key} aria-pressed={scope === key} onClick={() => setScope(key)}>
+                return <button type="button" key={key} data-scope={key} aria-pressed={filters.scope === key} onClick={() => setScope(key)}>
                   {label}{typeof count === 'number' && <span className="sets-scope-count">{count}</span>}
                 </button>;
               })}
             </div>
             <p id="sets-result-count" className={setId ? 'visually-hidden' : undefined} role="status">{data && (setId ? 'Карт: ' : 'Сетів: ') + total}</p>
           </div>
-          <p id="sets-owner-status" className="sets-state-note" hidden={distribution.ready}>{distribution.message}</p>
         </div>
         {message && <p id="sets-message" className="sets-message" role="status">{message}</p>}
         {data?.notice && <button type="button" id="sets-retry" className="sets-more" onClick={() => {
@@ -202,7 +200,7 @@ export function SetsPage() {
           {!data && Array.from({length: setId ? 8 : 6}, (_, index) => <li key={index} aria-hidden="true"
             className={setId ? 'set-card-skeleton' : 'set-tile-skeleton'}><div /><span /></li>)}
           {detail && checked.slice(0, limit).map((entry, index) => <li key={entry.card.id} tabIndex={-1} data-set-result>
-            <CardTile entry={entry} set={detail} owner={owner} quantity={quantity(entry.local)}
+            <CardTile entry={entry} set={detail} owned={hasCard(entry)}
               selected={selectedVariants[gallery[index].wish?.key ?? '']} gallery={{items: gallery, index, readVariant, writeVariant}} eager={index < 4} />
           </li>)}
           {indexed?.items.slice(0, limit).map(({set, owned}, index, visible) => {
@@ -219,7 +217,7 @@ export function SetsPage() {
           moreFocus.current = limit; loadMore();
         }}>Показати ще {Math.min(pageSize, total - limit)}</button>}
       </main>
-      <Footer caption="Прогрес за викупленими картами Meest" sourcesId="sets-sources">
+      <Footer caption="One Last Dep · Pokémon TCG" sourcesId="sets-sources">
         {language !== 'ko' && <ExternalLink href="https://tcgdex.dev/">Дані TCGdex</ExternalLink>}
         <ExternalLink href="https://www.cardcorpus.com/docs/download">Дані CardCorpus (CC BY 4.0)</ExternalLink>
         {language === 'en' && <ExternalLink href="https://github.com/Vociferix/ptcgp-images">Зображення Pocket</ExternalLink>}

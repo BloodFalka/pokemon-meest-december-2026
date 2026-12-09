@@ -1,0 +1,184 @@
+const accountEncoder = new TextEncoder();
+const accountSessionLifetime = 30 * 86_400_000;
+const accountRateWindow = 15 * 60_000;
+const accountRoutes = new Map([
+  ['/account/register', 'POST'], ['/account/login', 'POST'], ['/account/logout', 'POST'],
+  ['/account/session', 'GET'], ['/account/collection', 'POST'], ['/account/favorites', 'POST'],
+]);
+
+const accountHex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+const accountBytes = hex => Uint8Array.from(hex.match(/../g), byte => Number.parseInt(byte, 16));
+const accountRandom = size => accountHex(crypto.getRandomValues(new Uint8Array(size)));
+const accountTokenHash = async token => accountHex(await crypto.subtle.digest('SHA-256', accountEncoder.encode(token)));
+
+async function accountHmac(pepper, value) {
+  const key = await crypto.subtle.importKey('raw', accountEncoder.encode(pepper), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+  return crypto.subtle.sign('HMAC', key, accountEncoder.encode(value));
+}
+
+async function accountPasswordHash(password, salt, pepper) {
+  const secret = await accountHmac(pepper, 'password:' + password);
+  const key = await crypto.subtle.importKey('raw', secret, 'PBKDF2', false, ['deriveBits']);
+  // The hosted Workers runtime caps PBKDF2 at 100,000 iterations. The HMAC key is stored outside D1.
+  return accountHex(await crypto.subtle.deriveBits({
+    name: 'PBKDF2', salt: accountBytes(salt), iterations: 100_000, hash: 'SHA-256',
+  }, key, 256));
+}
+
+function accountEqual(left, right) {
+  let difference = 0;
+  for (let index = 0; index < left.length; index++) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  return difference === 0;
+}
+
+function accountProfile({id, email, nickname}) {
+  return {id, email, nickname};
+}
+
+async function accountAllowed(db, bucket, now, maximum) {
+  const row = await db.prepare(`
+    INSERT INTO collector_auth_limits (bucket, expires_at, attempts) VALUES (?, ?, 1)
+    ON CONFLICT (bucket) DO UPDATE SET
+      attempts = CASE WHEN expires_at <= ? THEN 1 ELSE attempts + 1 END,
+      expires_at = CASE WHEN expires_at <= ? THEN excluded.expires_at ELSE expires_at END
+    WHERE expires_at <= ? OR attempts < ?
+    RETURNING attempts
+  `).bind(bucket, now + accountRateWindow, now, now, now, maximum).first();
+  return Boolean(row);
+}
+
+async function accountAuth(request, env, body, registering, reply) {
+  const {DB: db, COLLECTOR_AUTH_PEPPER: pepper} = env;
+  if (!pepper) return reply(503, {error: 'account_unavailable'});
+  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const nickname = typeof body?.nickname === 'string' ? body.nickname.trim().normalize('NFC') : '';
+  const password = body?.password;
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(400, {error: 'invalid_email'});
+  if (typeof password !== 'string' || password.length > 128 || !password.length) return reply(400, {error: 'invalid_password'});
+  if (registering) {
+    if (nickname.length < 2 || nickname.length > 32 || /[\p{Cc}\p{Cf}]/u.test(nickname)) return reply(400, {error: 'invalid_nickname'});
+    if (password.length < 12) return reply(400, {error: 'invalid_password'});
+    if (password !== body.confirmation) return reply(400, {error: 'password_mismatch'});
+  }
+
+  const now = Date.now();
+  const address = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  const bucket = accountHex(await accountHmac(pepper, (registering ? 'register:' : 'login:') + address));
+  await db.batch([
+    db.prepare('DELETE FROM collector_auth_limits WHERE bucket IN (SELECT bucket FROM collector_auth_limits WHERE expires_at <= ? LIMIT 50)').bind(now),
+    db.prepare('DELETE FROM collector_sessions WHERE token_hash IN (SELECT token_hash FROM collector_sessions WHERE expires_at <= ? LIMIT 50)').bind(now),
+  ]);
+  if (!await accountAllowed(db, bucket, now, registering ? 8 : 30)) return reply(429, {error: 'rate_limited'});
+  const token = accountRandom(32);
+  const tokenHash = await accountTokenHash(token);
+  let user;
+  if (registering) {
+    const id = crypto.randomUUID();
+    const salt = accountRandom(16);
+    const hash = await accountPasswordHash(password, salt, pepper);
+    const [created] = await db.batch([
+      db.prepare(`
+        INSERT INTO collector_users (id, nickname, email, password_salt, password_hash)
+        VALUES (?, ?, ?, ?, ?) ON CONFLICT (email) DO NOTHING RETURNING id, nickname, email
+      `).bind(id, nickname, email, salt, hash),
+      db.prepare(`
+        INSERT INTO collector_sessions (token_hash, user_id, expires_at)
+        SELECT ?, id, ? FROM collector_users WHERE id = ?
+      `).bind(tokenHash, now + accountSessionLifetime, id),
+    ]);
+    user = created.results[0];
+    if (!user) return reply(409, {error: 'email_in_use'});
+  } else {
+    user = await db.prepare('SELECT id, nickname, email, password_salt, password_hash FROM collector_users WHERE email = ?').bind(email).first();
+    const hash = await accountPasswordHash(password, user?.password_salt ?? '0'.repeat(32), pepper);
+    if (!accountEqual(hash, user?.password_hash ?? '0'.repeat(64)) || !user) return reply(401, {error: 'invalid_credentials'});
+    await db.prepare('INSERT INTO collector_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+      .bind(tokenHash, user.id, now + accountSessionLifetime).run();
+  }
+  return reply(registering ? 201 : 200, {token, user: accountProfile(user)});
+}
+
+function accountCard(candidate) {
+  if (!candidate || typeof candidate !== 'object') return null;
+  const {lang, set, cardId, label, query, thumbnail, variant} = candidate;
+  const validText = (value, length) => typeof value === 'string' && value.length > 0
+    && value.length <= length && !/[\p{Cc}]/u.test(value);
+  if (!catalogLanguages.has(lang) || typeof set !== 'string' || !setIdPattern.test(set)
+    || !validText(cardId, 160) || !validText(label, 256) || !validText(query, 256)
+    || (variant !== undefined && (!validText(variant?.id, 128) || !validText(variant?.label, 128)))) return null;
+  const key = JSON.stringify(variant ? [lang, set, cardId, variant.id] : [lang, set, cardId]);
+  const thumb = validText(thumbnail, 1024) && (/^https:\/\//i.test(thumbnail) || /^\.\/photos\/[\w/.-]+\.webp$/i.test(thumbnail))
+    ? thumbnail : undefined;
+  return {key, lang, set, cardId, label, query, thumbnail: thumb, variant: variant && {id: variant.id, label: variant.label}};
+}
+
+async function accountWriteCard(db, id, path, body, reply) {
+  const card = accountCard(body?.card);
+  const editingFavorite = path === '/account/favorites';
+  if (!card || (editingFavorite ? typeof body.favorite !== 'boolean' : ![1, -1].includes(body.delta))) {
+    return reply(400, {error: 'invalid_card'});
+  }
+  const change = editingFavorite
+    ? db.prepare(`
+        INSERT INTO collector_cards (user_id, card_key, card, favorite) VALUES (?, ?, ?, ?)
+        ON CONFLICT (user_id, card_key) DO UPDATE SET card = excluded.card, favorite = excluded.favorite
+      `).bind(id, card.key, JSON.stringify(card), Number(body.favorite))
+    : db.prepare(`
+        INSERT INTO collector_cards (user_id, card_key, card, quantity) VALUES (?, ?, ?, MAX(0, ?))
+        ON CONFLICT (user_id, card_key) DO UPDATE SET card = excluded.card,
+          quantity = MAX(0, MIN(9999, quantity + ?))
+        RETURNING quantity
+      `).bind(id, card.key, JSON.stringify(card), body.delta, body.delta);
+  const [result] = await db.batch([
+    change,
+    db.prepare('DELETE FROM collector_cards WHERE user_id = ? AND card_key = ? AND quantity = 0 AND favorite = 0').bind(id, card.key),
+  ]);
+  return reply(200, editingFavorite ? {card, favorite: body.favorite} : {card, quantity: result.results[0].quantity});
+}
+
+async function accountRequest(request, url, env) {
+  const origin = request.headers.get('origin');
+  const headers = {
+    'Cache-Control': 'no-store',
+    'Vary': 'Origin, Authorization',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (origin && origin !== url.origin && !origins.has(origin)) return new Response(null, {status: 403, headers});
+  if (origin) headers['Access-Control-Allow-Origin'] = origin;
+  const reply = (status, body) => Response.json(body, {status, headers});
+  const method = accountRoutes.get(url.pathname);
+  if (!method) return reply(404, {error: 'not_found'});
+  if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers: {
+    ...headers, 'Access-Control-Allow-Methods': method + ', OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400',
+  }});
+  if (request.method !== method) return reply(405, {error: 'method_not_allowed'});
+  const db = env.DB;
+  if (!db) return reply(503, {error: 'account_unavailable'});
+
+  try {
+    if (url.pathname === '/account/register' || url.pathname === '/account/login') {
+      const body = await readBody(request);
+      return await accountAuth(request, env, body, url.pathname === '/account/register', reply);
+    }
+    const token = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('authorization') ?? '')?.[1];
+    if (!token) return reply(401, {error: 'unauthorized'});
+    const hash = await accountTokenHash(token);
+    if (url.pathname === '/account/logout') {
+      await db.prepare('DELETE FROM collector_sessions WHERE token_hash = ?').bind(hash).run();
+      return reply(200, {});
+    }
+    const user = await db.prepare(`
+      SELECT u.id, u.nickname, u.email FROM collector_sessions s
+      JOIN collector_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?
+    `).bind(hash, Date.now()).first();
+    if (!user) return reply(401, {error: 'unauthorized'});
+    if (url.pathname !== '/account/session') return await accountWriteCard(db, user.id, url.pathname, await readBody(request), reply);
+    const {results} = await db.prepare('SELECT card, quantity, favorite FROM collector_cards WHERE user_id = ?').bind(user.id).all();
+    const cards = results.map(row => ({card: JSON.parse(row.card), quantity: row.quantity, favorite: Boolean(row.favorite)}));
+    return reply(200, {user, cards});
+  } catch (error) {
+    console.error('Collector account request failed', url.pathname, error.name);
+    return reply(503, {error: 'account_unavailable'});
+  }
+}

@@ -122,6 +122,7 @@ export default {
     if (url.pathname.startsWith('/catalog/') || url.pathname.startsWith('/media/')) {
       return catalogRequest(request, url, env);
     }
+    if (url.pathname.startsWith('/account/')) return accountRequest(request, url, env);
     if (url.pathname !== '/distribution') return new Response('Pokémon · спільний розподіл', {
       headers: {'Content-Type': 'text/plain; charset=utf-8'},
     });

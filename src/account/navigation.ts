@@ -1,0 +1,25 @@
+import { route } from '../app/navigation';
+import type { WishCard } from '../wishlist/store';
+
+export const setsHome = () => route('sets', '');
+
+export function accountLink() {
+  const base = import.meta.env.BASE_URL;
+  const returnPath = location.pathname + location.search + location.hash;
+  return base + 'account.html#' + new URLSearchParams({return: returnPath});
+}
+
+export function accountReturn() {
+  const base = import.meta.env.BASE_URL;
+  const value = new URLSearchParams(location.hash.slice(1)).get('return');
+  if (!value || !value.startsWith('/') || /^\/[\\/]/.test(value)) return setsHome();
+  const url = new URL(value, location.origin);
+  const allowed = [base, base + 'index.html', base + 'sets.html'];
+  return url.origin === location.origin && allowed.includes(url.pathname)
+    ? url.pathname + url.search + url.hash : setsHome();
+}
+
+export function savedCardLink(card: WishCard, hash = '') {
+  return route('sets', hash, {lang: card.lang, set: card.set, q: card.query, card: card.cardId,
+    ...(card.variant ? {variant: card.variant.id} : {})});
+}

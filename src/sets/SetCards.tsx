@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CollectorQuantity } from '../account/CollectorControls';
 import { route } from '../app/navigation';
 import { RarityBadge } from '../app/RarityBadge';
 import { VariantPicker } from '../app/VariantPicker';
@@ -13,7 +14,7 @@ import { wishForVariant } from '../viewer/models';
 import type { GalleryPhoto, PhotoGallery } from '../viewer/models';
 import { cardName, cardNumber, checklistRarity, dateLabel, fold, imageVariant, localCards, setLogos, setName } from './catalog';
 import { editionCodes } from './models';
-import type { CatalogSet, ChecklistEntry, SetDetail, SetOwner } from './models';
+import type { CatalogSet, ChecklistEntry, SetDetail } from './models';
 
 export function SetArt({logos, preview, fallback, imageClass, previewClass, codeClass, lazy = true}: {
   logos: string[]; preview?: string; fallback: string;
@@ -85,10 +86,10 @@ export function setCardPhoto(entry: ChecklistEntry, set: SetDetail): GalleryPhot
       thumbnail: photos[0]?.thumb ?? photos[0]?.url}};
 }
 
-export function CardTile({entry, set, owner, quantity, gallery, eager, selected}: {
-  entry: ChecklistEntry; set: SetDetail; owner: SetOwner; quantity: number; gallery: PhotoGallery; eager: boolean; selected?: string;
+export function CardTile({entry, set, owned, gallery, eager, selected}: {
+  entry: ChecklistEntry; set: SetDetail; owned: boolean; gallery: PhotoGallery; eager: boolean; selected?: string;
 }) {
-  const {local, unlisted} = entry;
+  const {unlisted} = entry;
   const title = cardName(entry);
   const printed = cardNumber(entry, set);
   const item = gallery.items[gallery.index];
@@ -97,7 +98,7 @@ export function CardTile({entry, set, owner, quantity, gallery, eager, selected}
   const wishChoice = wishForVariant(item, variant);
   const [photo, ...fallback] = imagesForVariant(item, variant);
   return (
-    <article className="set-card h-full rounded-[13px] border border-solid border-line bg-surface p-2">
+    <article className="set-card h-full rounded-[13px] border border-solid border-line bg-surface p-2" data-owned={owned}>
       <div className="set-card-artwork">
         <PhotoTrigger photo={photo} label={label} placeholder={printed || 'Pokémon'} fallback={fallback} gallery={gallery} eager={eager} />
         {wishChoice && <WishButton card={wishChoice} />}
@@ -107,27 +108,24 @@ export function CardTile({entry, set, owner, quantity, gallery, eager, selected}
       <div className="set-card-info flex flex-wrap items-baseline gap-x-[7px] gap-y-1 text-muted">
         {printed && <span>{printed}</span>}
         {rarity && <RarityBadge rarity={rarity} />}
-        {quantity > 0 && <span className="set-card-owned">Є ×{quantity}</span>}
-        {local && local.pending > 0 && owner === 'all' && <span className="set-card-pending">У закупівлі ×{local.pending}</span>}
         {unlisted && !set.incomplete && <span>Поза чеклістом</span>}
       </div>
       {variant && variants && wish && <VariantPicker variants={variants} selected={variant} defaultVariant={item.defaultVariant} label={'Варіант · ' + label}
         onSelect={id => gallery.writeVariant?.(wish.key, id)} />}
+      {wishChoice && <div className="set-card-counter"><CollectorQuantity card={wishChoice} /></div>}
     </article>
   );
 }
 
-export function SetProgress({entries, quantity}: {entries: ChecklistEntry[]; quantity: (card?: ChecklistEntry['local']) => number}) {
+export function SetProgress({entries, hasCard}: {entries: ChecklistEntry[]; hasCard: (entry: ChecklistEntry) => boolean}) {
   const checklist = entries.filter(({unlisted}) => !unlisted);
-  const owned = checklist.filter(({local}) => quantity(local) > 0).length;
-  const extras = entries.length - checklist.length;
+  const owned = checklist.filter(hasCard).length;
   return (
     <div id="sets-progress" className="sets-progress">
       {checklist.length ? <>
         <div className="sets-progress-label"><span>Зібрано в сеті</span><strong>{owned} / {checklist.length}</strong></div>
         <progress value={owned} max={checklist.length} aria-label="Прогрес колекції" />
-        {extras > 0 && <p className="set-tile-meta">Позицій Meest поза чеклістом: {extras}</p>}
-      </> : <div className="sets-progress-label"><strong>Зібрано {entries.filter(({local}) => quantity(local) > 0).length}</strong></div>}
+      </> : <div className="sets-progress-label"><strong>Зібрано {entries.filter(hasCard).length}</strong></div>}
     </div>
   );
 }

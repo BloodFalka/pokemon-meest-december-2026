@@ -3,11 +3,8 @@ import { cardPhotos } from '../data/card-photos';
 import { photoKey, publicAsset } from '../data/format';
 import { setNamesJa } from '../data/set-names-ja';
 import { setReleases } from '../data/set-releases';
-import type { Assignments } from '../distribution/models';
-import { allocationKey, ownerQuantity } from '../distribution/stock';
-import { isPending } from '../purchases/catalog';
 import { languageLabels } from './models';
-import type { CatalogSet, ChecklistEntry, Language, LocalCard, SetCard, SetDetail, SetOwner, SetScope, SetSort } from './models';
+import type { CatalogSet, ChecklistEntry, Language, LocalCard, SetCard, SetDetail, SetScope, SetSort } from './models';
 
 const collator = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'});
 const shortMonths = ['січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'чер.', 'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'];
@@ -77,8 +74,7 @@ export function setLogos(set: CatalogSet) {
 
 function groupPurchases() {
   const grouped = new Map<string, {id: string; cards: Map<string, LocalCard>}>();
-  for (const [lotId, lot] of Object.entries(collection.lots)) {
-    const pending = isPending(lot);
+  for (const lot of Object.values(collection.lots)) {
     for (const card of lot.cards) {
       const key = setKey(card.set);
       const group = grouped.get(key) ?? { id: card.set, cards: new Map<string, LocalCard>() };
@@ -87,13 +83,7 @@ function groupPurchases() {
       const slot = numberKey(localId ?? card.name);
       const entry = group.cards.get(slot) ?? {
         localId, name: card.name, number: card.number, rarity: card.rarity, photo: cardPhotos[photoKey(card)],
-        bought: 0, pending: 0, boughtKeys: new Set<string>(),
       };
-      if (pending) entry.pending += card.qty;
-      else {
-        entry.bought += card.qty;
-        entry.boughtKeys.add(allocationKey(lotId, card));
-      }
       group.cards.set(slot, entry);
     }
   }
@@ -102,11 +92,6 @@ function groupPurchases() {
 
 export const purchases = groupPurchases();
 export const localCards = (set: CatalogSet) => set.lang === 'ja' ? purchases.get(setKey(set.id))?.cards : undefined;
-
-export function collected(card: LocalCard | undefined, owner: SetOwner, assignments: Assignments) {
-  if (!card) return 0;
-  return owner === 'all' ? card.bought : ownerQuantity(assignments, card.boughtKeys, owner);
-}
 
 export function cardName({card}: ChecklistEntry) {
   return card.englishName?.trim() || card.name;
@@ -149,7 +134,7 @@ export function mergeRelease(set: SetDetail): SetDetail {
   return {...set, cards: [...cards, ...alternate.values()]};
 }
 
-export function filterChecklist(entries: ChecklistEntry[], set: CatalogSet, options: SetFilters) {
+export function filterChecklist(entries: ChecklistEntry[], set: CatalogSet, options: SetFilters & {owned: (entry: ChecklistEntry) => boolean}) {
   const query = tokens(options.query);
   const counts = {all: 0, owned: 0, missing: 0};
   const items = entries.filter(entry => {
@@ -158,7 +143,7 @@ export function filterChecklist(entries: ChecklistEntry[], set: CatalogSet, opti
     if (options.rarities && !options.rarities.has(rarity ?? unknownRarity)) return false;
     if (!matches(query, [card.name, card.englishName, local?.name, cardNumber(entry, set),
       card.localId, numberKey(card.localId), rarity, card.rarity])) return false;
-    const owned = options.quantity(local) > 0;
+    const owned = options.owned(entry);
     const missing = !owned && !unlisted;
     counts.all++;
     if (owned) counts.owned++;
@@ -188,14 +173,13 @@ interface SetFilters {
   query: string;
   scope: SetScope;
   sort: SetSort;
-  quantity: (card?: LocalCard) => number;
   rarities?: ReadonlySet<string> | null;
 }
 
-export function filterSetIndex(sets: CatalogSet[], options: SetFilters) {
+export function filterSetIndex(sets: CatalogSet[], options: SetFilters & {owned: (set: CatalogSet) => number}) {
   const query = tokens(options.query);
   const indexed = sets.map(set => ({
-    set, owned: [...(localCards(set)?.values() ?? [])].filter(card => options.quantity(card) > 0).length,
+    set, owned: options.owned(set),
   }));
   const inCollection = indexed.filter(({owned}) => owned > 0).length;
   const matching = indexed.filter(({set}) => matches(query, [set.id, set.name, set.englishName, setName(set)]));

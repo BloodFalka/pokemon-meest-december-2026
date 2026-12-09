@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { accountLink } from '../account/navigation';
+import { useAccount } from '../account/store';
 import { publicAsset } from '../data/format';
 import { isTheme, readTheme, saveTheme, themes } from './theme';
 
 export const siteName = 'One Last Dep';
 
-export function Header() {
+export function Header({account = true}: {account?: boolean}) {
+  const {user, status} = useAccount();
   const [theme, setTheme] = useState(readTheme);
   return (
     <header className="site-header">
@@ -19,19 +22,26 @@ export function Header() {
             <span className="mt-0.5 block text-[.72rem] leading-tight font-semibold tracking-normal text-muted">Just one more box.</span>
           </span>
         </div>
-        <label className="theme-select flex shrink-0 items-center gap-2 rounded-xl border border-solid border-line bg-surface px-2 py-1 text-accent-ink sm:px-3">
-          <span className="theme-swatch" aria-hidden="true" />
-          <span className="visually-hidden">Тема оформлення</span>
-          <select value={theme} className="min-h-8 rounded-sm border-0 bg-transparent text-xs font-bold text-inherit sm:text-sm"
-            onChange={event => {
-              const value = event.currentTarget.value;
-              if (!isTheme(value)) return;
-              setTheme(value);
-              saveTheme(value);
-            }}>
-            {Object.entries(themes).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
-          </select>
-        </label>
+        <div className="header-tools">
+          <label className="theme-select flex shrink-0 items-center gap-2 rounded-xl border border-solid border-line bg-surface px-2 py-1 text-accent-ink sm:px-3">
+            <span className="theme-swatch" aria-hidden="true" />
+            <span className="visually-hidden">Тема оформлення</span>
+            <select value={theme} className="min-h-8 rounded-sm border-0 bg-transparent text-xs font-bold text-inherit sm:text-sm"
+              onChange={event => {
+                const value = event.currentTarget.value;
+                if (!isTheme(value)) return;
+                setTheme(value);
+                saveTheme(value);
+              }}>
+              {Object.entries(themes).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
+            </select>
+          </label>
+          {account && <a className="account-link" href={accountLink()} title={user?.nickname ?? 'Акаунт'}>
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8"
+              strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" /></svg>
+            <span>{user?.nickname ?? (status === 'guest' ? 'Увійти' : 'Акаунт')}</span>
+          </a>}
+        </div>
       </div>
     </header>
   );
