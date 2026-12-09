@@ -11,11 +11,13 @@
   <link rel="stylesheet" href="./pikachu.css?v=14">
   <link rel="stylesheet" href="./catalog.css?v=14">
   <link rel="stylesheet" href="./photo-viewer.css?v=18">
+  <link rel="stylesheet" href="./binder.css?v=20">
   <script defer src="./collection.js?v=15"></script>
   <script defer src="./card-photos.js?v=8"></script>
   <script defer src="./ownership.js?v=15"></script>
   <script defer src="./photo-viewer.js?v=19"></script>
-  <script defer src="./app.js?v=15"></script>
+  <script defer src="./binder.js?v=20"></script>
+  <script defer src="./app.js?v=20"></script>
 </head>
 <body>
   <header class="site-header">
@@ -63,6 +65,7 @@
           </label>
           <div class="switch" role="group" aria-label="Представлення каталогу">
             <button type="button" data-view="cards" aria-pressed="true">Карти</button>
+            <button type="button" data-view="binder" aria-pressed="false">Альбом</button>
             <button type="button" data-view="lots" aria-pressed="false">Лоти Mercari</button>
           </div>
         </div>
@@ -108,6 +111,46 @@
         </div>
       </section>
       <div id="listing" class="listing"></div>
+      <section id="binder" class="binder" aria-labelledby="binder-title" hidden>
+        <div class="binder-heading">
+          <div>
+            <h2 id="binder-title">Альбом</h2>
+            <p id="binder-progress" class="binder-progress" role="status"></p>
+          </div>
+          <label class="binder-set-label" for="binder-set">
+            <span>Сет</span>
+            <select id="binder-set"></select>
+          </label>
+        </div>
+        <details class="binder-settings">
+          <summary>Налаштування альбому <span id="binder-cover-name"></span></summary>
+          <div class="binder-settings-body">
+            <div class="binder-swatches" role="group" aria-label="Колір обкладинки"></div>
+            <a href="https://sanseking.com/collections/pokemon-151-series-binder" target="_blank" rel="noopener noreferrer">Обкладинки Sanseking 151</a>
+          </div>
+        </details>
+        <div class="binder-nav" hidden>
+          <button id="binder-prev" type="button" aria-label="Попередня сторінка">‹</button>
+          <label class="binder-page-label">
+            <span class="visually-hidden">Перейти до сторінки</span>
+            <select id="binder-page"></select>
+          </label>
+          <button id="binder-next" type="button" aria-label="Наступна сторінка">›</button>
+          <button id="binder-close" type="button">Обкладинка</button>
+        </div>
+        <div class="binder-stage" data-open="false">
+          <div class="binder-pages" aria-label="Кишеньки альбому"></div>
+          <button type="button" class="binder-cover">
+            <img alt="" width="500" height="650">
+            <span>Відкрити альбом</span>
+          </button>
+        </div>
+        <div class="binder-legend" hidden>
+          <span class="binder-legend-missing">Бракує в колекції</span>
+          <span class="binder-legend-filtered">Поза фільтром</span>
+          <span class="binder-legend-pending">Очікує викупу</span>
+        </div>
+      </section>
       <noscript>Щоб користуватися списком, увімкніть JavaScript.</noscript>
     </section>
   </main>

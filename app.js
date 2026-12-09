@@ -7,7 +7,8 @@ const ownership = window.cardOwnership;
 const lotEntries = Object.entries(collection.lots);
 const sortControl = document.querySelector("#sort");
 const initialFilters = {status:"all", owner:"all", sort:sortControl.value, query:"", rarity:""};
-const state = {view:"cards", ...initialFilters};
+const initialView = new URLSearchParams(location.search).get("view") === "binder" ? "binder" : "cards";
+const state = {view:initialView, ...initialFilters};
 const searchInput = document.querySelector("#search");
 const catalogControls = document.querySelector("#catalog-controls");
 const rarityChip = document.querySelector("#active-rarity");
@@ -33,6 +34,10 @@ const rarityTitles = new Map([
 ]);
 const regularRarities = new Set(["C","U","R"]);
 const rarityLabel = (rarity) => regularRarities.has(rarity) ? rarityTitles.get(rarity) : rarity;
+const binder = window.createCardBinder({
+  root:document.querySelector("#binder"), lots:Object.values(collection.lots),
+  photos, photoKey, photoButton, isPending, matches,
+});
 
 function consolidateCards(rows) {
   const standalone = new Map();
@@ -515,6 +520,10 @@ function updateChildren(parent, nextChildren, keepPosition) {
 }
 
 function render({keepOrder = false} = {}) {
+  const inBinder = state.view === "binder";
+  binder.element.hidden = !inBinder;
+  listing.hidden = inBinder;
+  catalogControls.dataset.viewMode = state.view;
   const previousOrder = new Map([...listing.children].map((node,index)=>[renderKey(node),index]));
   function order(items, key, amount, date) {
     const result = sorted(items,amount,date);
@@ -531,7 +540,9 @@ function render({keepOrder = false} = {}) {
   const {max,anton,free} = ownership.counts(ownership.totalKeys);
   let shown;
   const results = document.createDocumentFragment();
-  if (state.view === "cards") {
+  if (inBinder) {
+    binder.update(visible, state.query);
+  } else if (state.view === "cards") {
     shown = cardRows.map((row)=>viewedRow(row,visible)).filter((row) => row.quantity && matches([
       row.name,row.set,row.number,row.variant,
       ...(row.grouped ? row.lots.flatMap(({id}) => visible.get(id).cards.flatMap((card) => [card.name,card.number])) : []),
@@ -547,7 +558,7 @@ function render({keepOrder = false} = {}) {
       results.append(lotEntry(id,lot));
     }
   }
-  if (!shown.length) {
+  if (shown?.length === 0) {
     const message = state.owner === "free" && !free
       ? "Усі карти вже розподілені."
       : "За цими умовами карт не знайдено.";
@@ -557,8 +568,8 @@ function render({keepOrder = false} = {}) {
   const anchor = keepOrder && window.scrollY > 0 && [...listing.children].find((node)=>
     nextKeys.has(renderKey(node)) && node.getBoundingClientRect().bottom > 0);
   const anchorTop = anchor ? anchor.getBoundingClientRect().top : 0;
-  updateChildren(listing,results.children,keepOrder);
-  document.querySelector("#result-count").textContent = "Результатів " + shown.length;
+  if (!inBinder) updateChildren(listing,results.children,keepOrder);
+  document.querySelector("#result-count").textContent = inBinder ? "" : "Результатів " + shown.length;
   const ownerCount = document.querySelector("#owner-count");
   ownerCount.hidden = !ownership.isReady();
   ownerCount.textContent = "Розподілено "+(max+anton)+" із "+(max+anton+free)+" карт";
