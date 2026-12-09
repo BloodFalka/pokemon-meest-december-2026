@@ -348,17 +348,32 @@ async function imageInventory() {
 }
 
 async function storedImages() {
-  const stored = new Set();
+  const stored = new Map();
   const unavailable = new Set();
   for (const missing of [false, true]) {
     let cursor;
     do {
       const page = await write('/catalog/media/inventory', {cursor, missing});
-      for (const {key} of page.items) (missing ? unavailable : stored).add(key);
+      for (const {key, size} of page.items) {
+        if (missing) unavailable.add(key);
+        else stored.set(key, size);
+      }
       cursor = page.cursor ?? undefined;
     } while (cursor);
   }
   return {stored, unavailable};
+}
+
+function mediaTotals(stored) {
+  const files = {high: 0, low: 0, medium: 0, logo: 0, symbol: 0, other: 0};
+  const bytes = {...files};
+  for (const [key, size] of stored) {
+    const kind = /\/(high|low|medium|logo|symbol)\.webp$/.exec(key)?.[1] ?? 'other';
+    files[kind]++;
+    bytes[kind] += size;
+  }
+  return {files: {...files, total: stored.size},
+    bytes: {...bytes, total: Object.values(bytes).reduce((sum, size) => sum + size, 0)}};
 }
 
 const assetHost = 'https://assets.tcgdex.net/';
@@ -450,6 +465,7 @@ async function mirrorMedia() {
     .resize({width, withoutEnlargement: true}).webp({quality: 79}).toBuffer();
   const jobs = [...batch.map(key => ({key, read: () => cardImages(key, stored, unavailable, resize)})),
     ...pendingArtwork.map(key => ({key, read: async () => [uploadEntry(key, await readUpstreamImage(key))]}))];
+  console.log('R2 inventory at start:', JSON.stringify(mediaTotals(stored)));
   console.log(cards.length + ' TCGdex card paths, ' + pendingCards.length + ' pending, ' + batch.length + ' in this batch');
   let count = 0;
   let retry = [];
@@ -466,8 +482,9 @@ async function mirrorMedia() {
       });
       try {
         await uploadImages(found);
-        for (const {key, missing} of found) {
-          (missing ? unavailable : stored).add(key);
+        for (const {key, missing, data} of found) {
+          if (missing) unavailable.add(key);
+          else stored.set(key, Buffer.byteLength(data, 'base64'));
           totals[missing ? 'missing' : 'saved']++;
         }
       } catch (error) {
@@ -491,6 +508,7 @@ async function mirrorMedia() {
   const queuedCards = cards.filter(cardPending).length;
   console.log(JSON.stringify({...totals, cards: cards.length, cardsWithBoth, queuedCards, queuedPreviews,
     checkedWithoutBoth: cards.length - cardsWithBoth - queuedPreviews, retry: retry.length}));
+  console.log('R2 inventory at finish:', JSON.stringify(mediaTotals(stored)));
   if (retry.length) throw new Error('Remaining images will be retried on the next run');
 }
 
