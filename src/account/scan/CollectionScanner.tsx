@@ -7,12 +7,13 @@ import { setCardPhoto } from '../../sets/SetCards';
 import { editionCodes } from '../../sets/models';
 import { useOpenPhoto } from '../../viewer/PhotoViewer';
 import { detectScanCards, readScanCards, saveScanCards, scanSaveRejected } from '../store';
-import { decodeScanPhoto, maxScanCards, scanPhotoJpeg, scanReadSize } from './photo';
+import { decodeScanPhoto, findScanGrid, maxScanCards, scanPhotoJpeg, scanReadSize } from './photo';
 import type { ScanBox, ScanResult, ScanSelection } from './photo';
 
 interface Entry {
   box: ScanBox;
   crop: string;
+  readingPhoto: string;
   result?: ScanResult;
   selected?: ScanSelection;
   skipped?: boolean;
@@ -36,6 +37,43 @@ function applyResult(entry: Entry, result: ScanResult): Entry {
   const best = result.candidates[0];
   return {...entry, result, skipped: false, failed: false, selected: result.exact && best
     ? selection(best, selectedCardVariant({photos: [], ...best.card})?.id) : undefined};
+}
+
+function scanEntry(image: HTMLImageElement, box: ScanBox, position = box): Entry {
+  return {box: position, crop: scanPhotoJpeg(image, box), readingPhoto: scanPhotoJpeg(image, box, 'read')};
+}
+
+function overlap(first: ScanBox, second: ScanBox) {
+  const width = Math.max(0, Math.min(first.right, second.right) - Math.max(first.left, second.left));
+  const height = Math.max(0, Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top));
+  return width * height > .5 * Math.min((first.right - first.left) * (first.bottom - first.top),
+    (second.right - second.left) * (second.bottom - second.top));
+}
+
+async function checkSpread(image: HTMLImageElement, boxes: ScanBox[], signal: AbortSignal) {
+  if (boxes.length < 12 || boxes.length >= maxScanCards || image.naturalWidth / image.naturalHeight < 1.3) return boxes;
+  const split = [500, 480, 520, 460, 540].find(x => boxes.every(({left, right}) => right <= x + 10 || left >= x - 10));
+  if (split === undefined) return boxes;
+  const halves = [{left: 0, top: 0, right: split, bottom: 1000}, {left: split, top: 0, right: 1000, bottom: 1000}];
+  const results = await Promise.allSettled(halves.map(half => detectScanCards(scanPhotoJpeg(image, half, 'overview'), signal)));
+  const refined = results.flatMap((result, index) => {
+    if (result.status !== 'fulfilled') return [];
+    const half = halves[index];
+    const toPhoto = (value: number) => Math.round(half.left + value * (half.right - half.left) / 1000);
+    return result.value.boxes.map(box => ({...box, left: toPhoto(box.left), right: toPhoto(box.right)}));
+  });
+  const merged = [...boxes];
+  for (const box of refined) {
+    const match = merged.findIndex(existing => overlap(existing, box));
+    if (match >= 0) merged[match] = box;
+    else if (merged.length < maxScanCards) merged.push(box);
+  }
+  return merged.sort((a, b) => {
+    const page = (box: ScanBox) => (box.left + box.right) / 2 >= split ? 1 : 0;
+    const rowOffset = (a.top + a.bottom - b.top - b.bottom) / 2;
+    const sameRow = Math.abs(rowOffset) < Math.min(a.bottom - a.top, b.bottom - b.top) * .35;
+    return page(a) - page(b) || (sameRow ? a.left - b.left : rowOffset);
+  });
 }
 
 function entryLabel(entry: Entry) {
@@ -104,7 +142,7 @@ export function CollectionScanner() {
 
   async function readEntries(id: string, entries: Entry[], start: number, signal: AbortSignal, review = false) {
     try {
-      const {cards} = await readScanCards(entries.map(entry => entry.crop), signal, review);
+      const {cards} = await readScanCards(entries.map(entry => entry.readingPhoto), signal, review);
       if (!signal.aborted) updateEntries(id, start, (entry, index) =>
         cards[index] ? applyResult(entry, cards[index]) : {...entry, failed: true}, entries.length);
     } catch (failure) {
@@ -116,9 +154,12 @@ export function CollectionScanner() {
   }
 
   async function detect(image: HTMLImageElement, id: string, preview: string, signal: AbortSignal, review = false) {
-    const {boxes, card} = await detectScanCards(preview, signal, review);
+    const grid = review ? [] : findScanGrid(image);
+    const {boxes, card} = grid.length ? {boxes: grid, card: null} : await detectScanCards(preview, signal, review);
     if (signal.aborted) return;
-    const entries = boxes.slice(0, maxScanCards).map(box => ({box, crop: scanPhotoJpeg(image, box)}));
+    const positions = grid.length ? boxes : await checkSpread(image, boxes, signal);
+    if (signal.aborted) return;
+    const entries = positions.slice(0, maxScanCards).map(box => scanEntry(image, box));
     setDraft({id, image, preview, entries: card && entries.length === 1 ? [applyResult(entries[0], card)] : entries});
     if (!entries.length || card && entries.length === 1) return;
     setWorking('Розпізнаємо карти…');
@@ -138,7 +179,7 @@ export function CollectionScanner() {
       const image = await decodeScanPhoto(file);
       if (job.signal.aborted) return;
       if (draft && index !== undefined && draft.entries[index]) {
-        const entry = {box: draft.entries[index].box, crop: scanPhotoJpeg(image, fullPhoto)};
+        const entry = scanEntry(image, fullPhoto, draft.entries[index].box);
         updateEntries(draft.id, index, () => entry, 1);
         setWorking('Розпізнаємо карту…');
         await readEntries(draft.id, [entry], index, job.signal, true);
@@ -176,7 +217,7 @@ export function CollectionScanner() {
     const job = begin('Розпізнаємо карту…');
     setDrawing(false);
     try {
-      const entry = {box, crop: scanPhotoJpeg(draft.image, box)};
+      const entry = scanEntry(draft.image, box);
       setDraft({...draft, entries: [...draft.entries, entry]});
       await readEntries(draft.id, [entry], draft.entries.length, job.signal);
     } catch (failure) { if (!job.signal.aborted) setError(scanError(failure)); }

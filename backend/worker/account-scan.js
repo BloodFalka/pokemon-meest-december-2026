@@ -66,6 +66,7 @@ async function scanDetect(key, model, [image]) {
     + 'Ignore empty pockets, card backs, reflections and card illustrations printed within another card. '
     + 'Return at most 18 distinct boxes enclosing all visible edges of each card, including its bottom number. '
     + 'Coordinates are integers on the entire photo, with (0,0) at top left and (1000,1000) at bottom right. '
+    + 'Methodically inspect the outer edges as well as the center. Binder spreads may have 3 rows and 6 columns, including a far-right column. '
     + 'Keep cards in reading order by row within each page, left page first for a binder. '
     + 'Two identical cards in different positions are two cards. '
     + 'If there is exactly one card, also read its clearly printed language, set code, complete collector number and exact title. '
@@ -75,7 +76,8 @@ async function scanDetect(key, model, [image]) {
     }}, 1500);
   if (!Array.isArray(result?.boxes)) return null;
   const boxes = [];
-  for (const box of result.boxes) {
+  for (const raw of result.boxes) {
+    const box = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, Math.max(0, Math.min(1000, value))]));
     if (scanValidBox(box) && !boxes.some(previous => scanOverlap(previous, box) > 0.75)) boxes.push(box);
     if (boxes.length === scanCardLimit) break;
   }
@@ -121,8 +123,10 @@ function scanMatches(clues, sets, indexed) {
     const setMatches = Boolean(clues.setCode && normalizeCardSearch(set.id) === clues.setCode);
     if (!numberMatches && !nameMatches) return;
     const score = Number(numberMatches) * 5 + Number(nameMatches) * 4 + Number(setMatches) * 6;
-    const certain = Boolean(clues.language && setMatches && numberMatches
-      && (!clues.name || nameMatches) && (!clues.number.includes('/') || full === clues.number));
+    const fullNumberMatches = Boolean(clues.number.includes('/') && full === clues.number);
+    const certain = Boolean(clues.language && (setMatches && numberMatches && (!clues.name || nameMatches)
+      && (!clues.number.includes('/') || fullNumberMatches)
+      || !clues.setCode && fullNumberMatches && nameMatches));
     hits.set(JSON.stringify([set.lang, set.id, card.id]), {set, card, score, certain});
   }
   for (const row of sets) {
@@ -144,8 +148,10 @@ async function scanRead(key, model, images) {
     images.map((image, index) => ({image, index, detail: 'high'})),
     'For each numbered crop return one record with its image index, printed language, set code, collector number and exact card title. '
     + 'Use only visible evidence, and an empty string for unreadable or missing text. Use unknown for uncertain language. '
-    + 'The small expansion code or abbreviation is often printed near the bottom, beside the number, sometimes next to language. '
-    + 'Never use a regulation mark, rarity, illustrator credit, Pokémon species inferred from art, or a copyright year as the set code or title. '
+    + 'Each image is one card with a magnified strip of its footer repeated below. Use the strip for the collector number and set code. '
+    + 'The title is the large bold name at the very top of the card, above the illustration, usually left of HP. Attack names in the body are never the title. '
+    + 'Look in the small lower-left box beside the collector number for the alphanumeric expansion code, such as M6a. '
+    + 'A code may also appear on the lower-right side. If no code is legible leave setCode empty. Never use the number itself, a regulation mark, rarity or copyright year. '
     + 'Copy the whole printed number including prefixes, suffixes and slash, e.g. 139/103, TG01/TG30 or 101/M-P. '
     + 'If part of the number is unreadable, return only the clearly readable numerator, or an empty string. '
     + 'Do not infer a set or number from memory. Read upside-down cards in the appropriate orientation.',
@@ -172,7 +178,7 @@ async function scanCatalogMatches(db, clues) {
 
 async function scanCachedVision(db, userId, model, scope, images, recognize) {
   const now = Date.now();
-  const keys = await Promise.all(images.map(image => accountTokenHash('v1:' + scope + ':' + model + ':' + image)));
+  const keys = await Promise.all(images.map(image => accountTokenHash('v2:' + scope + ':' + model + ':' + image)));
   const {results} = await db.prepare(
     'SELECT cache_key, value FROM collector_scan_cache WHERE user_id = ? AND expires_at > ? AND cache_key IN (SELECT value FROM json_each(?))'
   ).bind(userId, now, JSON.stringify(keys)).all();
@@ -222,7 +228,7 @@ async function scanPhotoRequest(request, path, env, userId, reply) {
     if (!result) return reply(502, {error: 'scan_failed'});
     if (!detect) return reply(200, {cards: await scanCatalogMatches(env.DB, result)});
     const [{boxes, single}] = result;
-    const match = single?.language && single.setCode && single.number ? (await scanCatalogMatches(env.DB, [single]))[0] : null;
+    const match = single?.language && (single.setCode || single.name) && single.number ? (await scanCatalogMatches(env.DB, [single]))[0] : null;
     return reply(200, {boxes, card: match?.exact ? match : null});
   } catch (error) {
     if (error instanceof ScanRateLimit) return reply(429, {error: 'rate_limited'});

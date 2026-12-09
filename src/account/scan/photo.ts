@@ -44,12 +44,13 @@ export async function decodeScanPhoto(file: File) {
 
 const fullPhoto: ScanBox = {left: 0, top: 0, right: 1000, bottom: 1000};
 
-export function scanPhotoJpeg(image: HTMLImageElement, box = fullPhoto) {
-  const cropped = box !== fullPhoto;
-  const maxSide = cropped ? 880 : 2450;
-  const limit = cropped ? 248_000 : 890_000;
-  const marginX = cropped ? (box.right - box.left) * 0.04 : 0;
-  const marginY = cropped ? (box.bottom - box.top) * 0.04 : 0;
+export function scanPhotoJpeg(image: HTMLImageElement, box = fullPhoto, mode = box === fullPhoto ? 'overview' : 'crop') {
+  const overview = mode === 'overview';
+  const magnify = mode === 'read';
+  const maxSide = overview ? 2450 : 880;
+  const limit = overview ? 890_000 : 248_000;
+  const marginX = overview ? 0 : (box.right - box.left) * 0.05;
+  const marginY = overview ? 0 : (box.bottom - box.top) * 0.06;
   const x = Math.max(0, box.left - marginX) * image.naturalWidth / 1000;
   const y = Math.max(0, box.top - marginY) * image.naturalHeight / 1000;
   const width = Math.min(image.naturalWidth, (box.right + marginX) * image.naturalWidth / 1000) - x;
@@ -60,14 +61,101 @@ export function scanPhotoJpeg(image: HTMLImageElement, box = fullPhoto) {
 
   let scale = Math.min(1, maxSide / Math.max(width, height));
   for (let attempt = 0; attempt < 5; attempt++) {
-    canvas.width = Math.max(1, Math.round(width * scale));
-    canvas.height = Math.max(1, Math.round(height * scale));
+    const cardWidth = Math.max(1, Math.round(width * scale));
+    const cardHeight = Math.max(1, Math.round(height * scale));
+    const footerHeight = magnify ? Math.max(12, Math.round(cardHeight * .24)) : 0;
+    canvas.width = cardWidth;
+    canvas.height = cardHeight + footerHeight;
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, x, y, width, height, 0, 0, canvas.width, canvas.height);
+    context.drawImage(image, x, y, width, height, 0, 0, cardWidth, cardHeight);
+    if (magnify) {
+      const footerTop = y + height * .85;
+      const footer = height * .15;
+      context.drawImage(image, x, footerTop, width, footer, 0, cardHeight + 5, cardWidth, footerHeight - 5);
+    }
     const data = canvas.toDataURL('image/jpeg', attempt ? .79 : .89);
     if (data.length <= limit && data.startsWith('data:image/jpeg;')) return data;
     scale *= .76;
   }
   throw new Error('Не вдалося підготувати фото. Спробуй інший файл.');
+}
+
+type PhotoBand = {start: number; end: number};
+
+function photoBands(counts: Uint16Array, minimum: number, size: number) {
+  const bands: PhotoBand[] = [];
+  for (let position = 0; position < counts.length; position++) {
+    if (counts[position] < minimum) continue;
+    const previous = bands.at(-1);
+    if (previous && position - previous.end <= 3) previous.end = position + 1;
+    else bands.push({start: position, end: position + 1});
+  }
+  return bands.filter(band => band.end - band.start >= size);
+}
+
+export function findScanGrid(image: HTMLImageElement): ScanBox[] {
+  const scale = 360 / Math.max(image.naturalWidth, image.naturalHeight);
+  const width = Math.round(image.naturalWidth * scale);
+  const height = Math.round(image.naturalHeight * scale);
+  if (width < 110 || height < 110) return [];
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', {willReadFrequently: true});
+  if (!context) return [];
+  context.drawImage(image, 0, 0, width, height);
+  const {data} = context.getImageData(0, 0, width, height);
+  const pixel = (x: number, y: number) => 4 * (y * width + x);
+  const perimeter = [
+    ...Array.from({length: width}, (_, x) => [pixel(x, 0), pixel(x, height - 1)]).flat(),
+    ...Array.from({length: height}, (_, y) => [pixel(0, y), pixel(width - 1, y)]).flat(),
+  ];
+  const backgrounds = new Map<number, {pixel: number; count: number}>();
+  for (const at of perimeter) {
+    const key = (data[at] >> 4) * 256 + (data[at + 1] >> 4) * 16 + (data[at + 2] >> 4);
+    const found = backgrounds.get(key);
+    if (found) found.count++;
+    else backgrounds.set(key, {pixel: at, count: 1});
+  }
+  const background = [...backgrounds.values()].sort((a, b) => b.count - a.count)[0];
+  if (!background || background.count < perimeter.length * .67) return [];
+
+  const foreground = new Uint8Array(width * height);
+  const rows = new Uint16Array(height);
+  const columns = new Uint16Array(width);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const at = pixel(x, y);
+      const distance = Math.abs(data[at] - data[background.pixel]) + Math.abs(data[at + 1] - data[background.pixel + 1])
+        + Math.abs(data[at + 2] - data[background.pixel + 2]);
+      if (distance < 71) continue;
+      foreground[at / 4] = 1;
+      rows[y]++;
+      columns[x]++;
+    }
+  }
+  const xBands = photoBands(columns, height * .29, width * .075);
+  const yBands = photoBands(rows, width * .29, height * .14);
+  const count = xBands.length * yBands.length;
+  if (count < 6 || count > maxScanCards || xBands.length < 2 || yBands.length < 2) return [];
+
+  const boxes: ScanBox[] = [];
+  for (const row of yBands) {
+    for (const column of xBands) {
+      const boxWidth = column.end - column.start;
+      const boxHeight = row.end - row.start;
+      const aspect = boxWidth / boxHeight;
+      if (aspect < .60 || aspect > .83) return [];
+      let covered = 0;
+      for (let y = row.start; y < row.end; y++) {
+        for (let x = column.start; x < column.end; x++) covered += foreground[y * width + x];
+      }
+      if (covered >= .62 * boxWidth * boxHeight) boxes.push({
+        left: Math.round(1000 * column.start / width), right: Math.round(1000 * column.end / width),
+        top: Math.round(1000 * row.start / height), bottom: Math.round(1000 * row.end / height),
+      });
+    }
+  }
+  return boxes.length >= 6 ? boxes : [];
 }
