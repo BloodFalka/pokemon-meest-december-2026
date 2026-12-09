@@ -2,8 +2,33 @@ import type { ReactNode } from 'react';
 import { accountLink } from '../account/navigation';
 import { useAccount } from '../account/store';
 import { publicAsset } from '../data/format';
+import { currencies, usePrices } from './currency';
 
 export const siteName = 'One Last Dep';
+
+const currencyNames = {USD: 'Долар США', JPY: 'Японська єна', EUR: 'Євро', UAH: 'Гривня'};
+
+function CurrencyPicker() {
+  const {currency, selectCurrency, rateDay, ratesUnavailable} = usePrices();
+  const day = rateDay?.slice(5).split('-').reverse().join('.');
+  return <div className="currency-picker">
+    <div className="currency-select">
+      <select aria-label="Валюта цін" aria-describedby="currency-rate-date" value={currency} onChange={event => {
+        const choice = currencies.find(code => code === event.currentTarget.value);
+        if (choice) selectCurrency(choice);
+      }}>
+        {currencies.map(code => <option title={currencyNames[code]} key={code} value={code}>{code}</option>)}
+      </select>
+      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+        <path d="m2.5 4.5 3.5 3 3.5-3" />
+      </svg>
+    </div>
+    <span id="currency-rate-date" className="currency-rate-date" role="status">
+      {rateDay && <>НБУ · <time dateTime={rateDay} title={rateDay.split('-').reverse().join('.')}>{day}</time></>}
+      {ratesUnavailable && 'Без курсу'}
+    </span>
+  </div>;
+}
 
 export function Header({account = true}: {account?: boolean}) {
   const {user, status} = useAccount();
@@ -19,11 +44,14 @@ export function Header({account = true}: {account?: boolean}) {
             <span className="mt-0.5 block text-[.72rem] leading-tight font-semibold tracking-normal text-muted">Just one more box.</span>
           </span>
         </div>
-        {account && <a className="account-link" href={accountLink()} title={user?.nickname ?? 'Акаунт'}>
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8"
-            strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" /></svg>
-          <span>{user?.nickname ?? (status === 'guest' ? 'Увійти' : 'Акаунт')}</span>
-        </a>}
+        <div className="masthead-actions">
+          <CurrencyPicker />
+          {account && <a className="account-link" href={accountLink()} title={user?.nickname ?? 'Акаунт'}>
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8"
+              strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" /></svg>
+            <span>{user?.nickname ?? (status === 'guest' ? 'Увійти' : 'Акаунт')}</span>
+          </a>}
+        </div>
       </div>
     </header>
   );

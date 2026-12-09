@@ -6,10 +6,10 @@ export const cardSortLabels = {
   best: 'Best Match',
   new: 'Дата · спочатку нові',
   old: 'Дата · спочатку давні',
-  'usd-asc': 'Ціна USD · від нижчої',
-  'usd-desc': 'Ціна USD · від вищої',
-  'eur-asc': 'Ціна EUR · від нижчої',
-  'eur-desc': 'Ціна EUR · від вищої',
+  'usd-asc': 'TCGplayer · від нижчої',
+  'usd-desc': 'TCGplayer · від вищої',
+  'eur-asc': 'Cardmarket · від нижчої',
+  'eur-desc': 'Cardmarket · від вищої',
 };
 
 export type CardSort = keyof typeof cardSortLabels;

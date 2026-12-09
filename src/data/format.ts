@@ -1,7 +1,5 @@
 import type { CardIdentity } from './models';
 
-export const currency = new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'USD' });
-export const perCard = new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 });
 const plural = new Intl.PluralRules('uk-UA');
 
 export function cardCount(quantity: number) {

@@ -204,6 +204,30 @@ async function reindexCards() {
   console.log('Card search ready: ' + processed + ' checklists indexed');
 }
 
+async function exchangeRates() {
+  const currencies = ['USD', 'JPY', 'EUR'];
+  const day = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Europe/Kyiv', dateStyle: 'short'}).format(new Date());
+  const current = await fetch(backend + '/catalog/rates', {signal: AbortSignal.timeout(5000)})
+    .then(response => response.ok ? response.json() : null).catch(() => null);
+  if (current?.day === day) {
+    console.log('NBU exchange rates already stored for ' + day);
+    return;
+  }
+  const [year, month, date] = day.split('-');
+  const dayParam = year + month + date;
+  const url = 'https://bank.gov.ua/NBU_Exchange/exchange_site?start=' + dayParam + '&end=' + dayParam + '&json';
+  const rows = await json(url);
+  if (!Array.isArray(rows)) throw new Error('Invalid NBU exchange rates');
+  const rates = {};
+  for (const code of currencies) {
+    const rate = rows.find(row => row?.cc === code && row.exchangedate === date + '.' + month + '.' + year)?.rate_per_unit;
+    if (!Number.isFinite(rate) || rate <= 0) throw new Error('Missing NBU exchange rate for ' + code + ' on ' + day);
+    rates[code] = rate;
+  }
+  const result = await write('/catalog/rates/import', {day, rates});
+  console.log('NBU exchange rates:', JSON.stringify({...result, rates}));
+}
+
 async function metadata() {
   await reindexCards();
   const addMarketProducts = await cardCorpusMarketProducts(json);
@@ -655,4 +679,5 @@ async function reportMedia() {
 if (process.argv[2] === 'metadata') await metadata();
 else if (process.argv[2] === 'images') await mirrorMedia();
 else if (process.argv[2] === 'inventory') await reportMedia();
-else throw new Error('Expected metadata, images or inventory');
+else if (process.argv[2] === 'rates') await exchangeRates();
+else throw new Error('Expected metadata, images, inventory or rates');

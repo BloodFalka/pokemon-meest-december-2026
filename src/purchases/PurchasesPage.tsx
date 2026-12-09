@@ -98,7 +98,7 @@ export function PurchasesPage() {
           <Binder visible={view === 'binder'} lots={visible} query={query} />
         </section>
       </main>
-      <Footer caption="Ціни викупу в доларах США">
+      <Footer caption="Ціни викупу Meest">
         <ExternalLink href="https://app.getcollectr.com/">Зображення Collectr</ExternalLink>
         <ExternalLink href="https://www.30th.pokemon-card.com/product/m6a">Каталог Pokémon</ExternalLink>
         <ExternalLink href="https://jp.mercari.com/">Фото Mercari</ExternalLink>

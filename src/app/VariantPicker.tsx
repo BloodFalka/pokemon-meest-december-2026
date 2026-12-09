@@ -1,21 +1,19 @@
+import { usePrices } from './currency';
 import { marketProductUrl } from '../data/cardVariants';
 import type {CardVariant, MarketPrice, Marketplace} from '../data/cardVariants';
 
 const markets = ['cardmarket', 'tcgplayer'] as const;
 const marketNames = {cardmarket: 'Cardmarket', tcgplayer: 'TCGplayer'};
-const currencies = {
-  EUR: new Intl.NumberFormat('uk-UA', {style: 'currency', currency: 'EUR'}),
-  USD: new Intl.NumberFormat('uk-UA', {style: 'currency', currency: 'USD'}),
-};
 const date = new Intl.DateTimeFormat('uk-UA', {dateStyle: 'medium', timeZone: 'UTC'});
 
 function MarketQuote({market, price, product}: {market: Marketplace; price?: MarketPrice; product?: number}) {
+  const {formatPrice} = usePrices();
   const href = marketProductUrl(market, product);
   if (!href && !price) return null;
   const day = price && date.format(new Date(price.day + 'T00:00:00Z'));
   const quote = <>
     <span className="variant-market-name">{marketNames[market]}{href && <span aria-hidden="true"> ↗</span>}</span>
-    {price && <strong>{currencies[price.currency].format(price.amount)}</strong>}
+    {price && <strong>{formatPrice(price.amount, {from: price.currency})}</strong>}
   </>;
   if (!href) return <span className="variant-quote" title={day}>{quote}</span>;
   return <a className="variant-quote variant-market-link" href={href} target="_blank" rel="noopener noreferrer" title={day}>

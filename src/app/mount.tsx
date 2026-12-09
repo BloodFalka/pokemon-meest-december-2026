@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { startAccount } from '../account/store';
 import { PhotoViewer } from '../viewer/PhotoViewer';
+import { CurrencyProvider } from './currency';
 import { applyTheme, readTheme } from './theme';
 import '../styles/themes.css';
 import '../styles/tailwind.css';
@@ -20,5 +21,5 @@ export function mount(page: ReactNode) {
     if (event.persisted) applyTheme(readTheme());
   });
   startAccount();
-  createRoot(root).render(<StrictMode><PhotoViewer>{page}</PhotoViewer></StrictMode>);
+  createRoot(root).render(<StrictMode><CurrencyProvider><PhotoViewer>{page}</PhotoViewer></CurrencyProvider></StrictMode>);
 }

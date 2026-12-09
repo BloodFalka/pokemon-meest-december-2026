@@ -2,7 +2,8 @@ import { Fragment } from 'react';
 import { ExternalLink } from '../app/Shell';
 import { cardPhotos } from '../data/card-photos';
 import { collection } from '../data/collection';
-import { cardCount, currency, perCard, photoKey } from '../data/format';
+import { usePrices } from '../app/currency';
+import { cardCount, photoKey } from '../data/format';
 import type { Lot } from '../data/models';
 import { allocationKey } from '../distribution/stock';
 import { PhotoTrigger } from '../viewer/PhotoTrigger';
@@ -25,6 +26,7 @@ function TitleWithCopies({name, copies, heading = false}: {name: string; copies:
 function IncludedCards({cards, label, className, section}: {
   cards: VisibleCard[]; label: string; className: string; section: string;
 }) {
+  const {formatPrice} = usePrices();
   const hasPrices = cards.some(card => card.prices);
   return (
     <details className={className} data-render-key={section}>
@@ -48,7 +50,7 @@ function IncludedCards({cards, label, className, section}: {
             </div>
             <div className="included-cost">
               <strong>{card.qty} шт.</strong>
-              {card.prices && <span>{card.prices.map(price => perCard.format(price)).join(' + ')} / карта</span>}
+              {card.prices && <span>{card.prices.map(price => formatPrice(price, {perCard: true})).join(' + ')} / карта</span>}
             </div>
             <OwnerButtons keys={card.stock} label={card.name} scope={section + key} />
           </li>;
@@ -61,13 +63,14 @@ function IncludedCards({cards, label, className, section}: {
 function LotPanel({id, lot, quantity, showContents, section}: {
   id: string; lot: VisibleLot; quantity: number; showContents: boolean; section: string;
 }) {
+  const {formatPrice} = usePrices();
   return (
     <article className="lot" data-render-key={id}>
       <PhotoTrigger photo={lotPhoto(lot)} label={'Фото Mercari — ' + lot.title} className="lot-art" />
       <div className="lot-copy">
         <h3>{lot.title}</h3>
         <p className={isPending(lot) ? 'status pending' : 'status'}>{lot.day} грудня · {lot.status}</p>
-        <p>{cardCount(lot.quantity)} · {currency.format(lot.amount)}</p>
+        <p>{cardCount(lot.quantity)} · {formatPrice(lot.amount)}</p>
         <MercariLink lot={lot} />
         {quantity !== lot.quantity && <p>У цьому рядку {quantity} шт.</p>}
         {lot.note && <p>{lot.note}</p>}
@@ -96,6 +99,7 @@ function CardStatuses({row}: {row: VisibleRow}) {
 }
 
 export function CardEntry({row, lots}: {row: VisibleRow; lots: Map<string, VisibleLot>}) {
+  const {formatPrice} = usePrices();
   const context = cardEntryKey(row);
   const firstLot = collection.lots[row.lots[0].id];
   const cardPhoto = cardPhotos[photoKey(row)];
@@ -128,11 +132,11 @@ export function CardEntry({row, lots}: {row: VisibleRow; lots: Map<string, Visib
             : <OwnerButtons keys={row.lots.map(({id}) => allocationKey(id, row))} label={row.name} scope={context} />}
         </div>
         <div className="line-cost">
-          <strong>{currency.format(row.amount)}</strong><span className="quantity">{row.quantity} шт.</span>
+          <strong>{formatPrice(row.amount)}</strong><span className="quantity">{row.quantity} шт.</span>
           {row.quantity > 1 && <span className="unit">
             {row.lots.map(({id, quantity}, index) => {
               const lot = collection.lots[id];
-              const unit = perCard.format(lot.unit);
+              const unit = formatPrice(lot.unit, {perCard: true});
               return <Fragment key={id}>{index > 0 && ' + '}
                 <span className={isPending(lot) ? 'pending-price' : undefined}>{row.grouped || quantity === 1 ? unit : quantity + ' × ' + unit}</span>
               </Fragment>;
@@ -156,6 +160,7 @@ export function CardEntry({row, lots}: {row: VisibleRow; lots: Map<string, Visib
 }
 
 export function LotEntry({id, lot}: {id: string; lot: VisibleLot}) {
+  const {formatPrice} = usePrices();
   const pending = isPending(lot);
   const rarities = new Set(lot.cards.map(card => card.rarity));
   const rarity = rarities.size === 1 ? rarities.values().next().value : undefined;
@@ -172,8 +177,8 @@ export function LotEntry({id, lot}: {id: string; lot: VisibleLot}) {
           {collection.lots[id].quantity > 1 && <SetButtons ids={[id]} label={lot.title} scope={context} />}
         </div>
         <div className="line-cost">
-          <strong>{currency.format(lot.amount)}</strong><span className="quantity">{lot.quantity} шт.</span>
-          <span className="unit">{perCard.format(lot.unit)} / карта</span>
+          <strong>{formatPrice(lot.amount)}</strong><span className="quantity">{lot.quantity} шт.</span>
+          <span className="unit">{formatPrice(lot.unit, {perCard: true})} / карта</span>
         </div>
       </div>
       <IncludedCards cards={lot.cards} label="Склад лота" className="details-section" section={context} />

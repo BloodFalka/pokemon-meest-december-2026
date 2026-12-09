@@ -21,14 +21,34 @@ on:
         description: Maximum card image paths to process, or 0 to report the inventory
         type: number
         default: 6000
+      rates_only:
+        description: Update NBU exchange rates only
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   id-token: write
 
 jobs:
+  rates:
+    if: github.event_name != 'workflow_dispatch' || inputs.rates_only
+    concurrency:
+      group: catalog-rates
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - run: node scripts/sync-catalog.mjs rates
+
   metadata:
-    if: github.event_name != 'workflow_dispatch' || inputs.image_batch != 0
+    if: github.event_name != 'workflow_dispatch' || (!inputs.rates_only && inputs.image_batch != 0)
     concurrency:
       group: catalog-metadata
       cancel-in-progress: false
@@ -66,7 +86,7 @@ jobs:
           CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN || 'https://one-last-dep-media.poki-collector.workers.dev' }}
 
   media-migration:
-    if: vars.CATALOG_R2_COPY_SOURCE != 'false' && (github.event_name != 'workflow_dispatch' || inputs.image_batch != 0)
+    if: vars.CATALOG_R2_COPY_SOURCE != 'false' && (github.event_name != 'workflow_dispatch' || (!inputs.rates_only && inputs.image_batch != 0))
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -92,7 +112,7 @@ jobs:
           CATALOG_R2_COPY_SHARD: ${{ matrix.shard }}
 
   inventory:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.image_batch == 0)
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.rates_only && inputs.image_batch == 0)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

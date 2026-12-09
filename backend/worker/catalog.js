@@ -43,6 +43,7 @@ async function saveCatalog(db, body) {
 
 async function publicCatalog(request, url, db) {
   if (request.method !== 'GET') return catalogPublic('{"error":"method_not_allowed"}', 405);
+  if (url.pathname === '/catalog/rates') return publicExchangeRates(db);
   if (url.pathname === '/catalog/cards') return publicCardSearch(request, url, db);
   const match = catalogRoute.exec(url.pathname);
   if (!match) return catalogPublic('{"error":"not_found"}', 404);
@@ -64,7 +65,7 @@ async function catalogRequest(request, url, env) {
       return env.CATALOG_MEDIA ? await publicMedia(request, url, env.CATALOG_MEDIA)
         : catalogPublic('{"error":"storage_unavailable"}', 503);
     }
-    if (['/catalog/import', '/catalog/cards/reindex', '/catalog/media/upload', '/catalog/media/inventory'].includes(url.pathname)) {
+    if (['/catalog/import', '/catalog/rates/import', '/catalog/cards/reindex', '/catalog/media/upload', '/catalog/media/inventory'].includes(url.pathname)) {
       if (request.method !== 'POST') return Response.json({error: 'method_not_allowed'}, {status: 405});
       if (!await catalogWriter(request)) return Response.json({error: 'unauthorized'}, {status: 401});
       if (url.pathname === '/catalog/cards/reindex') {
@@ -72,6 +73,10 @@ async function catalogRequest(request, url, env) {
           : Response.json({error: 'database_unavailable'}, {status: 503});
       }
       const body = await catalogBody(request);
+      if (url.pathname === '/catalog/rates/import') {
+        return env.DB ? await saveExchangeRates(env.DB, body)
+          : Response.json({error: 'database_unavailable'}, {status: 503});
+      }
       if (url.pathname === '/catalog/import') {
         return env.DB ? await saveCatalog(env.DB, body)
           : Response.json({error: 'database_unavailable'}, {status: 503});

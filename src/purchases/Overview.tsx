@@ -1,4 +1,5 @@
-import { cardCount, currency } from '../data/format';
+import { cardCount } from '../data/format';
+import { usePrices } from '../app/currency';
 import { RarityBadge } from '../app/RarityBadge';
 import { isPending, summarizeRarities } from './catalog';
 import type { VisibleLot } from './catalog';
@@ -8,6 +9,7 @@ const featured = ['AR', 'SAR', 'SR', 'CHR', 'RR', 'Промо'];
 export function Overview({lots, rarity, onRarity}: {
   lots: Map<string, VisibleLot>; rarity: string; onRarity: (rarity: string) => void;
 }) {
+  const {formatPrice} = usePrices();
   const all = [...lots.values()];
   const totals = [
     { id: 'bought', label: 'Викуплено', rows: all.filter(lot => !isPending(lot)) },
@@ -49,7 +51,7 @@ export function Overview({lots, rarity, onRarity}: {
         <dl className="totals">
           {totals.map(({id, label, rows}) => <div key={id} className={id === 'bought' ? undefined : id + '-total'}>
             <dt>{label}</dt>
-            <dd id={id + '-total'}>{currency.format(rows.reduce((sum, row) => sum + row.amount, 0))}</dd>
+            <dd id={id + '-total'}>{formatPrice(rows.reduce((sum, row) => sum + row.amount, 0))}</dd>
             <span id={id + '-cards'}>{cardCount(rows.reduce((sum, row) => sum + row.quantity, 0))}</span>
           </div>)}
         </dl>
