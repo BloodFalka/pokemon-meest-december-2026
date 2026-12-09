@@ -1,12 +1,13 @@
+import { collectorService } from '../data/service';
 import { setReleases } from '../data/set-releases';
 import { mergeRelease, purchases, setKey } from './catalog';
 import type { CatalogSet, Edition, SetDetail, SetResults, SetSummary, SupplementalRelease } from './models';
 
-const api = 'https://api.tcgdex.net/v2/';
+const api = collectorService + '/catalog/';
 const cacheLifetime = 15 * 60_000;
 
 async function cached<T>(key: string, load: () => Promise<unknown>, validate: (data: unknown) => data is T) {
-  const storageKey = 'pokemon-sets-v1:' + key;
+  const storageKey = 'pokemon-sets-v2:' + key;
   let previous: { saved: number; data: unknown } | null = null;
   try {
     const stored = sessionStorage.getItem(storageKey);
@@ -30,14 +31,14 @@ async function cached<T>(key: string, load: () => Promise<unknown>, validate: (d
   }
 }
 
-async function request(path: string, controller: AbortSignal, options?: RequestInit) {
+async function request(path: string, controller: AbortSignal) {
   const timeout = new AbortController();
   const cancel = () => timeout.abort();
   controller.addEventListener('abort', cancel, {once: true});
   if (controller.aborted) cancel();
   const timer = window.setTimeout(cancel, 9000);
   try {
-    const response = await fetch(api + path, { ...options, signal: timeout.signal });
+    const response = await fetch(api + path, { signal: timeout.signal });
     if (!response.ok) throw new Error('TCGdex ' + response.status);
     return await response.json();
   } finally {
@@ -60,13 +61,7 @@ function isDetail(value: unknown): value is Omit<SetDetail, 'lang'> {
 }
 
 function fetchIndex(lang: Edition, signal: AbortSignal) {
-  return cached(lang, async () => {
-    const query = '{ sets @locale(lang: "' + lang + '") { id name releaseDate logo symbol cardCount { total } } }';
-    const response = await request('graphql', signal, {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({query}),
-    });
-    return response.data?.sets;
-  }, isIndex);
+  return cached(lang, () => request(lang + '/sets', signal), isIndex);
 }
 
 export async function loadIndex(language: Edition | 'zh', signal: AbortSignal): Promise<SetResults> {

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { BottomNav } from '../app/BottomNav';
 import { ExternalLink, Footer, Header } from '../app/Shell';
 import { useLocationHash } from '../app/navigation';
 import { Binder } from '../binder/Binder';
@@ -67,12 +68,13 @@ export function PurchasesPage() {
   }, []);
 
   function selectView(next: View) {
-    if (next === view) return;
+    if (next === view) { jumpToCatalog(); return; }
     const url = new URL(location.href);
     if (next === 'cards') url.searchParams.delete('view');
     else url.searchParams.set('view', next);
-    history.replaceState(history.state, '', url);
+    history.pushState(history.state, '', url);
     setView(next);
+    window.requestAnimationFrame(jumpToCatalog);
   }
 
   function jumpToCatalog() {
@@ -82,14 +84,14 @@ export function PurchasesPage() {
 
   return (
     <>
-      <Header page="purchases" hash={hash} onJump={jumpToCatalog} />
+      <Header />
       <main className="shell">
         <Overview lots={projected} rarity={rarity} onRarity={next => {
           setFilters({...filters, rarity: next === rarity ? '' : next});
           jumpToCatalog();
         }} />
         <section aria-label="Каталог покупок">
-          <CatalogControls controls={controls} filters={filters} setFilters={setFilters} view={view} setView={selectView}
+          <CatalogControls controls={controls} filters={filters} setFilters={setFilters} view={view}
             distribution={distribution} counts={counts} resultCount={entries.length} />
           {view !== 'binder' && <AllocationControls distribution={distribution} owner={owner}>
             {ordered.map(entry => 'row' in entry
@@ -106,6 +108,7 @@ export function PurchasesPage() {
         <ExternalLink href="https://www.30th.pokemon-card.com/product/m6a">Каталог Pokémon</ExternalLink>
         <ExternalLink href="https://jp.mercari.com/">Фото Mercari</ExternalLink>
       </Footer>
+      <BottomNav active={view} hash={hash} onView={selectView} />
     </>
   );
 }

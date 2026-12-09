@@ -46,7 +46,7 @@ export function readSetRoute(search: string) {
   const lang = params.get('lang') ?? '';
   const language: Language = lang === 'zh' || Object.hasOwn(languageLabels, lang) ? lang as Language : 'ja';
   const requestedSet = params.get('set') ?? '';
-  const setId = language !== 'zh' && /^[a-z0-9-]{1,40}$/i.test(requestedSet) ? requestedSet : '';
+  const setId = language !== 'zh' && /^[a-z0-9][a-z0-9_+.-]{0,63}$/i.test(requestedSet) ? requestedSet : '';
   const languageGroup = language === 'zh-cn' || language === 'zh-tw' ? 'zh' : language;
   return { language, setId, languageGroup };
 }

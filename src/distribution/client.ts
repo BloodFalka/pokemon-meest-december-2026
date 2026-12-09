@@ -1,6 +1,7 @@
+import { collectorService } from '../data/service';
 import type { Action, Board } from './models';
 
-const endpoint = 'https://pokemon-meest-shared.abiboblf.chatgpt.site/distribution';
+const endpoint = collectorService + '/distribution';
 const publicCatalog = 'https://bloodfalka.github.io/pokemon-meest-december-2026/';
 
 export function editLink(shareKey: string) {

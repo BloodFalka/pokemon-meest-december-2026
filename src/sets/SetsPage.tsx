@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { BottomNav } from '../app/BottomNav';
 import { Header, Footer, ExternalLink } from '../app/Shell';
 import { route, useLocationHash } from '../app/navigation';
 import { cardPhotos } from '../data/card-photos';
@@ -72,7 +73,7 @@ export function SetsPage() {
 
   return (
     <>
-      <Header page="sets" hash={hash} language={languageGroup} />
+      <Header />
       <main className="shell sets-main">
         <section className="sets-hero" aria-labelledby="sets-title">
           <div className="sets-hero-copy">
@@ -150,6 +151,7 @@ export function SetsPage() {
           {new URL(url).hostname === 'scrydex.com' ? 'Scrydex' : 'Каталог Pokémon'}
         </ExternalLink>)}
       </Footer>
+      <BottomNav active="sets" hash={hash} language={languageGroup} />
     </>
   );
 }

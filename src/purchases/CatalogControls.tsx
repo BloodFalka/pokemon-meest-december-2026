@@ -6,7 +6,6 @@ import { rarityLabel } from './Overview';
 import { initialFilters } from './catalog';
 import type { Filters, Sort, Status, View } from './catalog';
 
-const views: [View, string][] = [['cards', 'Карти'], ['binder', 'Альбом'], ['lots', 'Лоти Mercari']];
 const owners: [OwnerFilter, string][] = [['all', 'Усі карти'], ['max', 'Макс'], ['anton', 'Антон'], ['assigned', 'Обидва'], ['free', 'Нерозподілені']];
 const statuses: [Status, string][] = [['all', 'Усі статуси'], ['bought', 'Викуплено'], ['pending', 'У закупівлі']];
 
@@ -15,13 +14,12 @@ interface Props {
   filters: Filters;
   setFilters: (filters: Filters) => void;
   view: View;
-  setView: (view: View) => void;
   distribution: Distribution;
   counts: Counts;
   resultCount: number;
 }
 
-export function CatalogControls({controls, filters, setFilters, view, setView, distribution, counts, resultCount}: Props) {
+export function CatalogControls({controls, filters, setFilters, view, distribution, counts, resultCount}: Props) {
   const [shareResult, setShareResult] = useState('');
   const [manualLink, setManualLink] = useState('');
   const shareDialog = useRef<HTMLDialogElement>(null);
@@ -53,10 +51,6 @@ export function CatalogControls({controls, filters, setFilters, view, setView, d
           <input id="search" type="search" placeholder="Назва, серія або номер карти" value={filters.query}
             onChange={event => setFilters({...filters, query: event.currentTarget.value})} />
         </label>
-        <div className="switch" role="group" aria-label="Представлення каталогу">
-          {views.map(([key, label]) => <button key={key} type="button" data-view={key} aria-pressed={view === key}
-            onClick={() => setView(key)}>{label}</button>)}
-        </div>
       </div>
       <div className="owner-bar">
         <div className="owner-switch" role="group" aria-label="Показати карти власника">

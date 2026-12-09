@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { route } from '../app/navigation';
 import { publicAsset } from '../data/format';
+import { mirroredCatalogImage } from '../data/service';
 import { PhotoTrigger } from '../viewer/PhotoTrigger';
 import { cardName, cardNumber, dateLabel, fold, imageVariant, localCards, setLogo, setName } from './catalog';
 import { languageLabels } from './models';
@@ -9,9 +10,10 @@ import type { CatalogSet, ChecklistEntry, SetDetail, SetOwner } from './models';
 export function SetArt({src, fallback, imageClass, codeClass, lazy = true}: {
   src: string; fallback: string; imageClass?: string; codeClass: string; lazy?: boolean;
 }) {
-  const [failed, setFailed] = useState('');
-  return src && src !== failed ? <img src={src} className={imageClass} alt="" decoding="async"
-    loading={lazy ? 'lazy' : undefined} onError={() => setFailed(src)} />
+  const [failed, setFailed] = useState<string[]>([]);
+  const image = [mirroredCatalogImage(src), src].find(candidate => candidate && !failed.includes(candidate));
+  return image ? <img src={image} className={imageClass} alt="" decoding="async"
+    loading={lazy ? 'lazy' : undefined} onError={() => setFailed(previous => [...previous, image])} />
     : <span className={codeClass}>{fallback}</span>;
 }
 
@@ -45,12 +47,15 @@ export function CardTile({entry, set, owner, quantity}: {entry: ChecklistEntry; 
   const printed = cardNumber(entry, set);
   const label = [title, printed].filter(Boolean).join(' · ');
   const library = imageVariant(card.image, '/high.webp');
-  const full = local?.photo?.url || library || card.photo;
-  const thumb = local?.photo?.thumb || imageVariant(card.image, '/low.webp') || full;
+  const mirror = mirroredCatalogImage(library);
+  const full = local?.photo?.url || mirror || library || card.photo;
+  const thumb = local?.photo?.thumb || mirror || imageVariant(card.image, '/low.webp') || full;
+  const fallback = library && full !== library ? {url: library, thumb: imageVariant(card.image, '/low.webp')}
+    : card.photo && full !== card.photo ? {url: card.photo} : undefined;
   return (
     <article className="set-card">
       {full ? <PhotoTrigger photo={{url: full, thumb}} label={label} placeholder={printed || 'Pokémon'}
-        fallback={card.photo && full !== card.photo ? {url: card.photo} : undefined} />
+        fallback={fallback} />
         : <div className="set-card-visual"><span>{printed || 'Pokémon'}</span></div>}
       <h2>{title}</h2>
       <div className="set-card-info">
