@@ -96,6 +96,7 @@ dialog { overscroll-behavior: contain; }
   outline-offset: 3px;
 }
 .photo-stage {
+  --photo-card-width: min(calc(100vw - 50px), 48vh, 450px);
   position: relative;
   display: grid;
   place-items: center;
@@ -103,22 +104,32 @@ dialog { overscroll-behavior: contain; }
   width: min(100%, 1100px);
   container-type: size;
 }
-.photo-stage[data-photo-slide]::before {
+.photo-stage[data-photo-carousel] { perspective: 1250px; }
+.photo-stage[data-photo-carousel]::before {
   position: absolute;
   inset: 14% 12%;
   content: '';
   pointer-events: none;
   background: var(--foil-spectrum);
   mask-image: radial-gradient(closest-side, #000 5%, transparent 100%);
-  animation: photo-wave 345ms ease-out both;
+  opacity: var(--carousel-glow, 0);
 }
-.photo-stage[data-photo-slide="previous"]::before { --wave-start: 11%; --wave-end: -6%; }
-.photo-stage[data-photo-slide="next"]::before { --wave-start: -11%; --wave-end: 6%; }
-@keyframes photo-wave {
-  0% { opacity: 0; transform: translateX(var(--wave-start)) scale(.84); }
-  45% { opacity: .57; }
-  100% { opacity: 0; transform: translateX(var(--wave-end)) scale(1.3); }
+.photo-neighbor {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: var(--photo-card-width);
+  aspect-ratio: 63 / 88;
+  border-radius: 5.5% / 4%;
+  background: var(--photo-panel) url('/photos/pokemon-card-back-ja.webp') center / cover no-repeat;
+  box-shadow: 0 18px 42px var(--shadow-color), 0 0 0 1px var(--photo-line);
+  overflow: hidden;
+  pointer-events: none;
 }
+.photo-neighbor img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo-neighbor img:not([src]) { display: none; }
+.photo-stage[data-photo-carousel] :is(.photo-frame, .photo-neighbor) { will-change: transform; }
 .photo-frame {
   display: grid;
   place-items: center;
@@ -129,7 +140,7 @@ dialog { overscroll-behavior: contain; }
 .photo-frame:focus { outline: none; }
 #photo-dialog.is-card .photo-frame {
   aspect-ratio: 63 / 88;
-  width: min(calc(100vw - 50px), 48vh, 450px);
+  width: var(--photo-card-width);
   touch-action: none;
   cursor: grab;
   perspective: 1420px;
@@ -137,9 +148,7 @@ dialog { overscroll-behavior: contain; }
 #photo-dialog.is-card .photo-frame:active { cursor: grabbing; }
 #photo-dialog.is-card .photo-frame[aria-disabled="false"]:not(:active) { cursor: pointer; }
 @supports (width: 1cqw) {
-  #photo-dialog.is-card .photo-frame {
-    width: min(calc(100cqw - 28px), calc((100cqh - 68px) * .7159), 450px);
-  }
+  .photo-stage { --photo-card-width: min(calc(100cqw - 28px), calc((100cqh - 68px) * .7159), 450px); }
 }
 .photo-surface {
   position: relative;
@@ -287,7 +296,7 @@ dialog { overscroll-behavior: contain; }
 }
 .photo-gallery-nav button:first-child span { transform: translateX(2px) rotate(-135deg); }
 .photo-gallery-position { text-align: center; font-size: .82rem; font-weight: 760; font-variant-numeric: tabular-nums; }
-#photo-hint, #photo-status {
+#photo-status {
   margin: 0;
   color: var(--on-photo);
   font-size: .85rem;
@@ -304,6 +313,6 @@ dialog { overscroll-behavior: contain; }
   #photo-dialog.is-card::backdrop,
   #photo-dialog.is-card :is(.photo-header, .photo-toolbar) { transition: none; }
   #photo-dialog.is-card .photo-surface { transform: none; will-change: auto; }
-  #photo-dialog.is-card .photo-surface[data-photo-state="ready"] #large-photo,
-  .photo-stage[data-photo-slide]::before { animation: none; }
+  #photo-dialog.is-card .photo-surface[data-photo-state="ready"] #large-photo { animation: none; }
+  .photo-stage[data-photo-carousel]::before { display: none; }
 }

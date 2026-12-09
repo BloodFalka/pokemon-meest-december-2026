@@ -20,7 +20,6 @@ export interface PhotoRequest extends GalleryPhoto {
 export interface ViewerState {
   label: string;
   card: boolean;
-  hint: string;
   face: 'front' | 'back';
   photoState: 'idle' | 'loading' | 'ready' | 'failed';
   position?: {index: number; length: number};

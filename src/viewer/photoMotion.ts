@@ -1,7 +1,9 @@
 import { publicAsset } from '../data/format';
 import type { GalleryPhoto, PhotoGallery, PhotoRequest, ViewerState } from './models';
+import { connectPhotoCarousel } from './photoCarousel';
+import type { CarouselDirection } from './photoCarousel';
 
-type Point = {id: number; x: number; y: number};
+type Drag = {id: number; x: number; y: number; axis?: 'horizontal' | 'vertical'};
 type Face = ViewerState['face'];
 type PhotoState = ViewerState['photoState'];
 type FlightStep = {at: number; transform: string; angle: number; opacity?: number};
@@ -10,6 +12,8 @@ interface ViewerElements {
   dialog: HTMLDialogElement;
   stage: HTMLDivElement;
   frame: HTMLDivElement;
+  neighbor: HTMLDivElement;
+  neighborImage: HTMLImageElement;
   surface: HTMLDivElement;
   turn: HTMLDivElement;
   preview: HTMLImageElement;
@@ -18,7 +22,7 @@ interface ViewerElements {
 }
 
 export function connectPhotoMotion(
-  {dialog, stage, frame, surface, turn, preview, image, form}: ViewerElements,
+  {dialog, stage, frame, neighbor, neighborImage, surface, turn, preview, image, form}: ViewerElements,
   publish: (state: ViewerState) => void,
   syncPageScroll: () => void,
 ) {
@@ -35,25 +39,25 @@ export function connectPhotoMotion(
   const clamp = (value: number) => Math.max(-1, Math.min(1, value));
   const isCard = () => dialog.classList.contains("is-card");
   const motionAllowed = () => dialog.open && isCard() && !reducedMotion.matches;
-  const canTilt = () => motionAllowed() && !flight && !closing;
+  const canTilt = () => motionAllowed() && !flight && !faceTurn && !awaitingReveal && !carousel.active && !closing;
 
   let pose = {x:0,y:0};
   let target = pose;
   let velocity = {x:0,y:0};
   let previousFrame: number | null = null;
   let animation = 0;
-  let gesture: Point | null = null;
+  let gesture: Drag | null = null;
   let ignoreClick = false;
-  let backdropTouch: Point | null = null;
+  let backdropTouch: Drag | null = null;
   let ignoreBackdropClick = false;
   let sensorPose = {x:0,y:0};
   let sensorCenter: {angle: number; beta: number; gamma: number} | null = null;
-  let sensorTimer = 0;
   let sensorListening = false;
   let permission: PermissionState | null = null;
   let permissionRequest: Promise<PermissionState> | undefined;
   let openSequence = 0;
   let revealTimer = 0;
+  let awaitingReveal = false;
   let origin: HTMLElement | null = null;
   let flight: {move: Animation; spin: Animation} | null = null;
   let faceTurn: Animation | null = null;
@@ -65,11 +69,18 @@ export function connectPhotoMotion(
   let closing = false;
   let gallery: PhotoGallery | undefined;
   let sliding = false;
-  let queuedDirection: -1 | 1 | undefined;
+  let queuedDirection: CarouselDirection | undefined;
+  let neighborDirection: CarouselDirection | undefined;
   let navTimer = 0;
   let wheelDistance = 0;
   let wheelConsumed = false;
   const neighbors = new Map<string, HTMLImageElement>();
+  let startingTilt = {x: 0, y: 0};
+  const carousel = connectPhotoCarousel(stage, frame, neighbor, reducedMotion, (progress, tiltFade) => {
+    const weight = Math.max(0, 1 - progress * 5) * tiltFade;
+    pose = {x: startingTilt.x * weight, y: startingTilt.y * weight};
+    paintPose();
+  });
 
   function thumbnailTransform() {
     if (!origin?.isConnected) return null;
@@ -143,21 +154,23 @@ export function connectPhotoMotion(
     stopSensor();
     stopAnimation();
     const transform = getComputedStyle(frame).transform;
+    const opacity = Number(getComputedStyle(frame).opacity);
     const tiltTransform = getComputedStyle(surface).transform;
     const angle = turnAngle();
     stopFlight();
     stopFaceTurn();
+    resetCarousel();
     const destination = thumbnailTransform();
     const hasFront = photoState === "ready" || preview.hasAttribute("src") || loadThumbPreview(origin);
     const frontIsVisible = angle > 90 && angle < 270;
     const returnAngle = hasFront ? 180 : 0;
     const fade = hasFront && !frontIsVisible ? 75 : 0;
     const steps = fade ? [
-      {at:0,transform,angle},
+      {at:0,transform,angle,opacity},
       {at:fade,transform,angle,opacity:0},
       {at:fade,transform,angle:returnAngle,opacity:0},
       {at:fade*2,transform,angle:returnAngle},
-    ] : [{at:0,transform,angle:returnAngle}];
+    ] : [{at:0,transform,angle:returnAngle,opacity}];
     steps.push({at:fade*2+390,transform:destination ?? "scale(.87)",angle:returnAngle,opacity:destination ? 1 : 0});
     showFace(hasFront ? "front" : "back");
     dialog.style.setProperty("--photo-exit-delay",fade*2+"ms");
@@ -234,28 +247,33 @@ export function connectPhotoMotion(
 
   listen(stage, "pointermove",(event)=>{
     const movingCard = gesture?.id === event.pointerId;
-    if (movingCard && gesture && Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y) > tapTolerance) ignoreClick = true;
-    if (event.pointerType !== "touch" || movingCard) fromPointer(event);
+    if (movingCard && gesture) {
+      const dx = event.clientX - gesture.x;
+      const dy = event.clientY - gesture.y;
+      if (Math.hypot(dx, dy) > tapTolerance) ignoreClick = true;
+      if (dragGallery(gesture, dx, dy)) return;
+    }
+    if (event.pointerType !== "touch" || movingCard && (!gallery || ignoreClick)) fromPointer(event);
   });
   listen(stage, "pointerleave",()=>{
     if (!gesture) tilt(sensorPose.x,sensorPose.y);
   });
   listen(frame, "pointerdown",(event)=>{
-    if ((!canTilt() && !gallery) || !event.isPrimary || event.button !== 0 || gesture || closing) return;
+    if ((!gallery && !canTilt()) || flight || faceTurn || sliding || carousel.active || !event.isPrimary
+      || event.button !== 0 || gesture || closing) return;
     gesture = {id:event.pointerId, x:event.clientX, y:event.clientY};
     ignoreClick = false;
     frame.setPointerCapture(event.pointerId);
-    if (event.pointerType !== "mouse") fromPointer(event);
+    if (!gallery && event.pointerType !== "mouse") fromPointer(event);
   });
   function endDrag(event: PointerEvent) {
     if (gesture?.id !== event.pointerId) return;
-    const dx = event.clientX - gesture.x;
-    const dy = event.clientY - gesture.y;
+    const drag = gesture;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
     if (event.type !== "pointerup" || Math.hypot(dx,dy) > tapTolerance) ignoreClick = true;
     gesture = null;
-    if (event.type === "pointerup" && gallery && event.pointerType !== "mouse" && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy)*1.25) {
-      navigate(dx < 0 ? 1 : -1);
-    }
+    if (finishDrag(drag, dx, dy, event.type === 'pointerup')) return;
     if (event.pointerType !== "mouse") tilt(sensorPose.x,sensorPose.y);
   }
   listen(frame, "pointerup",endDrag);
@@ -278,12 +296,14 @@ export function connectPhotoMotion(
   });
 
   function handleOrientation(event: DeviceOrientationEvent) {
-    if (!canTilt() || event.beta == null || event.gamma == null || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
+    if (!canTilt() || gesture || backdropTouch || event.beta == null || event.gamma == null
+      || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
     const angle = window.screen.orientation?.angle ?? window.orientation ?? 0;
     if (sensorCenter?.angle !== angle) {
       sensorCenter = {angle, beta:event.beta, gamma:event.gamma};
-      window.clearTimeout(sensorTimer);
-      updateHint();
+      sensorPose = {x: 0, y: 0};
+      tilt(0, 0);
+      return;
     }
     const radians = angle*Math.PI/180;
     const difference = (value: number, center: number) => ((value-center+540)%360)-180;
@@ -294,7 +314,7 @@ export function connectPhotoMotion(
       x:response(x*Math.cos(radians)+y*Math.sin(radians)),
       y:response(y*Math.cos(radians)-x*Math.sin(radians)),
     };
-    if (!gesture) tilt(sensorPose.x,sensorPose.y);
+    tilt(sensorPose.x,sensorPose.y);
   }
 
   function stopSensor() {
@@ -302,7 +322,6 @@ export function connectPhotoMotion(
     sensorListening = false;
     sensorCenter = null;
     sensorPose = {x:0,y:0};
-    window.clearTimeout(sensorTimer);
   }
 
   async function enableSensor(sequence: number) {
@@ -316,17 +335,14 @@ export function connectPhotoMotion(
         permission = "denied";
       }
     }
-    if (permission === "denied" || sequence !== openSequence || !motionAllowed() || closing) return;
+    if (permission === "denied" || sequence !== openSequence || !motionAllowed() || closing || sensorListening) return;
     sensorListening = true;
     window.addEventListener("deviceorientation",handleOrientation);
-    sensorTimer = window.setTimeout(()=>{
-      if (!sensorCenter) stopSensor();
-    },2500);
   }
 
   listen(dialog, "pointerdown",(event)=>{
     if (event.pointerType === "touch" && !event.isPrimary) {
-      backdropTouch = null;
+      cancelBackdropTouch();
       ignoreBackdropClick = true;
       return;
     }
@@ -339,21 +355,32 @@ export function connectPhotoMotion(
 
   function trackBackdropTouch(event: PointerEvent) {
     if (backdropTouch?.id !== event.pointerId) return;
-    const backdropX = backdropTouch.x;
-    const horizontal = Math.abs(event.clientX-backdropX);
-    const vertical = event.clientY-backdropTouch.y;
+    const dx = event.clientX - backdropTouch.x;
+    const dy = event.clientY - backdropTouch.y;
+    const horizontal = Math.abs(dx);
+    const vertical = Math.abs(dy);
     if (Math.hypot(horizontal,vertical) > tapTolerance) ignoreBackdropClick = true;
-    if (event.type !== "pointerup") return;
+    if (event.type !== "pointerup") {
+      dragGallery(backdropTouch, dx, dy);
+      return;
+    }
+    const drag = backdropTouch;
     backdropTouch = null;
-    if (gallery && horizontal >= 48 && horizontal > vertical*1.25) navigate(event.clientX < backdropX ? 1 : -1);
-    else if (vertical >= dismissDistance && vertical > horizontal*1.4) closePhoto();
+    if (!finishDrag(drag, dx, dy, true) && vertical >= dismissDistance && vertical > horizontal * 1.4) closePhoto();
+  }
+
+  function cancelBackdropTouch() {
+    if (backdropTouch?.axis === 'horizontal' && carousel.active && !sliding && neighborDirection) {
+      settleGallery(neighborDirection, false);
+    }
+    backdropTouch = null;
   }
 
   listen(dialog, "pointermove",trackBackdropTouch);
   listen(dialog, "pointerup",trackBackdropTouch);
   listen(dialog, "pointercancel",(event)=>{
     if (backdropTouch?.id !== event.pointerId) return;
-    backdropTouch = null;
+    cancelBackdropTouch();
     ignoreBackdropClick = true;
   });
   listen(dialog, "keydown", event => {
@@ -391,6 +418,7 @@ export function connectPhotoMotion(
     window.clearTimeout(revealTimer);
     stopFlight();
     stopFaceTurn();
+    resetCarousel();
     origin?.classList.remove("is-photo-origin");
     origin = null;
     closing = false;
@@ -401,10 +429,7 @@ export function connectPhotoMotion(
     label = "";
     rarity = undefined;
     gallery = undefined;
-    sliding = false;
-    queuedDirection = undefined;
     neighbors.clear();
-    delete stage.dataset.photoSlide;
     window.clearTimeout(navTimer);
     resetWheel();
     resetTilt?.cancel();
@@ -415,9 +440,8 @@ export function connectPhotoMotion(
     ignoreClick = false;
     backdropTouch = null;
     ignoreBackdropClick = false;
-    pose = {x:0,y:0};
-    target = pose;
-    paintPose();
+    awaitingReveal = false;
+    centerViewer();
   });
   reducedMotion.addEventListener("change",()=>{
     if (!dialog.open || !reducedMotion.matches) return;
@@ -427,31 +451,16 @@ export function connectPhotoMotion(
     }
     stopFlight();
     stopFaceTurn();
-    sliding = false;
-    queuedDirection = undefined;
-    delete stage.dataset.photoSlide;
     stopSensor();
-    updateHint();
-    stopAnimation();
-    pose = target = {x:0,y:0};
-    paintPose();
-    if (isCard()) showFace(photoState === "ready" ? "front" : "back");
-    updateHint();
+    centerViewer();
+    if (awaitingReveal && isCard() && photoState === 'ready') showFace('front');
+    awaitingReveal = false;
+    publishState();
+    if (!carousel.active) finishArrival();
   }, {signal: listeners.signal});
 
-  function updateHint() {
-    if (!isCard()) {
-      publish({ label, photoState, hint: "", card: false, face: photoFace });
-      return;
-    }
-    const touch = touchScreen.matches;
-    const flip = photoState === "ready"
-      ? (touch ? "Торкнися, щоб перевернути" : "Клацни, щоб перевернути")
-      : "";
-    const movement = gallery ? (touch ? "Гортай свайпом" : "Гортай стрілками або колесом") : reducedMotion.matches ? "" : touch
-      ? (sensorCenter ? "Нахиляй телефон" : "Проведи пальцем для нахилу")
-      : "Рухай курсором для нахилу";
-    publish({ label, rarity, photoState, hint: [flip,movement].filter(Boolean).join(" · "), card: true, face: photoFace,
+  function publishState() {
+    publish({label, rarity, photoState, card: isCard(), face: photoFace,
       position: gallery ? {index: gallery.index, length: gallery.items.length} : undefined });
   }
 
@@ -465,7 +474,7 @@ export function connectPhotoMotion(
     const end = face === "front" ? 180 : start >= 180 ? 360 : 0;
     stopFaceTurn();
     showFace(face);
-    updateHint();
+    publishState();
     if (reducedMotion.matches || start === end) return;
     const animation = turn.animate([turnFrame(start),turnFrame(end)],{
       duration:540,easing:"cubic-bezier(.37,.09,.27,1)",fill:"both",
@@ -477,7 +486,7 @@ export function connectPhotoMotion(
   }
 
   function flipCard() {
-    if (!dialog.open || !isCard() || flight || closing || photoState !== "ready") return;
+    if (!dialog.open || !isCard() || flight || carousel.active || closing || photoState !== "ready") return;
     window.clearTimeout(revealTimer);
     turnToFace(photoFace === "front" ? "back" : "front");
   }
@@ -485,7 +494,8 @@ export function connectPhotoMotion(
   function setPhotoState(state: PhotoState) {
     surface.dataset.photoState = state;
     photoState = state;
-    updateHint();
+    if (state === 'failed') awaitingReveal = false;
+    publishState();
   }
 
   function resetWheel() {
@@ -514,13 +524,18 @@ export function connectPhotoMotion(
   }
 
   function revealPhoto(sequence: number) {
-    if (!isCard() || flight || photoState !== "ready" || photoFace === "front") return;
+    if (!isCard() || flight || carousel.active || photoState !== "ready" || photoFace === "front") return;
+    window.clearTimeout(revealTimer);
     if (reducedMotion.matches) {
+      awaitingReveal = false;
       showFace("front");
-      updateHint();
+      publishState();
     }
     else revealTimer = window.setTimeout(()=>{
-      if (dialog.open && sequence === openSequence && !closing) turnToFace("front");
+      if (dialog.open && sequence === openSequence && !carousel.active && !closing) {
+        awaitingReveal = false;
+        turnToFace("front");
+      }
     },80);
   }
 
@@ -539,70 +554,118 @@ export function connectPhotoMotion(
       thumb.fetchPriority = 'low';
       thumb.src = url;
       neighbors.set(url, thumb);
+      void thumb.decode().then(refreshNeighbor, () => {});
     }
   }
 
-  function navigate(direction: -1 | 1) {
+  function refreshNeighbor() {
+    if (!carousel.active || neighborDirection === undefined || !gallery) return;
+    const next = gallery.items[gallery.index + neighborDirection];
+    const thumb = next?.photos.map(photo => neighbors.get(publicAsset(photo.thumb ?? photo.url)))
+      .find(item => item?.complete && item.naturalWidth);
+    if (thumb && neighborImage.src !== thumb.src) neighborImage.src = thumb.src;
+  }
+
+  function resetCarousel() {
+    carousel.reset();
+    neighborDirection = undefined;
+    neighborImage.removeAttribute('src');
+    sliding = false;
+    queuedDirection = undefined;
+  }
+
+  function centerViewer() {
+    stopAnimation();
+    sensorCenter = null;
+    sensorPose = {x: 0, y: 0};
+    target = {x: 0, y: 0};
+    pose = {...target};
+    paintPose();
+  }
+
+  function armCarousel(direction: CarouselDirection) {
+    if (!gallery || neighborDirection === direction) return;
+    if (!carousel.active) {
+      stopAnimation();
+      stopFaceTurn();
+      window.clearTimeout(revealTimer);
+      startingTilt = {...pose};
+    }
+    neighborDirection = direction;
+    neighborImage.removeAttribute('src');
+    carousel.start(direction, Boolean(gallery.items[gallery.index + direction]));
+    refreshNeighbor();
+  }
+
+  function dragGallery(drag: Drag, dx: number, dy: number) {
+    if (!gallery || closing || flight || sliding) return false;
+    const x = Math.abs(dx);
+    const y = Math.abs(dy);
+    if (!drag.axis && Math.max(x, y) > tapTolerance) {
+      if (x > y * 1.15) drag.axis = 'horizontal';
+      else if (y > x * 1.15) drag.axis = 'vertical';
+    }
+    if (drag.axis !== 'horizontal') return false;
+    armCarousel(dx <= 0 ? 1 : -1);
+    carousel.drag(x);
+    return true;
+  }
+
+  function finishDrag(drag: Drag, dx: number, dy: number, released: boolean) {
+    if (released) dragGallery(drag, dx, dy);
+    if (drag.axis !== 'horizontal' || !carousel.active || sliding || neighborDirection === undefined) return false;
+    settleGallery(neighborDirection, released && carousel.crossedThreshold(Math.abs(dx)));
+    return true;
+  }
+
+  function finishArrival() {
+    const queued = queuedDirection;
+    queuedDirection = undefined;
+    if (queued) navigate(queued);
+    revealPhoto(openSequence);
+  }
+
+  function settleGallery(direction: CarouselDirection, commit: boolean) {
+    if (!gallery) return;
+    const index = gallery.index + direction;
+    const next = commit ? gallery.items[index] : undefined;
+    sliding = true;
+    carousel.settle(Boolean(next), () => {
+      sliding = false;
+      neighborDirection = undefined;
+      const featured = neighborImage.complete && neighborImage.naturalWidth ? neighborImage.src : '';
+      neighborImage.removeAttribute('src');
+      centerViewer();
+      if (next && gallery) {
+        gallery.index = index;
+        label = next.label;
+        rarity = next.rarity;
+        origin?.classList.remove('is-photo-origin');
+        origin = null;
+        image.removeAttribute('src');
+        if (featured) preview.src = featured;
+        else preview.removeAttribute('src');
+        showFace(featured ? 'front' : 'back');
+        awaitingReveal = !featured;
+        setPhotoState('loading');
+        const sequence = ++openSequence;
+        void loadPhoto(next.photos, sequence);
+        if (!sensorListening) void enableSensor(sequence);
+        prepareNeighbors();
+      }
+      finishArrival();
+    });
+  }
+
+  function navigate(direction: CarouselDirection) {
     if (!dialog.open || !gallery || closing) return;
-    if (sliding) {
+    if (sliding || carousel.active || flight) {
       queuedDirection = direction;
       return;
     }
-    const index = gallery.index + direction;
-    const next = gallery.items[index];
-    if (!next) return;
-    const sequence = ++openSequence;
-    window.clearTimeout(revealTimer);
-    const angle = turnAngle();
-    const transform = getComputedStyle(frame).transform;
-    stopFlight();
-    stopFaceTurn();
-    stopAnimation();
-    const featured = next.photos.map(photo => neighbors.get(publicAsset(photo.thumb ?? photo.url)))
-      .find(thumb => thumb?.complete && thumb.naturalWidth);
-    const finish = () => {
-      sliding = false;
-      delete stage.dataset.photoSlide;
-      const queued = queuedDirection;
-      queuedDirection = undefined;
-      if (queued) {
-        navigate(queued);
-        if (sliding) return;
-      }
-      revealPhoto(sequence);
-    };
-    function swap() {
-      if (!gallery) return;
-      gallery.index = index;
-      label = next.label;
-      rarity = next.rarity;
-      origin?.classList.remove('is-photo-origin');
-      origin = null;
-      image.removeAttribute('src');
-      if (featured) preview.src = featured.src;
-      else preview.removeAttribute('src');
-      pose = target = {x: 0, y: 0};
-      paintPose();
-      showFace(featured ? 'front' : 'back');
-      setPhotoState('loading');
-      void loadPhoto(next.photos, sequence);
-      if (!sensorListening) void enableSensor(sequence);
-      prepareNeighbors();
-      if (!motionAllowed()) { finish(); return; }
-      const landing = featured ? 180 : 0;
-      stage.dataset.photoSlide = direction > 0 ? 'next' : 'previous';
-      travel([
-        {at: 0, transform: `translate3d(${direction * 96}px,18px,0) rotateZ(${direction * 12}deg) scale(.83)`, angle: landing - direction * 66, opacity: .05},
-        {at: 195, transform: `translate3d(${-direction * 8}px,-6px,0) rotateZ(${-direction * 2}deg) scale(1.025)`, angle: landing + direction * 9},
-        {at: 345, transform: 'none', angle: landing},
-      ], finish);
-    }
-    if (!motionAllowed()) { swap(); return; }
-    sliding = true;
-    travel([
-      {at: 0, transform, angle},
-      {at: 145, transform: `translate3d(${-direction * 89}px,-13px,0) rotateZ(${-direction * 10}deg) scale(.86)`, angle: angle + direction * 67, opacity: 0},
-    ], swap);
+    if (!gallery.items[gallery.index + direction]) return;
+    armCarousel(direction);
+    settleGallery(direction, true);
   }
 
   function open({photos, label: caption, rarity: cardRarity, card, thumbnail, gallery: requestGallery}: PhotoRequest) {
@@ -612,8 +675,11 @@ export function connectPhotoMotion(
     label = caption;
     rarity = cardRarity;
     gallery = requestGallery && {...requestGallery};
-    const hasThumbPreview = card && !reducedMotion.matches && loadThumbPreview(thumbnail);
-    if (card) showFace("back");
+    const hasThumbPreview = card && loadThumbPreview(thumbnail);
+    const startsFront = Boolean(gallery && hasThumbPreview);
+    centerViewer();
+    awaitingReveal = card && !startsFront;
+    if (card) showFace(startsFront ? 'front' : 'back');
     setPhotoState("loading");
     dialog.showModal();
     syncPageScroll();
@@ -622,12 +688,12 @@ export function connectPhotoMotion(
       const start = thumbnailTransform();
       if (start && origin) {
         origin.classList.add("is-photo-origin");
-        const back = hasThumbPreview ? 360 : 0;
-        const turnTime = hasThumbPreview ? 210 : 0;
-        const steps = [{at:0,transform:start,angle:hasThumbPreview ? 180 : back}];
-        if (turnTime) steps.push({at:turnTime,transform:start,angle:back});
-        steps.push({at:turnTime+390,transform:"none",angle:back});
-        travel(steps,()=>revealPhoto(sequence));
+        const landing = startsFront ? 180 : hasThumbPreview ? 360 : 0;
+        const turnTime = !startsFront && hasThumbPreview ? 210 : 0;
+        const steps = [{at:0,transform:start,angle:hasThumbPreview ? 180 : landing}];
+        if (turnTime) steps.push({at:turnTime,transform:start,angle:landing});
+        steps.push({at:turnTime+390,transform:"none",angle:landing});
+        travel(steps,finishArrival);
       }
     }
     if (card) void enableSensor(sequence);
@@ -645,6 +711,7 @@ export function connectPhotoMotion(
       window.clearTimeout(navTimer);
       stopFlight();
       stopFaceTurn();
+      resetCarousel();
       resetTilt?.cancel();
       stopAnimation();
       stopSensor();

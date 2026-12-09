@@ -7,7 +7,7 @@ import { connectPhotoMotion } from './photoMotion';
 import { useModalScroll } from './useModalScroll';
 
 const openContext = createContext<(request: PhotoRequest) => void>(() => {});
-const initial: ViewerState = { label: '', card: false, hint: '', face: 'back', photoState: 'idle' };
+const initial: ViewerState = { label: '', card: false, face: 'back', photoState: 'idle' };
 
 export const useOpenPhoto = () => useContext(openContext);
 
@@ -16,6 +16,8 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
+  const neighbor = useRef<HTMLDivElement>(null);
+  const neighborImage = useRef<HTMLImageElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const turn = useRef<HTMLDivElement>(null);
   const preview = useRef<HTMLImageElement>(null);
@@ -25,10 +27,11 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const sync = useModalScroll();
 
   useLayoutEffect(() => {
-    if (!dialog.current || !stage.current || !frame.current || !surface.current || !turn.current
+    if (!dialog.current || !stage.current || !frame.current || !neighbor.current || !neighborImage.current || !surface.current || !turn.current
       || !preview.current || !image.current || !form.current) return;
     const motion = connectPhotoMotion({
       dialog: dialog.current, stage: stage.current, frame: frame.current, surface: surface.current,
+      neighbor: neighbor.current, neighborImage: neighborImage.current,
       turn: turn.current, preview: preview.current, image: image.current, form: form.current,
     }, setState, sync);
     motionRef.current = motion;
@@ -39,7 +42,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   }, [sync]);
 
   const open = useCallback((request: PhotoRequest) => motionRef.current?.open(request), []);
-  const {label, card, face, photoState, hint, position, rarity} = state;
+  const {label, card, face, photoState, position, rarity} = state;
   const loading = photoState === 'loading';
   return (
     <openContext.Provider value={open}>
@@ -53,8 +56,11 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           <form ref={form} method="dialog"><button className="close-photo" aria-label="Закрити фото" autoFocus>×</button></form>
         </div>
         <div ref={stage} className="photo-stage" aria-busy={loading}>
+          <div ref={neighbor} className="photo-neighbor" hidden aria-hidden="true">
+            <img ref={neighborImage} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer" />
+          </div>
           <div ref={frame} className="photo-frame" tabIndex={card ? 0 : -1} role={card ? 'button' : undefined}
-            aria-label={card ? 'Перевернути карту' : undefined} aria-describedby={card ? 'photo-hint' : undefined}
+            aria-label={card ? 'Перевернути карту' : undefined}
             aria-pressed={card ? face === 'back' : undefined} aria-disabled={card ? photoState !== 'ready' : undefined}>
             <div ref={surface} className="photo-surface">
               <div ref={turn} className="photo-turn">
@@ -82,7 +88,6 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           <p id="photo-status" role="status" className={loading && card ? 'visually-hidden' : undefined}>
             {loading ? 'Завантажую фото…' : photoState === 'failed' ? 'Не вдалося завантажити фото.' : ''}
           </p>
-          <p id="photo-hint" role="status">{hint}</p>
         </div>
       </dialog>
     </openContext.Provider>
