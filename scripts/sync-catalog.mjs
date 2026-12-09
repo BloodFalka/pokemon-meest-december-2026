@@ -1,5 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { cardCorpusCatalog } from './cardcorpus.mjs';
+import { applyCardCorpusPrices, cardCorpusCatalog, cardCorpusPrices } from './cardcorpus.mjs';
 import { extraReferenceSetIds, normalReferenceName, referenceAliases, referenceCardKey } from './catalog-reference.mjs';
 import { pocketSetLogo, restorePocketArt } from './pocket-reference.mjs';
 import { restoreEnglishCardArt, restoreEnglishSetArt } from './tcgdex-recover-art.mjs';
@@ -186,7 +186,8 @@ function enrichReference(set, reference, language) {
     return {...card, name: language === 'ja' && set.id === 'M7' ? match.name : card.name,
       photo: card.photo ?? match.photo, photoThumb: card.photo ? card.photoThumb : match.photoThumb,
       englishName: card.englishName ?? match.englishName, printedNumber: card.printedNumber ?? match.printedNumber,
-      rarity: card.rarity ?? match.rarity ?? (basicEnergy ? 'Basic Energy' : undefined)};
+      rarity: card.rarity ?? match.rarity ?? (basicEnergy ? 'Basic Energy' : undefined),
+      cardCorpus: match.cardCorpus, defaultVariant: match.defaultVariant, variants: match.variants};
   });
   return {...set, cards};
 }
@@ -213,17 +214,30 @@ async function metadata() {
     const newest = [...index].sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '')).slice(0, 8);
     const recent = new Set(newest.map(({id}) => id));
     const full = !previous || ['push', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME) || new Date().getUTCDay() === 0;
-    const targets = index.filter(set => full || recent.has(set.id) || old.get(set.id)?.summary !== JSON.stringify(set));
+    const targets = new Set(index.filter(set => full || recent.has(set.id) || old.get(set.id)?.summary !== JSON.stringify(set)).map(set => set.id));
+    const extraIds = extraReferenceSetIds[language] ?? {};
+    const corpusById = new Map((corpus?.index ?? []).map(set => [set.id, set]));
+    const priceSources = set => [(korean ? set : referenceFor(set))?.sourceId,
+      ...(extraIds[set.id] ?? []).map(id => corpusById.get(id)?.sourceId)];
+    const prices = await cardCorpusPrices(json, index.flatMap(priceSources));
     let written = 0;
     let withoutChecklist = 0;
     let withReferenceArt = 0;
     let withRarity = 0;
     const checks = new Map();
     const previews = new Map();
-    for (const batch of group(targets, 8)) {
+    for (const batch of group(index, 8)) {
       const snapshots = new Map();
       await across(batch, 3, async summary => {
         const {id} = summary;
+        if (!targets.has(id)) {
+          if (priceSources(summary).some(source => prices.has(source))) {
+            const previous = await readSnapshot(language, id, true);
+            const updated = applyCardCorpusPrices(previous, prices);
+            if (updated && updated !== previous) snapshots.set(id, updated);
+          }
+          return;
+        }
         const release = language === 'ja' ? Object.values(setReleases).find(item => normalId(item.id) === normalId(id)) : undefined;
         const set = korean ? await korean.detail(id)
           : await json(upstream + language + '/sets/' + encodeURIComponent(id), {}, {optional: true});
@@ -266,7 +280,7 @@ async function metadata() {
           const coverPreview = preview?.photoThumb || preview?.photo || (preview?.image ? preview.image + '/low.webp' : undefined)
             || (language === 'en' ? englishCoverPreviews.get(id) : undefined);
           previews.set(id, coverPreview);
-          snapshots.set(id, {...detail, id, coverPreview, logo: summary.logo ?? detail.logo, symbol: summary.symbol ?? detail.symbol,
+          snapshots.set(id, {...applyCardCorpusPrices(detail, prices), id, coverPreview, logo: summary.logo ?? detail.logo, symbol: summary.symbol ?? detail.symbol,
             referenceLogo: summary.referenceLogo, referenceSymbol: summary.referenceSymbol});
         }
       });
