@@ -135,7 +135,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
         {review && <div className="scan-modal-actions">
           <button type="button" className="scan-secondary" onClick={() => finishReview(review.skip)}>Пропустити</button>
           <button type="button" className="scan-secondary" onClick={() => finishReview(review.search)}>Інша карта</button>
-          <button type="button" className="account-primary" onClick={() => finishReview(() => review.choose(position?.index ?? 0))}>Обрати</button>
+          <button type="button" className="scan-primary" onClick={() => finishReview(() => review.choose(position?.index ?? 0))}>Обрати</button>
         </div>}
       </dialog>
     </openContext.Provider>

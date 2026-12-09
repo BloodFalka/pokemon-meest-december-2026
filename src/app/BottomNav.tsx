@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { accountLink } from '../account/navigation';
+import { useOpenScan } from '../account/scan/ScanDialog';
 import openAIBlossom from './openai-blossom.svg';
 import { route } from './navigation';
 import { useNavigationVisibility } from './useNavigationVisibility';
@@ -21,6 +22,7 @@ interface Props {
 
 export function BottomNav({active, hash, language}: Props) {
   const nav = useRef<HTMLElement>(null);
+  const openScan = useOpenScan();
   const pressedWhileCompact = useRef(false);
   const next = useRef<(() => void) | null>(null);
   const [expanding, setExpanding] = useState(false);
@@ -72,6 +74,10 @@ export function BottomNav({active, hash, language}: Props) {
     pressedWhileCompact.current = false;
     expand();
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (id === 'scan' && openScan()) {
+      event.preventDefault();
+      return;
+    }
 
     if (!shouldWait) {
       setPending(id);

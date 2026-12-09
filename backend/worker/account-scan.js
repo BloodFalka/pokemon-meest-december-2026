@@ -9,11 +9,11 @@ const scanBoxSchema = {
   properties: Object.fromEntries(['left', 'top', 'right', 'bottom'].map(key => [key, {type: 'integer'}])),
 };
 const scanCluesSchema = {
-  type: 'object', additionalProperties: false, required: ['index', 'language', 'setCode', 'number', 'name'],
+  type: 'object', additionalProperties: false, required: ['index', 'language', 'setCode', 'number', 'name', 'subject'],
   properties: {
     index: {type: 'integer'},
     language: {type: 'string', enum: ['ja', 'en', 'ko', 'zh-cn', 'zh-tw', 'unknown']},
-    setCode: {type: 'string'}, number: {type: 'string'}, name: {type: 'string'},
+    setCode: {type: 'string'}, number: {type: 'string'}, name: {type: 'string'}, subject: {type: 'string'},
   },
 };
 
@@ -70,7 +70,8 @@ async function scanDetect(key, model, [image]) {
     + 'Keep cards in reading order by row within each page, left page first for a binder. '
     + 'Two identical cards in different positions are two cards. '
     + 'If there is exactly one card, also read its clearly printed language, set code, complete collector number and exact title. '
-    + 'Leave unreadable text empty, use unknown language when uncertain, and do not guess. With multiple cards leave all the text in single empty.',
+    + 'Leave unreadable text empty, use unknown language when uncertain, and do not guess. '
+    + 'When visible, use subject for the English species shown in the artwork. With multiple cards leave all the text in single empty.',
     {type: 'object', additionalProperties: false, required: ['boxes', 'single'], properties: {
       boxes: {type: 'array', items: scanBoxSchema}, single: scanCluesSchema,
     }}, 1500);
@@ -88,12 +89,17 @@ function scanNumber(text) {
   return normalizeCardSearch(String(text ?? '')).replace(/\s+/gu, '').replace(/(^|\/)([a-z]*?)0+(?=\d)/gu, '$1$2');
 }
 
-function scanLookupQuery(db, {language, setCode, number, name}) {
+function scanKana(text) {
+  return normalizeCardSearch(text).normalize('NFD').replace(/[\u3099\u309a]/gu, '').replace(/\s+/gu, '');
+}
+
+function scanLookupQuery(db, {language, setCode, number, name, subject}) {
   const direct = db.prepare(`
     SELECT language, set_id, payload FROM catalog
     WHERE set_id <> '' AND lower(set_id) = ? AND (? = '' OR language = ?)
   `).bind(setCode, language, language);
-  const tokens = [name, number].filter(token => token.length >= 3);
+  const kanaTail = /^[\p{Script=Katakana}ー]{4,}$/u.test(name) ? name.slice(1) : '';
+  const tokens = [...new Set([name, number, subject, kanaTail].filter(token => token.length >= 3))];
   const fullText = tokens.map(token => '"' + token.replaceAll('"', '""') + '"').join(' OR ');
   const indexed = db.prepare(`
     WITH candidates AS (
@@ -120,14 +126,19 @@ function scanMatches(clues, sets, indexed) {
     const full = printed || (set.official && local ? local + '/' + set.official : '');
     const numberMatches = Boolean(clues.number && [local, printed.split('/')[0], full].includes(clues.number));
     const nameMatches = Boolean(clues.name && [card.name, card.englishName].some(name => normalizeCardSearch(name) === clues.name));
+    const kanaMatches = Boolean(clues.name && /^[\p{Script=Katakana}ー]{4,}$/u.test(clues.name)
+      && scanKana(card.name) === scanKana(clues.name));
+    const subjectMatches = Boolean(clues.subject && normalizeCardSearch(card.englishName ?? card.name) === clues.subject);
     const setMatches = Boolean(clues.setCode && normalizeCardSearch(set.id) === clues.setCode);
-    if (!numberMatches && !nameMatches) return;
-    const score = Number(numberMatches) * 5 + Number(nameMatches) * 4 + Number(setMatches) * 6;
+    if (!numberMatches && !nameMatches && !kanaMatches && !subjectMatches) return;
     const fullNumberMatches = Boolean(clues.number.includes('/') && full === clues.number);
-    const certain = Boolean(clues.language && (setMatches && numberMatches && (!clues.name || nameMatches)
+    const score = Number(numberMatches) * 5 + Number(fullNumberMatches) * 3
+      + Number(nameMatches) * 4 + Number(setMatches) * 6 + Number(kanaMatches || subjectMatches) * 2;
+    const certain = Boolean(clues.language && (setMatches && numberMatches && (!clues.name || nameMatches || kanaMatches)
       && (!clues.number.includes('/') || fullNumberMatches)
-      || !clues.setCode && fullNumberMatches && nameMatches));
-    hits.set(JSON.stringify([set.lang, set.id, card.id]), {set, card, score, certain});
+      || !clues.setCode && fullNumberMatches && (nameMatches || kanaMatches)));
+    const strong = setMatches && numberMatches || fullNumberMatches && (nameMatches || kanaMatches);
+    hits.set(JSON.stringify([set.lang, set.id, card.id]), {set, card, score, certain, strong});
   }
   for (const row of sets) {
     const detail = JSON.parse(row.payload);
@@ -140,7 +151,8 @@ function scanMatches(clues, sets, indexed) {
   const ranked = Array.from(hits.values()).sort((a, b) => b.score - a.score);
   const first = ranked[0];
   const exact = Boolean(first?.certain && ranked.filter(hit => hit.certain).length === 1 && (first.card.variants?.length ?? 0) <= 1);
-  return {exact, candidates: ranked.slice(0, 12).map(({set, card}) => ({set, card}))};
+  const strong = ranked.filter(hit => hit.strong);
+  return {exact, candidates: (strong.length ? strong : ranked).slice(0, 12).map(({set, card}) => ({set, card}))};
 }
 
 async function scanRead(key, model, images) {
@@ -148,7 +160,9 @@ async function scanRead(key, model, images) {
     images.map((image, index) => ({image, index, detail: 'high'})),
     'For each numbered crop return one record with its image index, printed language, set code, collector number and exact card title. '
     + 'Use only visible evidence, and an empty string for unreadable or missing text. Use unknown for uncertain language. '
-    + 'Each image is one card with a magnified strip of its footer repeated below. Use the strip for the collector number and set code. '
+    + 'Each image is one card with its lower-left footer enlarged underneath. Look there for the collector number and set code. '
+    + 'Independently identify the illustrated Pokémon species in English as subject, if recognizable. Leave subject empty for unreadable art, Trainer cards, or Energy. '
+    + 'For Japanese cards transcribe the visible Japanese title exactly, including its voicing marks. '
     + 'The title is the large bold name at the very top of the card, above the illustration, usually left of HP. Attack names in the body are never the title. '
     + 'Look in the small lower-left box beside the collector number for the alphanumeric expansion code, such as M6a. '
     + 'A code may also appear on the lower-right side. If no code is legible leave setCode empty. Never use the number itself, a regulation mark, rarity or copyright year. '
@@ -166,6 +180,7 @@ function scanClues(card) {
     setCode: normalizeCardSearch(card?.setCode).slice(0, 32),
     number: scanNumber(card?.number).slice(0, 48),
     name: normalizeCardSearch(card?.name).slice(0, 90),
+    subject: normalizeCardSearch(card?.subject).slice(0, 90),
   };
 }
 
@@ -178,7 +193,7 @@ async function scanCatalogMatches(db, clues) {
 
 async function scanCachedVision(db, userId, model, scope, images, recognize) {
   const now = Date.now();
-  const keys = await Promise.all(images.map(image => accountTokenHash('v2:' + scope + ':' + model + ':' + image)));
+  const keys = await Promise.all(images.map(image => accountTokenHash('v3:' + scope + ':' + model + ':' + image)));
   const {results} = await db.prepare(
     'SELECT cache_key, value FROM collector_scan_cache WHERE user_id = ? AND expires_at > ? AND cache_key IN (SELECT value FROM json_each(?))'
   ).bind(userId, now, JSON.stringify(keys)).all();
@@ -214,7 +229,6 @@ async function scanPhotoRequest(request, path, env, userId, reply) {
     return reply(400, {error: 'invalid_scan_photo'});
   }
   const review = body?.review === true;
-  if (review && images.length !== 1) return reply(400, {error: 'invalid_scan_photo'});
   const model = review ? scanReviewModel : scanFirstModel;
   try {
     const result = await scanCachedVision(env.DB, userId, model, detect ? 'detect' : 'read', images, async uncached => {

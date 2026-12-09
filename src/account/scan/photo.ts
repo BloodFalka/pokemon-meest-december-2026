@@ -13,6 +13,8 @@ export interface ScanResult {
   number: string;
   name: string;
   exact: boolean;
+  subject?: string;
+  artworkMatch?: boolean;
   candidates: CardHit[];
 }
 
@@ -49,8 +51,8 @@ export function scanPhotoJpeg(image: HTMLImageElement, box = fullPhoto, mode = b
   const magnify = mode === 'read';
   const maxSide = overview ? 2450 : 880;
   const limit = overview ? 890_000 : 248_000;
-  const marginX = overview ? 0 : (box.right - box.left) * 0.05;
-  const marginY = overview ? 0 : (box.bottom - box.top) * 0.06;
+  const marginX = overview || magnify ? 0 : (box.right - box.left) * 0.03;
+  const marginY = overview || magnify ? 0 : (box.bottom - box.top) * 0.03;
   const x = Math.max(0, box.left - marginX) * image.naturalWidth / 1000;
   const y = Math.max(0, box.top - marginY) * image.naturalHeight / 1000;
   const width = Math.min(image.naturalWidth, (box.right + marginX) * image.naturalWidth / 1000) - x;
@@ -59,20 +61,19 @@ export function scanPhotoJpeg(image: HTMLImageElement, box = fullPhoto, mode = b
   const context = canvas.getContext('2d', {alpha: false});
   if (!context) throw new Error('Браузер не зміг підготувати фото.');
 
-  let scale = Math.min(1, maxSide / Math.max(width, height));
+  let scale = Math.min(magnify ? 2.2 : 1, maxSide / Math.max(width, height));
   for (let attempt = 0; attempt < 5; attempt++) {
     const cardWidth = Math.max(1, Math.round(width * scale));
     const cardHeight = Math.max(1, Math.round(height * scale));
-    const footerHeight = magnify ? Math.max(12, Math.round(cardHeight * .24)) : 0;
+    const footerHeight = magnify ? Math.max(12, Math.round(cardHeight * .25)) : 0;
     canvas.width = cardWidth;
     canvas.height = cardHeight + footerHeight;
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, x, y, width, height, 0, 0, cardWidth, cardHeight);
     if (magnify) {
-      const footerTop = y + height * .85;
-      const footer = height * .15;
-      context.drawImage(image, x, footerTop, width, footer, 0, cardHeight + 5, cardWidth, footerHeight - 5);
+      const footerTop = y + height * .84;
+      context.drawImage(image, x, footerTop, width * .69, height * .16, 0, cardHeight + 5, cardWidth, footerHeight - 5);
     }
     const data = canvas.toDataURL('image/jpeg', attempt ? .79 : .89);
     if (data.length <= limit && data.startsWith('data:image/jpeg;')) return data;
@@ -119,8 +120,7 @@ export function findScanGrid(image: HTMLImageElement): ScanBox[] {
     else backgrounds.set(key, {pixel: at, count: 1});
   }
   const background = [...backgrounds.values()].sort((a, b) => b.count - a.count)[0];
-  if (!background || background.count < perimeter.length * .67) return [];
-
+  const plain = background && background.count >= perimeter.length * .67;
   const foreground = new Uint8Array(width * height);
   const rows = new Uint16Array(height);
   const columns = new Uint16Array(width);
@@ -129,14 +129,15 @@ export function findScanGrid(image: HTMLImageElement): ScanBox[] {
       const at = pixel(x, y);
       const distance = Math.abs(data[at] - data[background.pixel]) + Math.abs(data[at + 1] - data[background.pixel + 1])
         + Math.abs(data[at + 2] - data[background.pixel + 2]);
-      if (distance < 71) continue;
+      const saturation = Math.max(data[at], data[at + 1], data[at + 2]) - Math.min(data[at], data[at + 1], data[at + 2]);
+      if (plain ? distance < 71 : saturation < 40) continue;
       foreground[at / 4] = 1;
       rows[y]++;
       columns[x]++;
     }
   }
-  const xBands = photoBands(columns, height * .29, width * .075);
-  const yBands = photoBands(rows, width * .29, height * .14);
+  const xBands = photoBands(columns, height * (plain ? .29 : .11), width * .075);
+  const yBands = photoBands(rows, width * (plain ? .29 : .11), height * .14);
   const count = xBands.length * yBands.length;
   if (count < 6 || count > maxScanCards || xBands.length < 2 || yBands.length < 2) return [];
 
@@ -151,9 +152,15 @@ export function findScanGrid(image: HTMLImageElement): ScanBox[] {
       for (let y = row.start; y < row.end; y++) {
         for (let x = column.start; x < column.end; x++) covered += foreground[y * width + x];
       }
-      if (covered >= .62 * boxWidth * boxHeight) boxes.push({
-        left: Math.round(1000 * column.start / width), right: Math.round(1000 * column.end / width),
-        top: Math.round(1000 * row.start / height), bottom: Math.round(1000 * row.end / height),
+      if (covered < (plain ? .62 : .30) * boxWidth * boxHeight) continue;
+      const padX = plain ? 0 : boxWidth * .05;
+      const padTop = plain ? 0 : boxHeight * .06;
+      const padBottom = plain ? 0 : boxHeight * .10;
+      boxes.push({
+        left: Math.max(0, Math.round(1000 * (column.start - padX) / width)),
+        right: Math.min(1000, Math.round(1000 * (column.end + padX) / width)),
+        top: Math.max(0, Math.round(1000 * (row.start - padTop) / height)),
+        bottom: Math.min(1000, Math.round(1000 * (row.end + padBottom) / height)),
       });
     }
   }

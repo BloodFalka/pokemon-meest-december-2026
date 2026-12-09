@@ -1,0 +1,77 @@
+import type { CardHit } from '../../cards/catalog';
+import { catalogMirrorUrls } from '../../data/service';
+import type { ScanResult } from './photo';
+
+const width = 12;
+const height = 16;
+
+function samples(image: ImageBitmap, insets: number[]) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', {willReadFrequently: true, alpha: false});
+  if (!context) return [];
+  return insets.map(inset => {
+    context.drawImage(image, image.width * inset, image.height * inset,
+      image.width * (1 - 2 * inset), image.height * (1 - 2 * inset), 0, 0, width, height);
+    return context.getImageData(0, 0, width, height).data;
+  });
+}
+
+function artworkDistance(a: Uint8ClampedArray, b: Uint8ClampedArray) {
+  let distance = 0;
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const offset = (y * width + x) * 4;
+      const light = ((a[offset] - b[offset]) + (a[offset + 1] - b[offset + 1]) + (a[offset + 2] - b[offset + 2])) / 3;
+      for (let channel = 0; channel < 3; channel++) distance += Math.abs(a[offset + channel] - b[offset + channel] - light) / 3;
+      distance += Math.abs(light) * .4;
+    }
+  }
+  return distance / ((width - 2) * (height - 2));
+}
+
+async function imageSamples(url: string, insets: number[], signal: AbortSignal) {
+  try {
+    const response = await fetch(url, {credentials: 'omit', signal: AbortSignal.any([signal, AbortSignal.timeout(3800)])});
+    if (!response.ok) return [];
+    const blob = await response.blob();
+    if (blob.size > 2_000_000) return [];
+    const image = await createImageBitmap(blob);
+    try { return samples(image, insets); }
+    finally { image.close(); }
+  } catch { return []; }
+}
+
+function referenceImage({card}: CardHit) {
+  const tcgdex = card.image && card.image + '/low.webp';
+  return card.photoThumb || (tcgdex && catalogMirrorUrls(tcgdex)[0]) || card.photo || tcgdex;
+}
+
+function cardNumber(number: string) {
+  return number.toLowerCase().replace(/(^|\/)([a-z]*)0+(?=\d)/gu, '$1$2');
+}
+
+export async function rankScanArtwork(result: ScanResult, photo: string, signal: AbortSignal): Promise<ScanResult> {
+  if (result.exact || result.candidates.length < 2 || signal.aborted) return result;
+  const source = await imageSamples(photo, [0, .06, .12], signal);
+  if (!source.length) return result;
+  const scored = await Promise.all(result.candidates.map(async (hit, index) => {
+    const url = referenceImage(hit);
+    const references = url ? await imageSamples(url, [0, .04], signal) : [];
+    const score = Math.min(...references.flatMap(reference => source.map(sample => artworkDistance(sample, reference))));
+    return {hit, score, index};
+  }));
+  scored.sort((a, b) => a.score - b.score || a.index - b.index);
+  const [best, runnerUp] = scored;
+  if (!Number.isFinite(best.score)) return result;
+  const {card, set} = best.hit;
+  const matchesLanguage = Boolean(result.language && result.language === set.lang);
+  const ambiguousFinish = (card.variants?.length ?? 0) > 1;
+  const number = cardNumber(card.printedNumber ?? card.localId ?? '');
+  const agrees = !result.number || number === result.number || number.split('/')[0] === result.number;
+  const matchingSet = !result.setCode || set.id.toLowerCase() === result.setCode;
+  const exact = matchesLanguage && !ambiguousFinish && agrees && matchingSet && best.score <= 29
+    && Number.isFinite(runnerUp.score) && runnerUp.score - best.score >= 7;
+  return {...result, exact, artworkMatch: exact, candidates: scored.map(({hit}) => hit)};
+}
