@@ -6,6 +6,7 @@ import { CardThumbnail } from '../viewer/CardThumbnail';
 import { SavedCardDetails, WishButton } from '../wishlist/Wishlist';
 import { wishKey } from '../wishlist/store';
 import { CollectorNotice, CollectorQuantity } from './CollectorControls';
+import { ThemePicker } from './ThemePicker';
 import { accountReturn, setsHome } from './navigation';
 import { authenticate, signOut, useAccount } from './store';
 import type { CollectorUser, SavedCard } from './store';
@@ -131,6 +132,7 @@ function Profile({user, cards}: {user: CollectorUser; cards: ReadonlyMap<string,
     </section>
     {error && <p className="account-error" role="alert">{error}</p>}
     <CollectorNotice />
+    <ThemePicker />
     <section className="profile-library" aria-label="Твої карти">
       <div className="profile-library-header">
         <div className="account-switch" role="group" aria-label="Список карт">
@@ -160,7 +162,7 @@ export function AccountPage() {
   return <>
     <Header account={false} />
     <main className="shell account-main">
-      {status === 'guest' ? <AccessForm returnPath={returnPath} />
+      {status === 'guest' ? <div className="account-guest-layout"><AccessForm returnPath={returnPath} /><ThemePicker /></div>
         : status === 'ready' && user ? <><a className="account-back" href={returnPath}>До каталогу</a><Profile user={user} cards={cards} /></>
           : <section className="account-loading" aria-label="Акаунт">
             {status === 'loading' && <p role="status">Завантажую акаунт…</p>}

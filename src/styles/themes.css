@@ -1,4 +1,4 @@
-:root {
+:root, [data-theme-preview] {
   --ink: #292016;
   --quiet: #655330;
   --paper: #fff8d9;
@@ -63,7 +63,7 @@
   --anton-line: #dcbcf1;
 }
 
-:root[data-theme='umbreon'] {
+:root[data-theme='umbreon'], [data-theme-preview='umbreon'] {
   color-scheme: dark;
   --ink: #fff2d7;
   --quiet: #c9bbab;

@@ -1,4 +1,3 @@
-.header-tools { display: flex; align-items: center; justify-content: end; gap: 8px; min-width: 0; }
 .account-link {
   display: inline-flex;
   align-items: center;
@@ -104,12 +103,7 @@
 
 @media (max-width: 515px) {
   .account-link { padding-inline: 8px; max-width: 6.5rem; }
-  .header-tools { gap: 5px; }
   .masthead:has(.account-link) { gap: 8px; }
   .collector-counter { grid-template-columns: 37px minmax(25px, auto) 37px; }
   .collector-counter :is(button, a) { width: 37px; }
-}
-@media (max-width: 360px) {
-  .masthead:has(.account-link) .theme-swatch { display: none; }
-  .masthead:has(.account-link) .theme-select { padding-inline: 4px; }
 }

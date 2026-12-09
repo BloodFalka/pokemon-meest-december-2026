@@ -16,6 +16,9 @@ export function mount(page: ReactNode) {
   const root = document.getElementById('root');
   if (!root) throw new Error('Missing application root');
   applyTheme(readTheme());
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) applyTheme(readTheme());
+  });
   startAccount();
   createRoot(root).render(<StrictMode><PhotoViewer>{page}</PhotoViewer></StrictMode>);
 }

@@ -13,9 +13,10 @@ export function readTheme(): Theme {
     const value = localStorage.getItem(storageKey);
     if (isTheme(value)) return value;
   } catch {
-    // The default theme also works when storage is blocked.
+    // Keep the applied theme when storage is blocked.
   }
-  return 'umbreon';
+  const applied = document.documentElement.dataset.theme;
+  return isTheme(applied) ? applied : 'umbreon';
 }
 
 export function applyTheme(theme: Theme) {
