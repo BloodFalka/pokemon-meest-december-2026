@@ -42,16 +42,19 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   }, [sync]);
 
   const open = useCallback((request: PhotoRequest) => motionRef.current?.open(request), []);
-  const {label, card, face, photoState, position, rarity} = state;
+  const {label, translation, card, face, photoState, position, rarity} = state;
   const loading = photoState === 'loading';
   return (
     <openContext.Provider value={open}>
       {children}
       <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption">
         <div className="photo-header">
-          <div className="photo-title">
-            <h2 id="photo-caption">{label.replace(/^(Зображення карти |Фото (лота )?Mercari [—–-] )/u, '')}</h2>
-            {rarity && <RarityBadge rarity={rarity} />}
+          <div className="photo-heading">
+            <div className="photo-title">
+              <h2 id="photo-caption">{label.replace(/^(Зображення карти |Фото (лота )?Mercari [—–-] )/u, '')}</h2>
+              {rarity && <RarityBadge rarity={rarity} />}
+            </div>
+            {translation && <p className="photo-translated" lang="en">{translation}</p>}
           </div>
           <form ref={form} method="dialog"><button className="close-photo" aria-label="Закрити фото" autoFocus>×</button></form>
         </div>
@@ -69,7 +72,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
                 </div>
                 <div className="photo-face photo-face-front">
                   <img ref={preview} className="photo-preview" alt="" aria-hidden="true" draggable={false} />
-                  <img ref={image} id="large-photo" alt={label} decoding="async" draggable={false} referrerPolicy="no-referrer" aria-hidden={card && face === 'back' || undefined} />
+                  <img ref={image} id="large-photo" alt={label} decoding="async" fetchPriority="high" draggable={false} referrerPolicy="no-referrer" aria-hidden={card && face === 'back' || undefined} />
                 </div>
               </div>
             </div>

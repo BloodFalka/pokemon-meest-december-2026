@@ -59,13 +59,18 @@ export function setCardPhoto(entry: ChecklistEntry, set: SetDetail): GalleryPhot
   const {card, local} = entry;
   const library = imageVariant(card.image, '/high.webp');
   const mirror = mirroredCatalogImage(library);
+  const official = card.photo?.startsWith('https://www.30th.pokemon-card.com/images/m6a/cards/')
+    ? {url: card.photo, thumb: local?.photo?.thumb ?? card.photoThumb} : undefined;
   const choices = [
+    official,
     local?.photo,
     mirror ? {url: mirror} : undefined,
     library ? {url: library, thumb: imageVariant(card.image, '/low.webp')} : undefined,
-    card.photo ? {url: card.photo, thumb: card.photoThumb} : undefined,
+    !official && card.photo ? {url: card.photo, thumb: card.photoThumb} : undefined,
   ];
-  return {label: [cardName(entry, set.lang), cardNumber(entry, set)].filter(Boolean).join(' · '),
+  const title = cardName(entry, set.lang);
+  const translation = set.lang !== 'en' && fold(card.englishName) !== fold(title) ? card.englishName : undefined;
+  return {label: [title, cardNumber(entry, set)].filter(Boolean).join(' · '), translation,
     photos: choices.filter(choice => choice !== undefined), rarity: checklistRarity(entry)};
 }
 
@@ -74,16 +79,15 @@ export function CardTile({entry, set, owner, quantity, gallery, eager}: {
 }) {
   const {local, unlisted} = entry;
   const title = cardName(entry, set.lang);
-  const translated = set.lang === 'ja' && fold(entry.card.englishName) !== fold(title) ? entry.card.englishName : undefined;
   const printed = cardNumber(entry, set);
-  const {label, rarity, photos: [photo, ...fallback]} = gallery.items[gallery.index];
+  const {label, translation, rarity, photos: [photo, ...fallback]} = gallery.items[gallery.index];
   return (
     <article className="set-card h-full rounded-[13px] border border-solid border-line bg-surface p-2">
       {photo ? <PhotoTrigger photo={photo} label={label} placeholder={printed || 'Pokémon'}
         fallback={fallback} gallery={gallery} eager={eager} />
         : <div className="set-card-visual"><span>{printed || 'Pokémon'}</span></div>}
       <h2>{title}</h2>
-      {translated && <p className="set-card-translated" lang="en">{translated}</p>}
+      {translation && <p className="set-card-translated" lang="en">{translation}</p>}
       <div className="set-card-info flex flex-wrap items-baseline gap-x-[7px] gap-y-1 text-muted">
         {printed && <span>{printed}</span>}
         {rarity && <RarityBadge rarity={rarity} />}

@@ -68,7 +68,8 @@ export function SetsPage() {
   const quantity = (card?: LocalCard) => collected(card, owner, distribution.assignments);
   const filters = {scope, query, sort, quantity, rarities};
   const indexed = data?.kind === 'index' ? filterSetIndex(data.sets, filters) : null;
-  const checked = detail ? filterChecklist(entries, detail, filters) : [];
+  const checklist = detail ? filterChecklist(entries, detail, filters) : null;
+  const checked = checklist?.items ?? [];
   const total = indexed?.items.length ?? checked.length;
   const {limit, hasMore, loadMore, marker} = useInfiniteWindow(JSON.stringify([owner, scope, query, sort, attempt, rarities && [...rarities].sort()]), total, pageSize);
   const gallery = detail ? checked.map(entry => setCardPhoto(entry, detail)) : [];
@@ -144,13 +145,15 @@ export function SetsPage() {
             {!!rarityOptions.length && <RarityFilter options={rarityOptions} selected={rarities} onChange={setRarities} />}
           </div>
           <div className="sets-results-bar">
-            <div id="sets-scope" className="sets-switch sets-switch-subtle" role="group" aria-label="Наявність">
-              {scopes.map(([key, label]) => <button type="button" key={key} data-scope={key} aria-pressed={scope === key}
-                onClick={() => setScope(key)}>{label}
-                {indexed && <span className="sets-scope-count">{key === 'all' ? indexed.allCount : indexed.ownedCount}</span>}
-              </button>)}
+            <div id="sets-scope" className={'sets-switch sets-switch-subtle' + (setId ? ' set-card-scopes' : '')} role="group" aria-label="Наявність">
+              {scopes.map(([key, label]) => {
+                const count = checklist?.counts[key] ?? (indexed && (key === 'all' ? indexed.allCount : indexed.ownedCount));
+                return <button type="button" key={key} data-scope={key} aria-pressed={scope === key} onClick={() => setScope(key)}>
+                  {label}{typeof count === 'number' && <span className="sets-scope-count">{count}</span>}
+                </button>;
+              })}
             </div>
-            <p id="sets-result-count" role="status">{data && (setId ? 'Карт: ' : 'Сетів: ') + total}</p>
+            <p id="sets-result-count" className={setId ? 'visually-hidden' : undefined} role="status">{data && (setId ? 'Карт: ' : 'Сетів: ') + total}</p>
           </div>
           <p id="sets-owner-status" className="sets-state-note" hidden={distribution.ready}>{distribution.message}</p>
         </div>

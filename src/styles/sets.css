@@ -221,6 +221,7 @@
   line-height: 1.15;
 }
 .sets-scope-count { margin-inline-start: 5px; }
+.set-card-scopes { min-width: 0; }
 #sets-result-count, .sets-state-note { margin: 0; color: var(--quiet); font-size: .84rem; }
 .sets-state-note { margin-bottom: 12px; }
 .sets-grid, .sets-card-grid { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
@@ -389,6 +390,9 @@ button.set-card-visual:disabled { cursor: default; }
   #sets-languages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   #sets-languages a { flex-direction: column; gap: 3px; padding: 4px 1px; font-size: clamp(.66rem, 2.7vw, .83rem); }
   .sets-scope-count { margin-inline-start: 3px; }
+  .set-card-scopes { display: grid; grid-auto-columns: auto; grid-auto-flow: column; width: 100%; }
+  .set-card-scopes button { min-height: 42px; min-width: 0; padding-inline: 4px; white-space: normal; font-size: clamp(.72rem, 3vw, .83rem); }
+  .set-card-scopes .sets-scope-count { flex: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .set-art-image, .set-card-visual::before, .set-card-visual img, .set-card-visual span { transition: none; }

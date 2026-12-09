@@ -67,6 +67,14 @@ dialog { overscroll-behavior: contain; }
   background: var(--photo-panel);
 }
 .photo-title { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; min-width: 0; }
+.photo-heading { min-width: 0; }
+.photo-translated {
+  margin: 3px 0 0;
+  color: color-mix(in srgb, var(--on-photo) 75%, transparent);
+  font-size: .79rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
 .photo-header form { flex: none; }
 #photo-caption {
   margin: 0;
@@ -91,10 +99,12 @@ dialog { overscroll-behavior: contain; }
   font-size: 1.85rem;
 }
 #photo-dialog .close-photo:hover { background: var(--photo-control-hover); }
-#photo-dialog button:focus-visible, .photo-frame:focus-visible .photo-face {
+#photo-dialog:not([data-photo-input="pointer"]) :is(button:focus-visible, .photo-frame:focus-visible .photo-face) {
   outline: 2px solid var(--photo-focus);
   outline-offset: 3px;
 }
+#photo-dialog[data-photo-input="pointer"] button:focus-visible,
+main button[data-photo-returned]:focus-visible { outline: none; }
 .photo-stage {
   --photo-card-width: min(calc(100vw - 50px), 48vh, 450px);
   position: relative;
@@ -129,6 +139,14 @@ dialog { overscroll-behavior: contain; }
 }
 .photo-neighbor img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .photo-neighbor img:not([src]) { display: none; }
+.photo-neighbor::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(117deg, transparent 19%, var(--on-photo) 46%, transparent 70%) var(--carousel-light, 50%) 50% / 220% 100%;
+  mix-blend-mode: screen;
+  opacity: var(--carousel-glint, 0);
+}
 .photo-stage[data-photo-carousel] :is(.photo-frame, .photo-neighbor) { will-change: transform; }
 .photo-frame {
   display: grid;
@@ -315,4 +333,5 @@ dialog { overscroll-behavior: contain; }
   #photo-dialog.is-card .photo-surface { transform: none; will-change: auto; }
   #photo-dialog.is-card .photo-surface[data-photo-state="ready"] #large-photo { animation: none; }
   .photo-stage[data-photo-carousel]::before { display: none; }
+  .photo-neighbor::after { display: none; }
 }

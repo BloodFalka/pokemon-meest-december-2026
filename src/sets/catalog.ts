@@ -104,7 +104,7 @@ export function collected(card: LocalCard | undefined, owner: SetOwner, assignme
 }
 
 export function cardName({card, local}: ChecklistEntry, language: CatalogSet['lang']) {
-  return local?.name || (language === 'ja' ? card.name : card.englishName || card.name);
+  return language === 'en' ? local?.name || card.englishName || card.name : card.name;
 }
 
 export function cardNumber({card, local}: ChecklistEntry, set: CatalogSet) {
@@ -146,15 +146,22 @@ export function mergeRelease(set: SetDetail): SetDetail {
 
 export function filterChecklist(entries: ChecklistEntry[], set: CatalogSet, options: SetFilters) {
   const query = tokens(options.query);
-  return entries.filter(entry => {
+  const counts = {all: 0, owned: 0, missing: 0};
+  const items = entries.filter(entry => {
     const {card, local, unlisted} = entry;
+    const rarity = checklistRarity(entry);
+    if (options.rarities && !options.rarities.has(rarity ?? unknownRarity)) return false;
+    if (!matches(query, [card.name, card.englishName, local?.name, cardNumber(entry, set),
+      card.localId, numberKey(card.localId), rarity, card.rarity])) return false;
     const owned = options.quantity(local) > 0;
-    return (options.scope === 'all' || (options.scope === 'owned' ? owned : !unlisted && !owned)) &&
-      (!options.rarities || options.rarities.has(checklistRarity(entry) ?? unknownRarity)) &&
-      matches(query, [card.name, card.englishName, local?.name, cardNumber(entry, set),
-        card.localId, numberKey(card.localId), checklistRarity(entry), card.rarity]);
+    const missing = !owned && !unlisted;
+    counts.all++;
+    if (owned) counts.owned++;
+    if (missing) counts.missing++;
+    return options.scope === 'all' || (options.scope === 'owned' ? owned : missing);
   }).sort((a, b) => options.sort === 'name' ? collator.compare(cardName(a, set.lang), cardName(b, set.lang))
     : collator.compare(a.card.localId ?? '', b.card.localId ?? ''));
+  return {items, counts};
 }
 
 export const unknownRarity = 'Без даних';

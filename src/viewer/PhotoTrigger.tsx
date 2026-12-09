@@ -42,7 +42,9 @@ export function PhotoTrigger({photo, label, className = '', fallback, placeholde
       onClick={event => {
         if (!displayed) return;
         const photos = isSet ? [displayed, ...[photo, ...alternatives].filter(image => image !== displayed)] : [displayed];
-        open({photos, label: alt, card, thumbnail: event.currentTarget, gallery, rarity: gallery?.items[gallery.index].rarity});
+        const item = gallery?.items[gallery.index];
+        open({photos, label: alt, card, thumbnail: event.currentTarget, gallery, input: event.detail ? 'pointer' : 'keyboard',
+          rarity: item?.rarity, translation: item?.translation});
       }}>
       {isSet && <span>{placeholder}</span>}
       {src && <img key={src} src={publicAsset(src)} alt={isSet ? '' : alt} loading={eager ? 'eager' : 'lazy'} decoding="async"
