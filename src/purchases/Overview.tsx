@@ -1,19 +1,7 @@
 import { cardCount, currency } from '../data/format';
+import { RarityBadge } from '../app/RarityBadge';
 import { isPending, summarizeRarities } from './catalog';
 import type { VisibleLot } from './catalog';
-
-const rarityTitles = new Map([
-  ['C', 'Common'], ['U', 'Uncommon'], ['R', 'Rare'], ['RR', 'Double Rare'], ['AR', 'Art Rare'],
-  ['CHR', 'Character Rare'], ['SR', 'Super Rare'], ['SAR', 'Special Art Rare'],
-]);
-const regularRarities = new Set(['C', 'U', 'R']);
-export const rarityLabel = (rarity: string) => regularRarities.has(rarity) ? rarityTitles.get(rarity) : rarity;
-
-export function RarityBadge({rarity}: {rarity: string}) {
-  return <span className="rarity-badge" data-rarity={rarity} title={regularRarities.has(rarity) ? undefined : rarityTitles.get(rarity)}>
-    {rarityLabel(rarity)}
-  </span>;
-}
 
 const featured = ['AR', 'SAR', 'SR', 'CHR', 'RR', 'Промо'];
 

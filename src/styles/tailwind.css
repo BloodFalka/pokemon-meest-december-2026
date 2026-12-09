@@ -1,0 +1,19 @@
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-muted: var(--quiet);
+  --color-line: var(--line);
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-raised: var(--surface-raised);
+  --color-accent: var(--indigo);
+  --color-accent-ink: var(--indigo-dark);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-photo: var(--on-photo);
+  --color-photo-panel: var(--photo-panel);
+  --color-photo-line: var(--photo-line);
+  --shadow-panel: 0 3px 12px var(--shadow-color);
+}

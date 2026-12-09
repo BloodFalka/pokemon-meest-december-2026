@@ -165,18 +165,28 @@ function enrichReference(set, reference, language) {
   }
   const byNumberAndName = new Map();
   const ambiguous = new Set();
+  const keys = (card, reference) => {
+    const variants = language === 'ja' && card.englishName ? [card, {...card, name: card.englishName}] : [card];
+    return new Set(variants.map(item => referenceCardKey(item, {language, setId: set.id, reference})).filter(Boolean));
+  };
   for (const card of reference.cards) {
-    const slot = referenceCardKey(card, {language, setId: set.id, reference: true});
-    if (!slot) continue;
-    if (byNumberAndName.has(slot)) ambiguous.add(slot);
-    byNumberAndName.set(slot, card);
+    for (const slot of keys(card, true)) {
+      if (byNumberAndName.has(slot)) ambiguous.add(slot);
+      byNumberAndName.set(slot, card);
+    }
   }
   const cards = set.cards.map(card => {
-    const slot = referenceCardKey(card, {language, setId: set.id});
-    const match = byNumberAndName.get(slot);
-    if (!match || ambiguous.has(slot)) return card;
-    return {...card, photo: card.photo ?? match.photo, photoThumb: card.photo ? card.photoThumb : match.photoThumb,
-      englishName: card.englishName ?? match.englishName, rarity: card.rarity ?? match.rarity};
+    const candidates = new Set();
+    for (const slot of keys(card, false)) {
+      if (!ambiguous.has(slot) && byNumberAndName.has(slot)) candidates.add(byNumberAndName.get(slot));
+    }
+    if (candidates.size !== 1) return card;
+    const [match] = candidates;
+    const basicEnergy = /^Basic (Grass|Fire|Water|Lightning|Psychic|Fighting|Darkness|Metal) Energy$/.test(match.englishName);
+    return {...card, name: language === 'ja' && set.id === 'M7' ? match.name : card.name,
+      photo: card.photo ?? match.photo, photoThumb: card.photo ? card.photoThumb : match.photoThumb,
+      englishName: card.englishName ?? match.englishName, printedNumber: card.printedNumber ?? match.printedNumber,
+      rarity: card.rarity ?? match.rarity ?? (basicEnergy ? 'Basic Energy' : undefined)};
   });
   return {...set, cards};
 }
@@ -236,6 +246,14 @@ async function metadata() {
             detail = await restorePocketArt(json, detail);
           } catch (error) {
             console.warn(id + ': Pocket scan index unavailable: ' + error.message);
+          }
+          // Original links cited by the matching Limitless listing. This source is not mirrored to R2.
+          if (id === 'mep' && detail?.cards) {
+            detail = {...detail, cards: detail.cards.map(card => card.id === 'mep-120' && card.name === 'Celebratory Fanfare'
+              ? {...card, rarity: card.rarity ?? 'Promo',
+                photo: card.photo ?? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/MEP/MEP_120_R_EN.png',
+                photoThumb: card.photoThumb ?? (card.photo ? undefined : 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/MEP/MEP_120_R_EN_SM.png')}
+              : card)};
           }
         }
         withReferenceArt += detail?.cards?.filter(card => card.photo?.startsWith('https://img.cardcorpus.com/')).length ?? 0;

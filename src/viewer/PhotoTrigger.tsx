@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { publicAsset } from '../data/format';
 import type { Photo } from '../data/models';
 import { useOpenPhoto } from './PhotoViewer';
+import type { PhotoGallery } from './models';
 
 interface Props {
   photo: Photo;
@@ -10,11 +11,12 @@ interface Props {
   fallback?: Photo | Photo[];
   placeholder?: string;
   eager?: boolean;
+  gallery?: PhotoGallery;
 }
 
 const loaded = new Set<string>();
 
-export function PhotoTrigger({photo, label, className = '', fallback, placeholder, eager}: Props) {
+export function PhotoTrigger({photo, label, className = '', fallback, placeholder, eager, gallery}: Props) {
   const open = useOpenPhoto();
   const [failures, setFailures] = useState<string[]>([]);
   const [readySrc, setReadySrc] = useState('');
@@ -34,11 +36,13 @@ export function PhotoTrigger({photo, label, className = '', fallback, placeholde
 
   return (
     <button type="button"
-      className={[isSet ? 'set-card-visual' : 'thumbnail', classes, ready && 'image-ready', !src && 'missing'].filter(Boolean).join(' ')}
+      className={[isSet ? 'set-card-visual' : 'thumbnail', classes, ready && 'image-ready', src && !ready && 'image-pending', !src && 'missing'].filter(Boolean).join(' ')}
       disabled={!src} title={!src ? 'Фото недоступне' : undefined}
       aria-label={src ? (isSet ? 'Відкрити карту ' : '') + alt : label + ' · фото недоступне'}
       onClick={event => {
-        if (displayed) open({src: publicAsset(displayed.url), label: alt, card, thumbnail: event.currentTarget});
+        if (!displayed) return;
+        const photos = isSet ? [displayed, ...[photo, ...alternatives].filter(image => image !== displayed)] : [displayed];
+        open({photos, label: alt, card, thumbnail: event.currentTarget, gallery, rarity: gallery?.items[gallery.index].rarity});
       }}>
       {isSet && <span>{placeholder}</span>}
       {src && <img key={src} src={publicAsset(src)} alt={isSet ? '' : alt} loading={eager ? 'eager' : 'lazy'} decoding="async"

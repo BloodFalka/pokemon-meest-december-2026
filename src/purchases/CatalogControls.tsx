@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { Counts, OwnerFilter } from '../distribution/models';
 import type { Distribution } from '../distribution/useDistribution';
-import { rarityLabel } from './Overview';
+import { rarityLabel } from '../app/RarityBadge';
 import { initialFilters } from './catalog';
 import type { Filters, Sort, Status, View } from './catalog';
 

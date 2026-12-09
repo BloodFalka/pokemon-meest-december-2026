@@ -7,7 +7,7 @@ import type { Lot } from '../data/models';
 import { allocationKey } from '../distribution/stock';
 import { PhotoTrigger } from '../viewer/PhotoTrigger';
 import { OwnerButtons, SetButtons } from './AllocationControls';
-import { RarityBadge } from './Overview';
+import { RarityBadge } from '../app/RarityBadge';
 import { cardEntryKey, cardsInSet, dateSpan, isPending, paidPendingLabel } from './catalog';
 import type { VisibleCard, VisibleLot, VisibleRow } from './catalog';
 

@@ -1,0 +1,74 @@
+[data-rarity] {
+  --rarity-ink: #3f4954;
+  --rarity-bg: #e8ecf1;
+  --rarity-border: #aeb8c3;
+  --rarity-fill: var(--rarity-bg);
+}
+[data-rarity="U"] {
+  --rarity-ink: #215638;
+  --rarity-bg: #ddf7e6;
+  --rarity-border: #74bf8f;
+}
+[data-rarity="R"] {
+  --rarity-ink: #124b87;
+  --rarity-bg: #dceeff;
+  --rarity-border: #74aee6;
+}
+[data-rarity="RR"] {
+  --rarity-ink: #005967;
+  --rarity-bg: #d7f4fa;
+  --rarity-border: #55b6c9;
+}
+[data-rarity="AR"] {
+  --rarity-ink: #5d2a91;
+  --rarity-bg: #eee0ff;
+  --rarity-border: #ad80d4;
+}
+[data-rarity="CHR"] {
+  --rarity-ink: #853254;
+  --rarity-bg: #fce1ee;
+  --rarity-border: #d97dab;
+}
+[data-rarity="SR"] {
+  --rarity-ink: #873706;
+  --rarity-bg: #ffe5ce;
+  --rarity-border: #e99c5d;
+}
+[data-rarity="SAR"] {
+  --rarity-ink: #684400;
+  --rarity-bg: #ffedab;
+  --rarity-border: #d2a345;
+  --rarity-fill: linear-gradient(120deg, #ffebad, #fff8d6 48%, #ffdc79);
+}
+[data-rarity="Pikachu Rare"] {
+  --rarity-ink: #565608;
+  --rarity-bg: #faffbf;
+  --rarity-border: #c5ca55;
+}
+[data-rarity="Промо"] {
+  --rarity-ink: #863838;
+  --rarity-bg: #ffdede;
+  --rarity-border: #df908b;
+}
+[data-rarity="Репринт 30th"] {
+  --rarity-ink: #5a366b;
+  --rarity-bg: #f0e4f2;
+  --rarity-border: #9f82b1;
+  --rarity-fill: linear-gradient(115deg, #e4f6f7, #f2e4ff 53%, #fff1c9);
+}
+[data-rarity="Базова енергія"] {
+  --rarity-ink: #3b5557;
+  --rarity-bg: #e3f0ed;
+  --rarity-border: #91b6a8;
+}
+.rarity-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border: 1px solid var(--rarity-border);
+  border-radius: 5px;
+  background: var(--rarity-fill);
+  color: var(--rarity-ink);
+  font-size: .75rem;
+  font-weight: 770;
+  line-height: 1.2;
+}

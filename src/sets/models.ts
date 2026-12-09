@@ -33,6 +33,7 @@ export interface SetCard {
   image?: string | null;
   photo?: string;
   photoThumb?: string;
+  rarity?: string;
   printedNumber?: string;
 }
 

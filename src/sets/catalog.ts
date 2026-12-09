@@ -64,7 +64,8 @@ export function setName(set: CatalogSet) {
 export function setLogos(set: CatalogSet) {
   const supplemental = releaseFor(set)?.logo;
   const sources = [set.logo, set.symbol, set.referenceLogo, set.referenceSymbol];
-  const logos = sources.map(source => source?.startsWith('https://img.cardcorpus.com/')
+  const logos = sources.map(source => source?.startsWith('https://img.cardcorpus.com/') ||
+    source?.startsWith('https://raw.githubusercontent.com/Vociferix/ptcgp-images/')
     ? source : imageVariant(source, '.webp'));
   return [...new Set([supplemental ? publicAsset(supplemental) : '', ...logos].filter(Boolean))];
 }
@@ -102,8 +103,8 @@ export function collected(card: LocalCard | undefined, owner: SetOwner, assignme
   return owner === 'all' ? card.bought : ownerQuantity(assignments, card.boughtKeys, owner);
 }
 
-export function cardName({card, local}: ChecklistEntry) {
-  return local?.name || card.englishName || card.name;
+export function cardName({card, local}: ChecklistEntry, language: CatalogSet['lang']) {
+  return local?.name || (language === 'ja' ? card.name : card.englishName || card.name);
 }
 
 export function cardNumber({card, local}: ChecklistEntry, set: CatalogSet) {
@@ -149,10 +150,26 @@ export function filterChecklist(entries: ChecklistEntry[], set: CatalogSet, opti
     const {card, local, unlisted} = entry;
     const owned = options.quantity(local) > 0;
     return (options.scope === 'all' || (options.scope === 'owned' ? owned : !unlisted && !owned)) &&
+      (!options.rarities || options.rarities.has(checklistRarity(entry) ?? unknownRarity)) &&
       matches(query, [card.name, card.englishName, local?.name, cardNumber(entry, set),
-        card.localId, numberKey(card.localId), local?.rarity]);
-  }).sort((a, b) => options.sort === 'name' ? collator.compare(cardName(a), cardName(b))
+        card.localId, numberKey(card.localId), checklistRarity(entry), card.rarity]);
+  }).sort((a, b) => options.sort === 'name' ? collator.compare(cardName(a, set.lang), cardName(b, set.lang))
     : collator.compare(a.card.localId ?? '', b.card.localId ?? ''));
+}
+
+export const unknownRarity = 'Без даних';
+
+export function checklistRarity(entry: ChecklistEntry) {
+  const value = entry.card.rarity?.trim();
+  if (!value || /^(unknown|none|unmarked|n\/a)$/i.test(value)) return entry.local?.rarity;
+  const printed = /\(([A-Z]{1,4})\)$/.exec(value)?.[1];
+  if (printed) return printed;
+  const known: Record<string, string> = {
+    common: 'C', uncommon: 'U', rare: 'R', promo: 'Промо', 'black star promo': 'Промо',
+    'basic energy': 'Базова енергія', 'art rare': 'AR', 'character rare': 'CHR', 'special art rare': 'SAR',
+    'double rare': 'RR', 'super rare': 'SR',
+  };
+  return known[value.toLowerCase()] ?? value;
 }
 
 interface SetFilters {
@@ -160,6 +177,7 @@ interface SetFilters {
   scope: SetScope;
   sort: SetSort;
   quantity: (card?: LocalCard) => number;
+  rarities?: ReadonlySet<string> | null;
 }
 
 export function filterSetIndex(sets: CatalogSet[], options: SetFilters) {
@@ -168,13 +186,16 @@ export function filterSetIndex(sets: CatalogSet[], options: SetFilters) {
     set, owned: [...(localCards(set)?.values() ?? [])].filter(card => options.quantity(card) > 0).length,
   }));
   const inCollection = indexed.filter(({owned}) => owned > 0).length;
-  const items = indexed.filter(({set, owned}) => (options.scope === 'all' || owned > 0) &&
-    matches(query, [set.id, set.name, set.englishName, setName(set)]));
+  const matching = indexed.filter(({set}) => matches(query, [set.id, set.name, set.englishName, setName(set)]));
+  const owned = matching.filter(entry => entry.owned > 0);
+  const items = options.scope === 'all' ? matching : owned;
   items.sort(({set: a, owned: firstOwned}, {set: b, owned: secondOwned}) => {
     const newest = (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '');
     if (options.sort === 'old') return Number(!a.releaseDate) - Number(!b.releaseDate) || -newest;
     if (options.sort === 'name') return collator.compare(setName(a), setName(b));
     return (options.sort === 'owned' ? secondOwned - firstOwned : 0) || newest || collator.compare(setName(a), setName(b));
   });
-  return { items, inCollection };
+  return {items, inCollection, allCount: matching.length, ownedCount: owned.length};
 }
+
+export const setYear = (set: CatalogSet) => /^\d{4}(?=-)/.exec(set.releaseDate ?? '')?.[0] ?? '';

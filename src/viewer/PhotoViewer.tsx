@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { RarityBadge } from '../app/RarityBadge';
 import { publicAsset } from '../data/format';
 import type { PhotoRequest, ViewerState } from './models';
 import { connectPhotoMotion } from './photoMotion';
@@ -11,7 +12,7 @@ const initial: ViewerState = { label: '', card: false, hint: '', face: 'back', p
 export const useOpenPhoto = () => useContext(openContext);
 
 export function PhotoViewer({children}: {children: ReactNode}) {
-  const openRef = useRef<(request: PhotoRequest) => void>(null);
+  const motionRef = useRef<ReturnType<typeof connectPhotoMotion>>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -30,22 +31,25 @@ export function PhotoViewer({children}: {children: ReactNode}) {
       dialog: dialog.current, stage: stage.current, frame: frame.current, surface: surface.current,
       turn: turn.current, preview: preview.current, image: image.current, form: form.current,
     }, setState, sync);
-    openRef.current = motion.open;
+    motionRef.current = motion;
     return () => {
-      openRef.current = null;
+      motionRef.current = null;
       motion.dispose();
     };
   }, [sync]);
 
-  const open = useCallback((request: PhotoRequest) => openRef.current?.(request), []);
-  const {label, card, face, photoState, hint} = state;
+  const open = useCallback((request: PhotoRequest) => motionRef.current?.open(request), []);
+  const {label, card, face, photoState, hint, position, rarity} = state;
   const loading = photoState === 'loading';
   return (
     <openContext.Provider value={open}>
       {children}
       <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption">
         <div className="photo-header">
-          <h2 id="photo-caption">{label.replace(/^(Зображення карти |Фото (лота )?Mercari [—–-] )/u, '')}</h2>
+          <div className="photo-title">
+            <h2 id="photo-caption">{label.replace(/^(Зображення карти |Фото (лота )?Mercari [—–-] )/u, '')}</h2>
+            {rarity && <RarityBadge rarity={rarity} />}
+          </div>
           <form ref={form} method="dialog"><button className="close-photo" aria-label="Закрити фото" autoFocus>×</button></form>
         </div>
         <div ref={stage} className="photo-stage" aria-busy={loading}>
@@ -59,13 +63,22 @@ export function PhotoViewer({children}: {children: ReactNode}) {
                 </div>
                 <div className="photo-face photo-face-front">
                   <img ref={preview} className="photo-preview" alt="" aria-hidden="true" draggable={false} />
-                  <img ref={image} id="large-photo" alt={label} decoding="async" draggable={false} aria-hidden={card && face === 'back' || undefined} />
+                  <img ref={image} id="large-photo" alt={label} decoding="async" draggable={false} referrerPolicy="no-referrer" aria-hidden={card && face === 'back' || undefined} />
                 </div>
               </div>
             </div>
           </div>
         </div>
         <div className="photo-toolbar">
+          {position && <div className="photo-gallery-nav" role="group" aria-label="Карти сету">
+            <button type="button" aria-label="Попередня карта" aria-disabled={position.index === 0}
+              onClick={() => motionRef.current?.navigate(-1)}><span aria-hidden="true" /></button>
+            <span className="photo-gallery-position" role="status" aria-live="polite" aria-atomic="true">
+              {position.index + 1} / {position.length}<span className="visually-hidden"> · {label}{rarity ? ' · ' + rarity : ''}</span>
+            </span>
+            <button type="button" aria-label="Наступна карта" aria-disabled={position.index >= position.length - 1}
+              onClick={() => motionRef.current?.navigate(1)}><span aria-hidden="true" /></button>
+          </div>}
           <p id="photo-status" role="status" className={loading && card ? 'visually-hidden' : undefined}>
             {loading ? 'Завантажую фото…' : photoState === 'failed' ? 'Не вдалося завантажити фото.' : ''}
           </p>

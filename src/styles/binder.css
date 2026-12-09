@@ -6,19 +6,19 @@
 .binder {
   --binder-tone: #f5d940;
   --binder-trim: #a35b28;
-  --book-paper: #282334;
-  --book-shadow: #130f1b;
-  --book-ink: #fff7e5;
+  --book-paper: var(--album-paper);
+  --book-shadow: var(--album-shadow);
+  --book-ink: var(--album-ink);
   min-width: 0;
   padding: clamp(11px, 2.7vw, 26px);
-  border: 1px solid #6e526b;
+  border: 1px solid var(--album-line);
   border-radius: clamp(16px, 3vw, 23px);
   color: var(--book-ink);
-  background: radial-gradient(ellipse at 4% 0%, #392c45, transparent 67%), #1c1828;
+  background: var(--album-surface);
   box-shadow: 0 15px 35px #41283b2c;
 }
 .binder button, .binder select { font: inherit; }
-.binder :is(button, select, summary, a):focus-visible { outline: 2px solid #ffe787; outline-offset: 3px; }
+.binder :is(button, select, summary, a):focus-visible { outline: 2px solid var(--photo-focus); outline-offset: 3px; }
 .binder-heading {
   display: flex;
   align-items: end;

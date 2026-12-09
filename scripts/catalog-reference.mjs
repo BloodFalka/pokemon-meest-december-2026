@@ -96,6 +96,11 @@ export function referenceCardKey(card, { language, setId, reference = false }) {
   let name = normalReferenceName(card.name);
   if (!name) return undefined;
 
+  if (language === 'ja' && setId === 'M7' && !reference) {
+    if (number === '78' && name === 'fightarena') name = 'fightingarena';
+    if (number === '107' && name === 'magneticmetalenergy') name = 'magneticmenergy';
+  }
+
   if (language === 'en') {
     if (setId === '30th-c') {
       if (reference) {
