@@ -120,6 +120,13 @@
     faceTurn = null;
   }
 
+  function loadThumbPreview(thumbnail) {
+    const thumbImage = thumbnail?.classList.contains("image-ready") && thumbnail.querySelector("img");
+    if (!thumbImage) return false;
+    preview.src = thumbImage.currentSrc || thumbImage.src;
+    return true;
+  }
+
   function closePhoto() {
     if (!dialog.open || closing) return;
     if (!motionAllowed()) {
@@ -136,16 +143,19 @@
     stopFlight();
     stopFaceTurn();
     const destination = thumbnailTransform();
-    const back = angle > 180 ? 360 : 0;
-    const turnTime = Math.abs(back-angle) > .5 ? 310 : 0;
-    const endOfShrink = turnTime+380;
-    const steps = [{at:0,transform,angle}];
-    if (turnTime) steps.push({at:turnTime,transform,angle:back});
-    steps.push({at:endOfShrink,transform:destination ?? "scale(.87)",angle:back,opacity:destination ? 1 : 0});
-    if (destination && origin.classList.contains("image-ready")) {
-      steps.push({at:endOfShrink+210,transform:destination,angle:back-180});
-    }
-    dialog.style.setProperty("--photo-exit-delay",turnTime+"ms");
+    const hasFront = surface.dataset.photoState === "ready" || preview.hasAttribute("src") || loadThumbPreview(origin);
+    const frontIsVisible = angle > 90 && angle < 270;
+    const returnAngle = hasFront ? 180 : 0;
+    const fade = hasFront && !frontIsVisible ? 75 : 0;
+    const steps = fade ? [
+      {at:0,transform,angle},
+      {at:fade,transform,angle,opacity:0},
+      {at:fade,transform,angle:returnAngle,opacity:0},
+      {at:fade*2,transform,angle:returnAngle},
+    ] : [{at:0,transform,angle:returnAngle}];
+    steps.push({at:fade*2+390,transform:destination ?? "scale(.87)",angle:returnAngle,opacity:destination ? 1 : 0});
+    showFace(hasFront ? "front" : "back");
+    dialog.style.setProperty("--photo-exit-delay",fade*2+"ms");
     dialog.dataset.photoTransition = "closing";
     pose = target = {x:0,y:0};
     paintPose();
@@ -464,9 +474,7 @@
     const sequence = ++openSequence;
     dialog.classList.toggle("is-card",card);
     frame.tabIndex = card ? 0 : -1;
-    const thumbImage = card && !reducedMotion.matches && thumbnail?.classList.contains("image-ready")
-      ? thumbnail.querySelector("img") : null;
-    if (thumbImage) preview.src = thumbImage.currentSrc || thumbImage.src;
+    const hasThumbPreview = card && !reducedMotion.matches && loadThumbPreview(thumbnail);
     if (card) {
       frame.setAttribute("role","button");
       frame.setAttribute("aria-label","Перевернути карту");
@@ -490,9 +498,9 @@
       const start = thumbnailTransform();
       if (start) {
         origin.classList.add("is-photo-origin");
-        const back = thumbImage ? 360 : 0;
-        const turnTime = thumbImage ? 210 : 0;
-        const steps = [{at:0,transform:start,angle:thumbImage ? 180 : back}];
+        const back = hasThumbPreview ? 360 : 0;
+        const turnTime = hasThumbPreview ? 210 : 0;
+        const steps = [{at:0,transform:start,angle:hasThumbPreview ? 180 : back}];
         if (turnTime) steps.push({at:turnTime,transform:start,angle:back});
         steps.push({at:turnTime+390,transform:"none",angle:back});
         travel(steps,()=>revealPhoto(sequence));
