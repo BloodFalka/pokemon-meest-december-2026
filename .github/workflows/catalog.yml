@@ -69,7 +69,7 @@ jobs:
 
   images:
     needs: metadata
-    if: vars.CATALOG_R2_COPY_SOURCE == 'false' && !inputs.reindex_only
+    if: vars.CATALOG_R2_COPY_SOURCE != 'true' && !inputs.reindex_only
     concurrency:
       group: catalog-mirror
       cancel-in-progress: false
@@ -90,7 +90,7 @@ jobs:
           CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN || 'https://one-last-dep-media.poki-collector.workers.dev' }}
 
   media-migration:
-    if: vars.CATALOG_R2_COPY_SOURCE != 'false' && !inputs.reindex_only && (github.event_name != 'workflow_dispatch' || (!inputs.rates_only && inputs.image_batch != 0))
+    if: vars.CATALOG_R2_COPY_SOURCE == 'true' && !inputs.reindex_only && (github.event_name != 'workflow_dispatch' || (!inputs.rates_only && inputs.image_batch != 0))
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -129,4 +129,4 @@ jobs:
       - run: node scripts/sync-catalog.mjs inventory
         env:
           CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN || 'https://one-last-dep-media.poki-collector.workers.dev' }}
-          CATALOG_R2_COPY_SOURCE: ${{ vars.CATALOG_R2_COPY_SOURCE || 'true' }}
+          CATALOG_R2_COPY_SOURCE: ${{ vars.CATALOG_R2_COPY_SOURCE }}
