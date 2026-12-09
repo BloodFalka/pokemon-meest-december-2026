@@ -1,0 +1,32 @@
+{
+  "id": "/pokemon-meest-december-2026/",
+  "name": "One Last Dep · Колекція карт Pokémon",
+  "short_name": "One Last Dep",
+  "description": "Колекція карт Pokémon, каталог сетів і список бажаного.",
+  "lang": "uk",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#181520",
+  "theme_color": "#181520",
+  "icons": [
+    {
+      "src": "icons/one-last-dep-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/one-last-dep-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/one-last-dep-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
