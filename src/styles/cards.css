@@ -345,3 +345,17 @@
 @media (prefers-reduced-motion: reduce) {
   .card-filter-drawer[open] .card-filter-sheet { animation: none; }
 }
+
+.card-filter-collection { display: grid; gap: 2px; }
+.card-filter-choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: .9rem;
+  cursor: pointer;
+}
+.card-filter-choice input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--indigo); }
+.card-filter-choice:has(:disabled) { opacity: .62; cursor: default; }
+.card-filter-favorite { margin-top: 5px; border-top: 1px solid var(--line); }

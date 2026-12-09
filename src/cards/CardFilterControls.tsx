@@ -1,9 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
+import { accountLink } from '../account/navigation';
+import { useAccount } from '../account/store';
 import { RarityBadge, rarityLabel } from '../app/RarityBadge';
 import { languageLabels } from '../sets/models';
+import type { SetScope } from '../sets/models';
 import { Wishlist } from '../wishlist/Wishlist';
-import { activeCardFilterCount, emptyCardFilters, parseCardPrice, priceMarketLabels } from './catalog';
+import { activeCardFilterCount, collectionScopeLabels, emptyCardFilters, parseCardPrice, priceMarketLabels } from './catalog';
 import type { CardFacets, CardFilters, PriceBounds, PriceMarket } from './catalog';
 
 const desktopBreakpoint = '(min-width: 960px)';
@@ -86,10 +89,17 @@ interface FilterProps {
 }
 
 function FilterForm({filters, facets, hash, onApply, mobile = false}: FilterProps & {mobile?: boolean}) {
+  const {status: accountStatus} = useAccount();
+  const signedIn = accountStatus === 'ready';
+  const scopeName = useId();
+  const [collection, setCollection] = useState(filters.collection);
+  const [favoritesOnly, setFavoritesOnly] = useState(filters.favoritesOnly);
   const [language, setLanguage] = useState(filters.language);
   const [rarities, setRarities] = useState(filters.rarities);
   const [price, setPrice] = useState(() => makePriceDraft(filters));
   const [expanded, setExpanded] = useState(false);
+  useEffect(() => { setCollection(filters.collection); }, [filters.collection]);
+  useEffect(() => { setFavoritesOnly(filters.favoritesOnly); }, [filters.favoritesOnly]);
   useEffect(() => { setLanguage(filters.language); }, [filters.language]);
   useEffect(() => { setRarities(filters.rarities); }, [filters.rarities]);
   const {market, minPrice, maxPrice} = filters;
@@ -102,7 +112,7 @@ function FilterForm({filters, facets, hash, onApply, mobile = false}: FilterProp
   const invalidPrice = Number.isNaN(from) || Number.isNaN(to);
   const error = invalidPrice ? 'Введи ціну числом.' : from !== undefined && to !== undefined && from > to
     ? 'Ціна «Від» має бути не більшою за ціну «До».' : '';
-  const draft = {language, rarities, market: price.market, minPrice: from, maxPrice: to};
+  const draft = {collection, favoritesOnly, language, rarities, market: price.market, minPrice: from, maxPrice: to};
   const active = activeCardFilterCount(draft);
   const options = useMemo(() => {
     const choices = new Map(facets?.rarities.map(entry => [entry.value, entry.count]));
@@ -111,6 +121,12 @@ function FilterForm({filters, facets, hash, onApply, mobile = false}: FilterProp
   }, [facets, rarities]);
   const collapsed = options.filter(([value], index) => index < collapsedRarityCount || rarities.includes(value));
   const visible = expanded ? options : collapsed;
+
+  function choosePersonal(scope: SetScope, favorite: boolean) {
+    setCollection(scope);
+    setFavoritesOnly(favorite);
+    if (!mobile) onApply({...filters, collection: scope, favoritesOnly: favorite});
+  }
 
   function chooseLanguage(value: CardFilters['language']) {
     setLanguage(value);
@@ -123,6 +139,8 @@ function FilterForm({filters, facets, hash, onApply, mobile = false}: FilterProp
   }
 
   function reset() {
+    setCollection('all');
+    setFavoritesOnly(false);
     setLanguage('');
     setRarities([]);
     setPrice(makePriceDraft(emptyCardFilters));
@@ -137,6 +155,23 @@ function FilterForm({filters, facets, hash, onApply, mobile = false}: FilterProp
   return <>
     <form className={mobile ? 'card-filter-form card-filter-form-mobile' : 'card-filter-form'} onSubmit={submit}>
       <div className="card-filter-fields">
+        <fieldset className="card-filter-section">
+          <legend>Колекція</legend>
+          <div className="card-filter-collection">
+            {(Object.entries(collectionScopeLabels) as [SetScope, string][]).map(([value, label]) =>
+              <label className="card-filter-choice" key={value}>
+                <input type="radio" name={scopeName} checked={collection === value}
+                  disabled={!signedIn && value !== 'all'} onChange={() => choosePersonal(value, favoritesOnly)} />
+                <span>{label}</span>
+              </label>)}
+          </div>
+          <label className="card-filter-choice card-filter-favorite">
+            <input type="checkbox" checked={favoritesOnly} disabled={!signedIn && !favoritesOnly}
+              onChange={event => choosePersonal(collection, event.currentTarget.checked)} />
+            <span>Тільки обране</span>
+          </label>
+          {accountStatus === 'guest' && <p className="card-filter-note"><a href={accountLink()}>Увійти для особистих фільтрів</a></p>}
+        </fieldset>
         <fieldset className="card-filter-section">
           <legend>Мова</legend>
           <div className="sets-select">

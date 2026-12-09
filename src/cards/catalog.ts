@@ -1,6 +1,7 @@
+import { loadPersonalCardPage } from '../account/store';
 import { collectorService } from '../data/service';
 import { languageLabels } from '../sets/models';
-import type { CatalogSet, Edition, SetCard } from '../sets/models';
+import type { CatalogSet, Edition, SetCard, SetScope } from '../sets/models';
 
 export const cardSortLabels = {
   best: 'Найкращий збіг',
@@ -20,7 +21,15 @@ export const priceMarketLabels: Record<PriceMarket, string> = {
   eur: 'Cardmarket · EUR',
 };
 
+export const collectionScopeLabels: Record<SetScope, string> = {
+  all: 'Усі карти',
+  owned: 'Є в колекції',
+  missing: 'Бракує',
+};
+
 export interface CardFilters {
+  collection: SetScope;
+  favoritesOnly: boolean;
   language: Edition | '';
   rarities: string[];
   market: PriceMarket;
@@ -28,7 +37,11 @@ export interface CardFilters {
   maxPrice?: number;
 }
 
-export const emptyCardFilters: CardFilters = {language: '', rarities: [], market: 'usd'};
+export const emptyCardFilters: CardFilters = {collection: 'all', favoritesOnly: false, language: '', rarities: [], market: 'usd'};
+
+export function hasPersonalCardFilters({collection, favoritesOnly}: CardFilters) {
+  return collection !== 'all' || favoritesOnly;
+}
 
 export interface CardCriteria extends CardFilters {
   query: string;
@@ -67,7 +80,8 @@ export function parseCardPrice(value: string) {
 }
 
 export function activeCardFilterCount(filters: CardFilters) {
-  return Number(Boolean(filters.language)) + filters.rarities.length
+  return Number(filters.collection !== 'all') + Number(filters.favoritesOnly)
+    + Number(Boolean(filters.language)) + filters.rarities.length
     + Number(filters.minPrice !== undefined || filters.maxPrice !== undefined);
 }
 
@@ -75,12 +89,15 @@ export function readCardCriteria(search: string): CardCriteria {
   const params = new URLSearchParams(search);
   const language = params.get('lang') ?? '';
   const sort = params.get('sort') ?? '';
+  const collection = params.get('collection');
   const minPrice = parseCardPrice(params.get('min') ?? '');
   const maxPrice = parseCardPrice(params.get('max') ?? '');
   const invalidRange = Number.isNaN(minPrice) || Number.isNaN(maxPrice)
     || (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice);
   const rarities = [...new Set(params.getAll('rarity').filter(value => value && value.length <= 80))].slice(0, 128);
   return {
+    collection: collection === 'owned' || collection === 'missing' ? collection : 'all',
+    favoritesOnly: params.get('favorites') === '1',
     query: (params.get('q') ?? '').slice(0, 100).trim(),
     language: Object.hasOwn(languageLabels, language) ? language as Edition : '',
     sort: Object.hasOwn(cardSortLabels, sort) ? sort as CardSort : 'best',
@@ -91,11 +108,14 @@ export function readCardCriteria(search: string): CardCriteria {
   };
 }
 
-export function cardCriteriaParams({query, language, sort, rarities, market, minPrice, maxPrice}: CardCriteria) {
+export function cardCriteriaParams(criteria: CardCriteria) {
+  const {query, language, sort, rarities, market, minPrice, maxPrice, collection, favoritesOnly} = criteria;
   const params = new URLSearchParams();
   if (query) params.set('q', query);
   if (language) params.set('lang', language);
   if (sort !== 'best') params.set('sort', sort);
+  if (collection !== 'all') params.set('collection', collection);
+  if (favoritesOnly) params.set('favorites', '1');
   for (const rarity of [...rarities].sort()) params.append('rarity', rarity);
   if (market !== 'usd') params.set('market', market);
   if (minPrice !== undefined) params.set('min', String(minPrice));
@@ -111,13 +131,21 @@ export async function loadCards(
   signal: AbortSignal,
   includeFacets = false,
 ): Promise<CardPage> {
-  const params = cardCriteriaParams({...emptyCardFilters, ...criteria});
+  const filters = {...emptyCardFilters, ...criteria};
+  const params = cardCriteriaParams(filters);
   if (offset) params.set('offset', String(offset));
   else if (includeFacets) params.set('facets', '1');
   const query = params.toString();
-  const response = await fetch(endpoint + (query ? '?' + query : ''), {signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)])});
-  if (!response.ok) throw new Error('Не вдалося завантажити карти.');
-  const data = await response.json() as CardPage;
+  let data: CardPage;
+  if (hasPersonalCardFilters(filters)) {
+    data = await loadPersonalCardPage(query, signal);
+  } else {
+    const response = await fetch(endpoint + (query ? '?' + query : ''), {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+    });
+    if (!response.ok) throw new Error('Не вдалося завантажити карти.');
+    data = await response.json();
+  }
   if (!Array.isArray(data.items) || !Number.isSafeInteger(data.total)
     || (data.nextOffset !== null && (!Number.isSafeInteger(data.nextOffset) || data.nextOffset <= offset))) {
     throw new Error('Не вдалося завантажити карти.');

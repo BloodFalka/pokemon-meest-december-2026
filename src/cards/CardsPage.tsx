@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CollectorNotice } from '../account/CollectorControls';
-import { savedCardLink } from '../account/navigation';
+import { accountLink, savedCardLink } from '../account/navigation';
 import { useAccount } from '../account/store';
 import { BottomNav } from '../app/BottomNav';
 import { Header } from '../app/Shell';
@@ -13,7 +13,7 @@ import { CardTile, setCardPhoto } from '../sets/SetCards';
 import { checklistEntry } from '../sets/catalog';
 import { wishKey } from '../wishlist/store';
 import { DesktopCardFilters, MobileCardFilters } from './CardFilterControls';
-import { cardCriteriaParams, cardSortLabels, loadCards, readCardCriteria } from './catalog';
+import { cardCriteriaParams, cardSortLabels, hasPersonalCardFilters, loadCards, readCardCriteria } from './catalog';
 import type { CardCriteria, CardFacets, CardFilters, CardHit, CardPage } from './catalog';
 
 const headerArt = ['M6a 139/103', 'M6a 164/103'];
@@ -84,7 +84,13 @@ function SearchResults({criteria, hash, onFacets}: {
     setVariants(next);
   }
 
-  const title = criteria.query ? 'Результати пошуку' : criteria.rarities.length ? 'Карти за рідкістю' : 'Рідкісні карти й арти';
+  const title = criteria.query ? 'Результати пошуку'
+    : criteria.favoritesOnly ? 'Обрані карти'
+      : criteria.collection === 'owned' ? 'Карти в колекції'
+        : criteria.collection === 'missing' ? 'Карти, яких бракує'
+          : criteria.rarities.length ? 'Карти за рідкістю' : 'Рідкісні карти й арти';
+  const noMatches = hasPersonalCardFilters(criteria) || criteria.query
+    ? 'За цими фільтрами карт не знайдено.' : 'За цими фільтрами немає карт у добірці цього року.';
 
   return <>
     <div className="card-results-heading">
@@ -100,7 +106,7 @@ function SearchResults({criteria, hash, onFacets}: {
       <button type="button" className="sets-more" onClick={() => loadPage(request.offset)}>Спробувати ще раз</button>
     </div>}
     {!issue && !loading && !hits.length && <p className="card-search-empty" role="status">
-      {criteria.query ? 'За цим запитом і фільтрами карт не знайдено.' : 'За цими фільтрами немає карт у добірці цього року.'}
+      {noMatches}
     </p>}
     <ul ref={list} className="sets-card-grid" aria-label="Знайдені карти" aria-busy={loading}>
       {!hits.length && loading && Array.from({length: 8}, (_, index) =>
@@ -125,11 +131,29 @@ function SearchResults({criteria, hash, onFacets}: {
 
 export function CardsPage() {
   const hash = useLocationHash();
+  const account = useAccount();
   const [criteria, setCriteria] = useState(() => readCardCriteria(location.search));
   const [input, setInput] = useState(criteria.query);
-  const [facets, setFacets] = useState<CardFacets>();
+  const [savedFacets, setSavedFacets] = useState<{owner?: string; data?: CardFacets}>();
   const query = input.trim();
   const params = cardCriteriaParams(criteria).toString();
+  const personal = hasPersonalCardFilters(criteria);
+  const owner = personal && account.status === 'ready' ? account.user?.id : undefined;
+  const needsAccount = personal && !owner;
+  const facets = !needsAccount && savedFacets?.owner === owner ? savedFacets?.data : undefined;
+  const receiveFacets = useCallback((data: CardFacets | undefined) => setSavedFacets({owner, data}), [owner]);
+
+  const membership = useMemo(() => {
+    if (!owner) return '';
+    const owned = new Set<string>();
+    const favorites = new Set<string>();
+    for (const {card, quantity, favorite} of account.cards.values()) {
+      const key = wishKey(card.lang, card.set, card.cardId);
+      if (criteria.collection !== 'all' && quantity > 0) owned.add(key);
+      if (criteria.favoritesOnly && favorite) favorites.add(key);
+    }
+    return JSON.stringify([owner, [...owned].sort(), [...favorites].sort()]);
+  }, [owner, account.cards, criteria.collection, criteria.favoritesOnly]);
 
   useEffect(() => {
     if (criteria.query === query) return;
@@ -187,7 +211,11 @@ export function CardsPage() {
               </select>
             </div>
           </div>
-          <SearchResults key={params} criteria={criteria} hash={hash} onFacets={setFacets} />
+          {needsAccount ? <div className="card-search-empty" role="status">
+            {account.status === 'loading' ? <p>Завантажую акаунт…</p>
+              : account.status === 'guest' ? <a href={accountLink()}>Увійти, щоб застосувати особисті фільтри</a>
+                : <p>Особисті фільтри доступні після завантаження акаунта.</p>}
+          </div> : <SearchResults key={params + '|' + membership} criteria={criteria} hash={hash} onFacets={receiveFacets} />}
         </div>
       </div>
       <MobileCardFilters filters={criteria} facets={facets} hash={hash} onApply={apply} />

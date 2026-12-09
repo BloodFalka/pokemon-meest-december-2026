@@ -138,8 +138,7 @@ function cardSearchPrice(value) {
   return /^\d{1,8}(?:\.\d{1,4})?$/.test(value) ? Number(value) : NaN;
 }
 
-async function publicCardSearch(request, url, db) {
-  if (request.method !== 'GET') return catalogPublic('{"error":"method_not_allowed"}', 405);
+async function searchCatalogCards(url, db, reply, userId) {
   const rawQuery = url.searchParams.get('q') ?? '';
   const language = url.searchParams.get('lang') ?? '';
   const sort = url.searchParams.get('sort') ?? 'best';
@@ -150,14 +149,19 @@ async function publicCardSearch(request, url, db) {
   const minPrice = cardSearchPrice(url.searchParams.get('min'));
   const maxPrice = cardSearchPrice(url.searchParams.get('max'));
   const withFacets = offset === 0 && url.searchParams.get('facets') === '1';
+  const collection = url.searchParams.get('collection') ?? 'all';
+  const favorites = url.searchParams.get('favorites') ?? '0';
+  const personal = collection !== 'all' || favorites === '1';
   if (rawQuery.length > 100 || (language && !catalogLanguages.has(language)) || !order
     || rarities.length > 128 || rarities.some(rarity => !rarity || rarity.length > 80)
     || !['usd', 'eur'].includes(market) || Number.isNaN(minPrice) || Number.isNaN(maxPrice)
     || (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice)
-    || !Number.isSafeInteger(offset) || offset < 0 || offset > 500_000) return catalogPublic('{"error":"invalid_search"}', 400);
+    || !['all', 'owned', 'missing'].includes(collection) || !['0', '1'].includes(favorites)
+    || !Number.isSafeInteger(offset) || offset < 0 || offset > 500_000) return reply(400, {error: 'invalid_search'});
+  if (personal && !userId) return reply(401, {error: 'unauthorized'});
 
   const query = normalizeCardSearch(rawQuery);
-  const featuredYear = query ? null : Number(new Intl.DateTimeFormat('en', {year: 'numeric', timeZone: 'Europe/Kyiv'}).format(new Date()));
+  const featuredYear = query || personal ? null : Number(new Intl.DateTimeFormat('en', {year: 'numeric', timeZone: 'Europe/Kyiv'}).format(new Date()));
   const words = query.split(' ').filter(Boolean);
   const indexedWords = words.filter(word => [...word].length >= 3);
   const shortWords = words.filter(word => [...word].length < 3);
@@ -179,6 +183,22 @@ async function publicCardSearch(request, url, db) {
   for (const word of shortWords) {
     conditions.push('instr(terms, ?) > 0');
     bindings.push(word);
+  }
+
+  const accountCards = `
+    SELECT indexed.uid FROM collector_cards AS saved
+    JOIN catalog_search_cards AS indexed
+      ON indexed.language = json_extract(saved.card_key, '$[0]')
+      AND indexed.set_id = json_extract(saved.card_key, '$[1]')
+      AND indexed.card_id = json_extract(saved.card_key, '$[2]')
+    WHERE saved.user_id = ?`;
+  if (collection !== 'all') {
+    conditions.push(`uid ${collection === 'missing' ? 'NOT IN' : 'IN'} (${accountCards} AND saved.quantity > 0)`);
+    bindings.push(userId);
+  }
+  if (favorites === '1') {
+    conditions.push(`uid IN (${accountCards} AND saved.favorite = 1)`);
+    bindings.push(userId);
   }
 
   const priceColumn = market === 'eur' ? 'price_eur' : 'price_usd';
@@ -247,6 +267,6 @@ async function publicCardSearch(request, url, db) {
     card: JSON.parse(row.card),
   }));
   const total = results[0]?.total ?? 0;
-  return catalogPublic(JSON.stringify({items, total, featuredYear, facets,
-    nextOffset: offset + items.length < total ? offset + items.length : null}), 200, query ? 30 : 120);
+  return reply(200, {items, total, featuredYear, facets,
+    nextOffset: offset + items.length < total ? offset + items.length : null}, query ? 30 : 120);
 }

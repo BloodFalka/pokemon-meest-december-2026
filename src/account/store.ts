@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { CardPage } from '../cards/catalog';
 import { collectorService } from '../data/service';
 import type { WishCard } from '../wishlist/store';
 import type { ScanBox, ScanResult, ScanSelection } from './scan/photo';
@@ -205,7 +206,7 @@ export async function saveCard(card: WishCard, change: {delta: 1 | -1} | {favori
   }
 }
 
-async function scanRequest<T>(path: string, payload: unknown, signal?: AbortSignal) {
+async function sessionRequest<T>(path: string, payload?: unknown, signal?: AbortSignal) {
   const activeToken = token;
   if (!activeToken || state.status !== 'ready') throw new Error(messages.unauthorized);
   try {
@@ -218,11 +219,14 @@ async function scanRequest<T>(path: string, payload: unknown, signal?: AbortSign
   }
 }
 
+export const loadPersonalCardPage = (query: string, signal: AbortSignal) =>
+  sessionRequest<CardPage>('/cards?' + query, undefined, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+
 export const detectScanCards = (image: string, signal: AbortSignal, review = false) =>
-  scanRequest<{boxes: ScanBox[]; card: ScanResult | null}>('/scan/detect', {image, review}, signal);
+  sessionRequest<{boxes: ScanBox[]; card: ScanResult | null}>('/scan/detect', {image, review}, signal);
 
 export const readScanCards = (images: string[], signal: AbortSignal, review = false) =>
-  scanRequest<{cards: ScanResult[]}>('/scan/read', {images, review}, signal);
+  sessionRequest<{cards: ScanResult[]}>('/scan/read', {images, review}, signal);
 
 export function scanSaveRejected(error: unknown) {
   return error instanceof AccountError && error.status >= 400 && error.status < 500;
@@ -236,7 +240,7 @@ export async function saveScanCards(batchId: string, cards: ScanSelection[]) {
   revision++;
   setState({...state, busy: new Set([...state.busy, ...keys])});
   try {
-    const data = await scanRequest<{added: number; cards: SavedCard[]}>('/scan/collection', {batchId, cards});
+    const data = await sessionRequest<{added: number; cards: SavedCard[]}>('/scan/collection', {batchId, cards});
     const collection = new Map(state.cards);
     for (const key of keys) collection.delete(key);
     for (const entry of data.cards) collection.set(entry.card.key, entry);
