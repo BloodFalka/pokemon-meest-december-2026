@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { accountLink, savedCardLink } from '../account/navigation';
 import { CollectorNotice } from '../account/CollectorControls';
 import { saveCard, useAccount, useCardBusy, useSavedCard } from '../account/store';
@@ -38,16 +38,17 @@ export function Wishlist({hash}: {hash: string}) {
   const {status, cards} = useAccount();
   const favorites = [...cards.values()].filter(entry => entry.favorite);
   const sheet = useRef<HTMLDialogElement>(null);
+  const title = useId();
   if (status === 'guest') return <a className="wishlist-launch" href={accountLink()}><Heart />Обране</a>;
   return <>
     <button type="button" className="wishlist-launch" disabled={status !== 'ready'} onClick={() => sheet.current?.showModal()}>
       <Heart />Обране <span>{favorites.length}</span>
     </button>
-    <dialog ref={sheet} className="wishlist-dialog" aria-labelledby="wishlist-title" onClick={event => {
+    <dialog ref={sheet} className="wishlist-dialog" aria-labelledby={title} onClick={event => {
       if (event.target === event.currentTarget) event.currentTarget.close();
     }}>
       <div className="wishlist-content">
-        <header><h2 id="wishlist-title">Обране</h2>
+        <header><h2 id={title}>Обране</h2>
           <form method="dialog"><button type="submit" aria-label="Закрити обране" autoFocus>×</button></form></header>
         <CollectorNotice />
         {favorites.length ? <ul>{favorites.map(({card}) => <li key={card.key}>

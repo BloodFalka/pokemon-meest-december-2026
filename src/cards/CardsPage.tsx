@@ -11,16 +11,17 @@ import { cardPhotos } from '../data/card-photos';
 import { publicAsset } from '../data/format';
 import { CardTile, setCardPhoto } from '../sets/SetCards';
 import { checklistEntry } from '../sets/catalog';
-import { languageLabels } from '../sets/models';
-import { Wishlist } from '../wishlist/Wishlist';
 import { wishKey } from '../wishlist/store';
+import { DesktopCardFilters, MobileCardFilters } from './CardFilterControls';
 import { cardCriteriaParams, cardSortLabels, loadCards, readCardCriteria } from './catalog';
-import type { CardCriteria, CardHit, CardPage } from './catalog';
+import type { CardCriteria, CardFacets, CardFilters, CardHit, CardPage } from './catalog';
 
 const headerArt = ['M6a 139/103', 'M6a 164/103'];
 const integer = new Intl.NumberFormat('uk-UA');
 
-function SearchResults({criteria, hash}: {criteria: CardCriteria; hash: string}) {
+function SearchResults({criteria, hash, onFacets}: {
+  criteria: CardCriteria; hash: string; onFacets: (facets: CardFacets | undefined) => void;
+}) {
   const account = useAccount();
   const [hits, setHits] = useState<CardHit[]>([]);
   const [page, setPage] = useState<CardPage>();
@@ -34,7 +35,7 @@ function SearchResults({criteria, hash}: {criteria: CardCriteria; hash: string})
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadCards(criteria, request.offset, controller.signal).then(result => {
+    void loadCards(criteria, request.offset, controller.signal, true).then(result => {
       if (controller.signal.aborted) return;
       setHits(previous => {
         const unique = new Map((request.offset ? previous : []).map(hit => [wishKey(hit.set.lang, hit.set.id, hit.card.id), hit]));
@@ -42,13 +43,14 @@ function SearchResults({criteria, hash}: {criteria: CardCriteria; hash: string})
         return [...unique.values()];
       });
       setPage(result);
+      if (!request.offset) onFacets(result.facets);
     }).catch(() => {
       if (!controller.signal.aborted) setIssue(true);
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [criteria, request]);
+  }, [criteria, request, onFacets]);
 
   useLayoutEffect(() => {
     if (loading || focus.current === null) return;
@@ -82,9 +84,11 @@ function SearchResults({criteria, hash}: {criteria: CardCriteria; hash: string})
     setVariants(next);
   }
 
+  const title = criteria.query ? 'Результати пошуку' : criteria.rarities.length ? 'Карти за рідкістю' : 'Рідкісні карти й арти';
+
   return <>
     <div className="card-results-heading">
-      <h2>{criteria.query ? 'Результати пошуку' : 'Рідкісні карти й арти'}</h2>
+      <h2>{title}</h2>
       <p role="status">
         {page ? <>{page.featuredYear && <time dateTime={String(page.featuredYear)}>{page.featuredYear}</time>}
           <span>Карт знайдено {integer.format(Math.max(page.total, hits.length))}</span></>
@@ -96,7 +100,7 @@ function SearchResults({criteria, hash}: {criteria: CardCriteria; hash: string})
       <button type="button" className="sets-more" onClick={() => loadPage(request.offset)}>Спробувати ще раз</button>
     </div>}
     {!issue && !loading && !hits.length && <p className="card-search-empty" role="status">
-      {criteria.query ? 'За цим запитом карт не знайдено.' : 'Для вибраної мови немає карт у добірці цього року.'}
+      {criteria.query ? 'За цим запитом і фільтрами карт не знайдено.' : 'За цими фільтрами немає карт у добірці цього року.'}
     </p>}
     <ul ref={list} className="sets-card-grid" aria-label="Знайдені карти" aria-busy={loading}>
       {!hits.length && loading && Array.from({length: 8}, (_, index) =>
@@ -123,6 +127,7 @@ export function CardsPage() {
   const hash = useLocationHash();
   const [criteria, setCriteria] = useState(() => readCardCriteria(location.search));
   const [input, setInput] = useState(criteria.query);
+  const [facets, setFacets] = useState<CardFacets>();
   const query = input.trim();
   const params = cardCriteriaParams(criteria).toString();
 
@@ -136,6 +141,10 @@ export function CardsPage() {
     const search = params ? '?' + params : '';
     if (location.search !== search) history.replaceState(history.state, '', location.pathname + search + hash);
   }, [params, hash]);
+
+  function apply(filters: CardFilters) {
+    setCriteria(previous => ({...filters, query, sort: previous.sort}));
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -166,25 +175,22 @@ export function CardsPage() {
         </div>
       </section>
       <CollectorNotice />
-      <div className="card-search-tools">
-        <div className="sets-select">
-          <select aria-label="Мова карт" value={criteria.language} onChange={event => setCriteria({
-            ...criteria, query, language: event.currentTarget.value as CardCriteria['language'],
-          })}>
-            <option value="">Усі мови</option>
-            {Object.entries(languageLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+      <div className="card-search-layout">
+        <DesktopCardFilters filters={criteria} facets={facets} hash={hash} onApply={apply} />
+        <div className="card-search-results">
+          <div className="card-search-tools">
+            <div className="sets-select">
+              <select aria-label="Сортування" value={criteria.sort} onChange={event => setCriteria({
+                ...criteria, query, sort: event.currentTarget.value as CardCriteria['sort'],
+              })}>
+                {Object.entries(cardSortLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+          </div>
+          <SearchResults key={params} criteria={criteria} hash={hash} onFacets={setFacets} />
         </div>
-        <div className="sets-select">
-          <select aria-label="Сортування" value={criteria.sort} onChange={event => setCriteria({
-            ...criteria, query, sort: event.currentTarget.value as CardCriteria['sort'],
-          })}>
-            {Object.entries(cardSortLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </div>
-        <Wishlist hash={hash} />
       </div>
-      <SearchResults key={params} criteria={criteria} hash={hash} />
+      <MobileCardFilters filters={criteria} facets={facets} hash={hash} onApply={apply} />
     </main>
     <BottomNav active="card-catalog" hash={hash} language={criteria.language || undefined} />
   </>;

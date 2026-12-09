@@ -3,7 +3,7 @@ import { languageLabels } from '../sets/models';
 import type { CatalogSet, Edition, SetCard } from '../sets/models';
 
 export const cardSortLabels = {
-  best: 'Best Match',
+  best: 'Найкращий збіг',
   new: 'Дата · спочатку нові',
   old: 'Дата · спочатку давні',
   'usd-asc': 'TCGplayer · від нижчої',
@@ -13,10 +13,36 @@ export const cardSortLabels = {
 };
 
 export type CardSort = keyof typeof cardSortLabels;
-export interface CardCriteria {
-  query: string;
+export type PriceMarket = 'usd' | 'eur';
+
+export const priceMarketLabels: Record<PriceMarket, string> = {
+  usd: 'TCGplayer · USD',
+  eur: 'Cardmarket · EUR',
+};
+
+export interface CardFilters {
   language: Edition | '';
+  rarities: string[];
+  market: PriceMarket;
+  minPrice?: number;
+  maxPrice?: number;
+}
+
+export const emptyCardFilters: CardFilters = {language: '', rarities: [], market: 'usd'};
+
+export interface CardCriteria extends CardFilters {
+  query: string;
   sort: CardSort;
+}
+
+export interface PriceBounds {
+  min: number;
+  max: number;
+}
+
+export interface CardFacets {
+  rarities: {value: string; count: number}[];
+  price: Record<PriceMarket, PriceBounds | null>;
 }
 
 export interface CardHit {
@@ -29,32 +55,65 @@ export interface CardPage {
   total: number;
   featuredYear: number | null;
   nextOffset: number | null;
+  facets?: CardFacets;
 }
 
 const endpoint = import.meta.env.DEV ? '/catalog/cards' : collectorService + '/catalog/cards';
+
+export function parseCardPrice(value: string) {
+  const text = value.trim().replace(',', '.');
+  if (!text) return undefined;
+  return /^\d{1,8}(?:\.\d{1,4})?$/.test(text) ? Number(text) : NaN;
+}
+
+export function activeCardFilterCount(filters: CardFilters) {
+  return Number(Boolean(filters.language)) + filters.rarities.length
+    + Number(filters.minPrice !== undefined || filters.maxPrice !== undefined);
+}
 
 export function readCardCriteria(search: string): CardCriteria {
   const params = new URLSearchParams(search);
   const language = params.get('lang') ?? '';
   const sort = params.get('sort') ?? '';
+  const minPrice = parseCardPrice(params.get('min') ?? '');
+  const maxPrice = parseCardPrice(params.get('max') ?? '');
+  const invalidRange = Number.isNaN(minPrice) || Number.isNaN(maxPrice)
+    || (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice);
+  const rarities = [...new Set(params.getAll('rarity').filter(value => value && value.length <= 80))].slice(0, 128);
   return {
     query: (params.get('q') ?? '').slice(0, 100).trim(),
     language: Object.hasOwn(languageLabels, language) ? language as Edition : '',
     sort: Object.hasOwn(cardSortLabels, sort) ? sort as CardSort : 'best',
+    rarities,
+    market: params.get('market') === 'eur' ? 'eur' : 'usd',
+    minPrice: invalidRange ? undefined : minPrice,
+    maxPrice: invalidRange ? undefined : maxPrice,
   };
 }
 
-export function cardCriteriaParams({query, language, sort}: CardCriteria) {
+export function cardCriteriaParams({query, language, sort, rarities, market, minPrice, maxPrice}: CardCriteria) {
   const params = new URLSearchParams();
   if (query) params.set('q', query);
   if (language) params.set('lang', language);
   if (sort !== 'best') params.set('sort', sort);
+  for (const rarity of [...rarities].sort()) params.append('rarity', rarity);
+  if (market !== 'usd') params.set('market', market);
+  if (minPrice !== undefined) params.set('min', String(minPrice));
+  if (maxPrice !== undefined) params.set('max', String(maxPrice));
   return params;
 }
 
-export async function loadCards(criteria: CardCriteria, offset: number, signal: AbortSignal): Promise<CardPage> {
-  const params = cardCriteriaParams(criteria);
+type CardSearchRequest = Pick<CardCriteria, 'query' | 'language' | 'sort'> & Partial<CardFilters>;
+
+export async function loadCards(
+  criteria: CardSearchRequest,
+  offset: number,
+  signal: AbortSignal,
+  includeFacets = false,
+): Promise<CardPage> {
+  const params = cardCriteriaParams({...emptyCardFilters, ...criteria});
   if (offset) params.set('offset', String(offset));
+  else if (includeFacets) params.set('facets', '1');
   const query = params.toString();
   const response = await fetch(endpoint + (query ? '?' + query : ''), {signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)])});
   if (!response.ok) throw new Error('Не вдалося завантажити карти.');
