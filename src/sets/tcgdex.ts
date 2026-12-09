@@ -4,15 +4,13 @@ import { mergeRelease, purchases, setKey } from './catalog';
 import type { CatalogSet, Edition, SetDetail, SetResults, SetSummary, SupplementalRelease } from './models';
 
 const api = collectorService + '/catalog/';
-const cacheLifetime = 15 * 60_000;
 
 async function cached<T>(key: string, load: () => Promise<unknown>, validate: (data: unknown) => data is T) {
   const storageKey = 'pokemon-sets-v2:' + key;
-  let previous: { saved: number; data: unknown } | null = null;
+  let previous: { data: unknown } | null = null;
   try {
     const stored = sessionStorage.getItem(storageKey);
     if (stored) previous = JSON.parse(stored);
-    if (previous && Date.now() - previous.saved < cacheLifetime && validate(previous.data)) return previous.data;
   } catch {
     // Keep loading when the browser denies storage access.
   }
@@ -20,7 +18,7 @@ async function cached<T>(key: string, load: () => Promise<unknown>, validate: (d
     const data = await load();
     if (!validate(data)) throw new Error('Недійсна відповідь TCGdex');
     try {
-      sessionStorage.setItem(storageKey, JSON.stringify({ saved: Date.now(), data }));
+      sessionStorage.setItem(storageKey, JSON.stringify({ data }));
     } catch {
       // The response remains usable without the cache.
     }
@@ -38,7 +36,7 @@ async function request(path: string, controller: AbortSignal) {
   if (controller.aborted) cancel();
   const timer = window.setTimeout(cancel, 9000);
   try {
-    const response = await fetch(api + path, { signal: timeout.signal });
+    const response = await fetch(api + path, { signal: timeout.signal, cache: 'no-cache' });
     if (!response.ok) throw new Error('TCGdex ' + response.status);
     return await response.json();
   } finally {
