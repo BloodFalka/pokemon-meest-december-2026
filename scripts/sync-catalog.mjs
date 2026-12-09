@@ -193,6 +193,10 @@ function enrichReference(set, reference, language) {
 }
 
 async function metadata() {
+  const measure = () => write('/catalog/import', {language: 'ja', sets: []});
+  const before = await measure();
+  if (Number.isSafeInteger(before.databaseBytes)) console.log('D1 before catalog import: ' + before.databaseBytes + ' bytes');
+  let totalPriceWrites = 0;
   for (const language of languages) {
     const corpus = await cardCorpusCatalog(json, corpusEditions[language]).catch(error => {
       if (language === 'ko') throw error;
@@ -221,6 +225,7 @@ async function metadata() {
       ...(extraIds[set.id] ?? []).map(id => corpusById.get(id)?.sourceId)];
     const prices = await cardCorpusPrices(json, index.flatMap(priceSources));
     let written = 0;
+    let priceWrites = 0;
     let withoutChecklist = 0;
     let withReferenceArt = 0;
     let withRarity = 0;
@@ -285,7 +290,8 @@ async function metadata() {
         }
       });
       if (snapshots.size) {
-        await write('/catalog/import', {language, sets: [...snapshots.values()]});
+        const imported = await write('/catalog/import', {language, sets: [...snapshots.values()]});
+        priceWrites += imported.priceWrites ?? 0;
         written += snapshots.size;
       }
     }
@@ -295,9 +301,12 @@ async function metadata() {
         ?? (language === 'en' ? englishCoverPreviews.get(set.id) : undefined),
     }));
     await write('/catalog/import', {language, index: published});
+    totalPriceWrites += priceWrites;
     console.log(language + ': ' + index.length + ' sets, ' + written + ' checklists updated, ' + withoutChecklist + ' unavailable, '
-      + withReferenceArt + ' cards with CardCorpus scans, ' + withRarity + ' with rarity data');
+      + withReferenceArt + ' cards with CardCorpus scans, ' + withRarity + ' with rarity data, ' + priceWrites + ' historical prices inserted or corrected');
   }
+  const after = await measure();
+  if (Number.isSafeInteger(after.databaseBytes)) console.log('D1 after catalog import: ' + after.databaseBytes + ' bytes; price rows changed: ' + totalPriceWrites);
 }
 
 function assetKey(base, suffix) {
