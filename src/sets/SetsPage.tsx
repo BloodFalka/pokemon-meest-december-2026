@@ -4,7 +4,7 @@ import englishFlag from 'flag-icons/flags/4x3/gb.svg?url';
 import chineseFlag from 'flag-icons/flags/4x3/cn.svg?url';
 import koreanFlag from 'flag-icons/flags/4x3/kr.svg?url';
 import { BottomNav } from '../app/BottomNav';
-import { Header, Footer, ExternalLink } from '../app/Shell';
+import { Header, Footer, ExternalLink, siteName } from '../app/Shell';
 import { route, useLocationHash } from '../app/navigation';
 import { useInfiniteWindow } from '../app/useInfiniteWindow';
 import { cardPhotos } from '../data/card-photos';
@@ -82,8 +82,8 @@ export function SetsPage() {
     return () => controller.abort();
   }, [language, setId, attempt]);
   useEffect(() => {
-    document.title = detail ? title + ' · Сети Pokémon' : 'Сети Pokémon · Останній Додеп';
-  }, [detail, title]);
+    document.title = title + ' · ' + siteName;
+  }, [title]);
   useEffect(() => {
     if (!detail) return;
     const defaults = entries.flatMap(entry => {

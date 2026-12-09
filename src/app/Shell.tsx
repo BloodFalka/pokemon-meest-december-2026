@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { publicAsset } from '../data/format';
 import { isTheme, readTheme, saveTheme, themes } from './theme';
 
+export const siteName = 'One Last Dep';
+
 export function Header() {
   const [theme, setTheme] = useState(readTheme);
   return (
@@ -12,7 +14,10 @@ export function Header() {
           <span className="brand-emblem">
             <img src={publicAsset('./pokemon-30.svg')} alt="Pokémon TCG 30 років" />
           </span>
-          Останній Додеп Pokémon
+          <span lang="en" className="min-w-0">
+            <span className="block leading-tight">{siteName}</span>
+            <span className="mt-0.5 block text-[.72rem] leading-tight font-semibold tracking-normal text-muted">Just one more box.</span>
+          </span>
         </div>
         <label className="theme-select flex shrink-0 items-center gap-2 rounded-xl border border-solid border-line bg-surface px-2 py-1 text-accent-ink sm:px-3">
           <span className="theme-swatch" aria-hidden="true" />
