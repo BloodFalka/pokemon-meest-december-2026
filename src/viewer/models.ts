@@ -6,6 +6,7 @@ import type { WishCard } from '../wishlist/store';
 export interface GalleryPhoto {
   label: string;
   photos: Photo[];
+  back?: string;
   translation?: string;
   rarity?: string;
   wish?: WishCard;

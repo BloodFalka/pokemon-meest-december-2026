@@ -31,7 +31,7 @@
   aspect-ratio: var(--card-ratio);
   transform: translateX(-50%);
   border-radius: 5.5% / 4%;
-  background: #273557 url("/photos/pokemon-card-back-ja.webp") center / cover no-repeat;
+  background: #273557 var(--card-back, none) center / cover no-repeat;
   content: "";
   pointer-events: none;
   transition: opacity .16s ease-out;

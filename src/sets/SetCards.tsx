@@ -5,6 +5,7 @@ import { VariantPicker } from '../app/VariantPicker';
 import { imagesForVariant, selectedCardVariant } from '../data/cardVariants';
 import { publicAsset } from '../data/format';
 import { mirroredCatalogImage } from '../data/service';
+import { cardBackUrl } from '../viewer/cardBack';
 import { PhotoTrigger } from '../viewer/PhotoTrigger';
 import { WishButton } from '../wishlist/Wishlist';
 import type { GalleryPhoto, PhotoGallery } from '../viewer/models';
@@ -76,7 +77,7 @@ export function setCardPhoto(entry: ChecklistEntry, set: SetDetail): GalleryPhot
   const label = [title, printed].filter(Boolean).join(' · ');
   const photos = choices.filter(choice => choice !== undefined);
   const translation = set.lang !== 'en' && fold(card.englishName) !== fold(title) ? card.englishName : undefined;
-  return {label, translation, photos, rarity: checklistRarity(entry), defaultVariant: card.defaultVariant, variants: card.variants,
+  return {label, translation, photos, back: cardBackUrl(set.lang), rarity: checklistRarity(entry), defaultVariant: card.defaultVariant, variants: card.variants,
     wish: {key: JSON.stringify([set.lang, set.id, card.id]), lang: set.lang, set: set.id, label, query: printed || title,
       thumbnail: photos[0]?.thumb ?? photos[0]?.url}};
 }

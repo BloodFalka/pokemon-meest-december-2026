@@ -339,7 +339,7 @@ button.set-card-visual:disabled { cursor: default; }
 .set-card-artwork .wish-button { position: absolute; inset: 6px 6px auto auto; z-index: 2; }
 .set-card-visual.is-photo-origin { opacity: 0; }
 .set-card-visual::before, .set-card-skeleton div {
-  background: var(--photo-panel) url('/photos/pokemon-card-back-ja.webp') center / cover no-repeat;
+  background: var(--photo-panel) var(--card-back, none) center / cover no-repeat;
 }
 .set-card-visual::before, .set-card-visual img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 320ms ease; }
 .set-card-visual::before { content: ''; z-index: -1; }

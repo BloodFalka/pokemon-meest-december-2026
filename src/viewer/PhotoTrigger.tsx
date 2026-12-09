@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { publicAsset } from '../data/format';
 import type { Photo } from '../data/models';
+import { cardBackStyle, cardBackUrl } from './cardBack';
 import { useOpenPhoto } from './PhotoViewer';
 import type { PhotoGallery } from './models';
 
@@ -32,19 +33,21 @@ export function PhotoTrigger({photo, label, className = '', fallback, placeholde
   const usingFallback = candidate?.isFallback && !isSet;
   const alt = usingFallback ? 'Фото відповідного лота Mercari' : label;
   const card = !usingFallback && (isSet || className.includes('card-art'));
+  const item = gallery?.items[gallery.index];
+  const back = card ? item?.back ?? cardBackUrl() : undefined;
   const classes = usingFallback ? className.replace('card-art', 'lot-art') : className;
   const ready = src && (readySrc === src || loaded.has(src));
 
   return (
     <button type="button"
       className={[isSet ? 'set-card-visual' : 'thumbnail', classes, ready && 'image-ready', src && !ready && 'image-pending', !src && 'missing'].filter(Boolean).join(' ')}
+      style={back ? cardBackStyle(back) : undefined}
       disabled={!src && !gallery} title={!src && !gallery ? 'Фото недоступне' : undefined}
       aria-label={src || gallery ? (isSet ? 'Відкрити карту ' : '') + alt : label + ' · фото недоступне'}
       onClick={event => {
         if (!displayed && !gallery) return;
         const ordered = displayed ? [displayed, ...(isSet ? photos.filter(image => image !== displayed) : [])] : photos;
-        const item = gallery?.items[gallery.index];
-        open({photos: ordered, label: alt, card, thumbnail: event.currentTarget, gallery, input: event.detail ? 'pointer' : 'keyboard',
+        open({photos: ordered, label: alt, card, back, thumbnail: event.currentTarget, gallery, input: event.detail ? 'pointer' : 'keyboard',
           rarity: item?.rarity, translation: item?.translation});
       }}>
       {isSet && <span>{placeholder}</span>}

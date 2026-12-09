@@ -2,6 +2,7 @@ import { publicAsset } from '../data/format';
 import type { GalleryPhoto, PhotoGallery, PhotoRequest, ViewerState } from './models';
 import { galleryImages, galleryVariant } from './models';
 import { isPaperVariant } from '../data/cardVariants';
+import { cardBackUrl } from './cardBack';
 import { connectPhotoCarousel } from './photoCarousel';
 import type { CarouselDirection } from './photoCarousel';
 import { fullScanUrls, photoScans } from './photoScans';
@@ -20,15 +21,17 @@ interface ViewerElements {
   frame: HTMLDivElement;
   neighbor: HTMLDivElement;
   neighborImage: HTMLImageElement;
+  neighborBack: HTMLImageElement;
   surface: HTMLDivElement;
   turn: HTMLDivElement;
   preview: HTMLImageElement;
   image: HTMLImageElement;
+  backImage: HTMLImageElement;
   form: HTMLFormElement;
 }
 
 export function connectPhotoMotion(
-  {dialog, stage, frame, neighbor, neighborImage, surface, turn, preview, image, form}: ViewerElements,
+  {dialog, stage, frame, neighbor, neighborImage, neighborBack, surface, turn, preview, image, backImage, form}: ViewerElements,
   publish: (state: ViewerState) => void,
   syncPageScroll: () => void,
 ) {
@@ -489,6 +492,7 @@ export function connectPhotoMotion(
     dialog.style.removeProperty("--photo-exit-delay");
     preview.removeAttribute("src");
     image.removeAttribute("src");
+    backImage.removeAttribute('src');
     label = "";
     translation = undefined;
     rarity = undefined;
@@ -619,6 +623,7 @@ export function connectPhotoMotion(
     delete neighbor.dataset.photoFace;
     delete neighbor.dataset.photoPaper;
     neighborImage.removeAttribute('src');
+    neighborBack.removeAttribute('src');
   }
 
   function resetCarousel() {
@@ -648,7 +653,9 @@ export function connectPhotoMotion(
     neighborDirection = direction;
     clearNeighbor();
     const index = gallery.index + direction;
-    carousel.start(direction, Boolean(gallery.items[index]));
+    const adjacent = gallery.items[index];
+    if (adjacent) neighborBack.src = adjacent.back ?? cardBackUrl();
+    carousel.start(direction, Boolean(adjacent));
     neighbor.dataset.photoPaper = String(isPaperVariant(galleryVariant(gallery, index)));
     const cached = scans.get(index);
     if (cached) {
@@ -706,6 +713,7 @@ export function connectPhotoMotion(
         origin?.classList.remove('is-photo-origin');
         origin = null;
         image.removeAttribute('src');
+        backImage.src = next.back ?? cardBackUrl();
         if (featured) preview.src = featured;
         else preview.removeAttribute('src');
         showFace(featured ? 'front' : 'back');
@@ -760,7 +768,7 @@ export function connectPhotoMotion(
     finishArrival();
   }
 
-  function open({photos, label: caption, translation: cardTranslation, rarity: cardRarity, card, thumbnail, input, gallery: requestGallery}: PhotoRequest) {
+  function open({photos, label: caption, translation: cardTranslation, rarity: cardRarity, card, back, thumbnail, input, gallery: requestGallery}: PhotoRequest) {
     if (dialog.open) return;
     const sequence = ++openSequence;
     revealAfter = 0;
@@ -771,6 +779,8 @@ export function connectPhotoMotion(
     translation = cardTranslation;
     rarity = cardRarity;
     gallery = requestGallery && {...requestGallery};
+    if (card) backImage.src = gallery?.items[gallery.index]?.back ?? back ?? cardBackUrl();
+    else backImage.removeAttribute('src');
     const hasThumbPreview = card && loadThumbPreview(thumbnail);
     const startsFront = Boolean(gallery && hasThumbPreview);
     centerViewer();

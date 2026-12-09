@@ -10,6 +10,7 @@ import { useInfiniteWindow } from '../app/useInfiniteWindow';
 import { cardPhotos } from '../data/card-photos';
 import { publicAsset } from '../data/format';
 import { useDistribution } from '../distribution/useDistribution';
+import { cardBackStyle, cardBackUrl } from '../viewer/cardBack';
 import { Wishlist } from '../wishlist/Wishlist';
 import { CardTile, SetArt, SetProgress, SetTile, setCardPhoto } from './SetCards';
 import { RarityFilter } from './RarityFilter';
@@ -30,6 +31,7 @@ export function SetsPage() {
   const hash = useLocationHash();
   const distribution = useDistribution();
   const pageSize = setId ? 36 : 24;
+  const skeletonBack = setId && language !== 'zh' ? cardBackStyle(cardBackUrl(language)) : undefined;
   const [owner, setOwner] = useState<SetOwner>('all');
   const [scope, setScope] = useState<SetScope>('all');
   const [query, setQuery] = useState(() => setId ? new URLSearchParams(location.search).get('q') ?? '' : '');
@@ -180,7 +182,7 @@ export function SetsPage() {
           setData(null); retry(attempt + 1);
         }}>Спробувати ще раз</button>}
         <ul ref={results} id="sets-results" className={setId ? 'sets-card-grid' : 'sets-grid'}
-          aria-label={setId ? 'Карти сету' : 'Сети Pokémon'} aria-busy={!data}>
+          aria-label={setId ? 'Карти сету' : 'Сети Pokémon'} aria-busy={!data} style={!data ? skeletonBack : undefined}>
           {!data && Array.from({length: setId ? 8 : 6}, (_, index) => <li key={index} aria-hidden="true"
             className={setId ? 'set-card-skeleton' : 'set-tile-skeleton'}><div /><span /></li>)}
           {detail && checked.slice(0, limit).map((entry, index) => <li key={entry.card.id} tabIndex={-1} data-set-result>
