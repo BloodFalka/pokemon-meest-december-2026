@@ -227,16 +227,21 @@
 .sets-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr)); }
 .sets-year-break {
   grid-column: 1 / -1;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   margin-top: 16px;
 }
 .sets-year-break:first-child { margin-top: 1px; }
-.sets-year-break::after {
+.sets-year-break::before, .sets-year-break::after {
   content: '';
-  flex: 1;
   height: 2px;
+}
+.sets-year-break::before {
+  background: linear-gradient(90deg, transparent, var(--line));
+}
+.sets-year-break::after {
   background: linear-gradient(90deg, var(--line), transparent);
 }
 .sets-year-break h2 {
@@ -245,11 +250,11 @@
   background: var(--surface-raised);
   color: var(--indigo-dark);
   border: 1px solid var(--line);
-  border-radius: 9px 17px 17px 9px;
+  border-radius: 999px;
   font-size: 1.24rem;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.035em;
-  box-shadow: -3px 0 var(--indigo);
+  text-align: center;
 }
 .sets-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 154px), 1fr)); }
 .sets-grid > li, .sets-card-grid > li { min-width: 0; }
