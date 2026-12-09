@@ -1,0 +1,167 @@
+const catalogCardPageSize = 36;
+const catalogSearchOrders = new Map([
+  ['best', 'relevance, rarity_rank DESC, title'],
+  ['new', "release_date = '', release_date DESC, title"],
+  ['old', "release_date = '', release_date ASC, title"],
+  ['usd-asc', 'price_usd IS NULL, price_usd ASC, title'],
+  ['usd-desc', 'price_usd IS NULL, price_usd DESC, title'],
+  ['eur-asc', 'price_eur IS NULL, price_eur ASC, title'],
+  ['eur-desc', 'price_eur IS NULL, price_eur DESC, title'],
+]);
+
+const catalogueRarityTiers = [
+  ['ar', 'art rare', 'ir', 'illustration rare', 'chr', 'character rare', 'trainer gallery rare holo',
+    'trainer gallery rare', 'radiant rare', 'shiny rare', 'shining rare', 'classic collection'],
+  ['sr', 'super rare', 'full art', 'csr', 'character super rare', 'ssr', 'shiny super rare',
+    'shiny ultra rare', 'triple rare', 'fur', 'futuristic rare', 'pikachu rare', 'rgb rare', 'prism star rare'],
+  ['ur', 'ultra rare', 'rare ultra', 'rare rainbow', 'rainbow rare', 'rare shiny gx', 'rare holo star',
+    'secret rare', 'rare secret', 'gold rare'],
+  ['sar', 'special art rare', 'sir', 'special illustration rare', 'ma', 'mar', 'mega attack rare',
+    'alternate art', 'alternate art rare', 'bwr', 'black white rare'],
+  ['hr', 'hyper rare', 'mega hyper rare', 'mur', 'mega ultra rare', 'golden rare', 'god rare', 'gdr'],
+];
+const catalogRarityRank = new Map(catalogueRarityTiers.flatMap((tier, index) => tier.map(rarity => [rarity, index + 1])));
+
+function normalizeCardSearch(value) {
+  return typeof value === 'string'
+    ? value.normalize('NFKC').toLowerCase().normalize('NFD').replace(/(\p{Script=Latin})\p{Mark}+/gu, '$1')
+      .normalize('NFC').trim().replace(/\s+/gu, ' ')
+    : '';
+}
+
+function searchRarityRank(rarity) {
+  const value = normalizeCardSearch(rarity);
+  const match = /^(.*?)\s*\(([a-z]+)\)$/.exec(value);
+  return catalogRarityRank.get(value) ?? catalogRarityRank.get(match?.[2]) ?? catalogRarityRank.get(match?.[1]) ?? 0;
+}
+
+function catalogSearchQuote(card, market, currency) {
+  if (!Array.isArray(card.variants)) return null;
+  const variant = card.variants.find(item => item?.id === card.defaultVariant) ?? card.variants[0];
+  const quote = Array.isArray(variant?.prices) && variant.prices.find(item => item?.market === market
+    && item.currency === currency && Number.isFinite(item.amount) && item.amount >= 0);
+  return quote ? quote.amount : null;
+}
+
+function catalogCardIndexRows(set) {
+  const releaseDate = typeof set.releaseDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(set.releaseDate) ? set.releaseDate : '';
+  const rows = new Map();
+  for (const [position, card] of set.cards.entries()) {
+    const original = normalizeCardSearch(card.name);
+    const title = normalizeCardSearch(card.englishName) || original;
+    const number = String(card.localId);
+    const searchTerms = new Set([title, original, normalizeCardSearch(card.id), normalizeCardSearch(number),
+      normalizeCardSearch('#' + number), number.replace(/^0+(?=\d+$)/, ''), normalizeCardSearch(card.printedNumber),
+      normalizeCardSearch(set.id), normalizeCardSearch(set.name), normalizeCardSearch(set.englishName),
+      normalizeCardSearch(set.originalName), normalizeCardSearch(card.rarity)]);
+    rows.set(card.id, [card.id, position, title, original, [...searchTerms].filter(Boolean).join(' '),
+      searchRarityRank(card.rarity), releaseDate, catalogSearchQuote(card, 'tcgplayer', 'USD'), catalogSearchQuote(card, 'cardmarket', 'EUR')]);
+  }
+  return [...rows.values()];
+}
+
+function prepareCardIndex(db, language, set, updatedAt = null) {
+  const rows = catalogCardIndexRows(set);
+  const source = `
+    SELECT 1 FROM catalog WHERE language = ? AND set_id = ? AND cards_indexed = 0
+    AND (? IS NULL OR updated_at = ?)
+  `;
+  return [
+    db.prepare(`
+      DELETE FROM catalog_search_cards WHERE language = ? AND set_id = ?
+      AND EXISTS (${source})
+      AND card_id NOT IN (SELECT value FROM json_each(?))
+    `).bind(language, set.id, language, set.id, updatedAt, updatedAt, JSON.stringify(rows.map(row => row[0]))),
+    db.prepare(`
+      INSERT INTO catalog_search_cards (language, set_id, card_id, position, title, original, terms,
+        rarity_rank, release_date, price_usd, price_eur)
+      SELECT ?, ?, value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4,
+        value ->> 5, value ->> 6, value ->> 7, value ->> 8
+      FROM json_each(?) WHERE EXISTS (${source})
+      ON CONFLICT (language, set_id, card_id) DO UPDATE SET
+        position = excluded.position, title = excluded.title, original = excluded.original, terms = excluded.terms,
+        rarity_rank = excluded.rarity_rank, release_date = excluded.release_date,
+        price_usd = excluded.price_usd, price_eur = excluded.price_eur
+      WHERE (position, title, original, terms, rarity_rank, release_date, price_usd, price_eur)
+        IS NOT (excluded.position, excluded.title, excluded.original, excluded.terms, excluded.rarity_rank,
+          excluded.release_date, excluded.price_usd, excluded.price_eur)
+    `).bind(language, set.id, JSON.stringify(rows), language, set.id, updatedAt, updatedAt),
+    db.prepare(`
+      UPDATE catalog SET cards_indexed = 1 WHERE language = ? AND set_id = ? AND cards_indexed = 0
+      AND (? IS NULL OR updated_at = ?)
+    `).bind(language, set.id, updatedAt, updatedAt),
+  ];
+}
+
+async function reindexCatalogCards(db) {
+  const {results} = await db.prepare(`
+    SELECT language, set_id, payload, updated_at FROM catalog
+    WHERE cards_indexed = 0 AND set_id <> '' ORDER BY language, set_id LIMIT 8
+  `).all();
+  if (results.length) await db.batch(results.flatMap(row =>
+    prepareCardIndex(db, row.language, {...JSON.parse(row.payload), id: row.set_id}, row.updated_at)));
+  return Response.json({processed: results.length});
+}
+
+async function publicCardSearch(request, url, db) {
+  if (request.method !== 'GET') return catalogPublic('{"error":"method_not_allowed"}', 405);
+  const rawQuery = url.searchParams.get('q') ?? '';
+  const language = url.searchParams.get('lang') ?? '';
+  const sort = url.searchParams.get('sort') ?? 'best';
+  const offset = Number(url.searchParams.get('offset') ?? 0);
+  const order = catalogSearchOrders.get(sort);
+  if (rawQuery.length > 100 || (language && !catalogLanguages.has(language)) || !order
+    || !Number.isSafeInteger(offset) || offset < 0 || offset > 500_000) return catalogPublic('{"error":"invalid_search"}', 400);
+
+  const query = normalizeCardSearch(rawQuery);
+  const featuredYear = query ? null : Number(new Intl.DateTimeFormat('en', {year: 'numeric', timeZone: 'Europe/Kyiv'}).format(new Date()));
+  const words = query.split(' ').filter(Boolean);
+  const indexedWords = words.filter(word => [...word].length >= 3);
+  const shortWords = words.filter(word => [...word].length < 3);
+  const match = indexedWords.map(word => '"' + word.replaceAll('"', '""') + '"').join(' AND ');
+  const conditions = [];
+  const bindings = [];
+  if (language) {
+    conditions.push('language = ?');
+    bindings.push(language);
+  }
+  if (featuredYear) {
+    conditions.push('rarity_rank > 0 AND release_date >= ? AND release_date < ?');
+    bindings.push(featuredYear + '-01-01', (featuredYear + 1) + '-01-01');
+  }
+  if (match) {
+    conditions.push('uid IN (SELECT rowid FROM catalog_search_terms WHERE catalog_search_terms MATCH ?)');
+    bindings.push(match);
+  }
+  for (const word of shortWords) {
+    conditions.push('instr(terms, ?) > 0');
+    bindings.push(word);
+  }
+
+  const ordering = order + ', language, set_id, position, card_id';
+  const {results} = await db.prepare(`
+    WITH search_input(query) AS (VALUES (?)), matches AS (
+      SELECT language, set_id, card_id, position, title, rarity_rank, release_date, price_usd, price_eur,
+        CASE WHEN title = query OR original = query OR lower(card_id) = query THEN 0
+             WHEN instr(title, query) = 1 OR instr(original, query) = 1 THEN 1 ELSE 2 END AS relevance,
+        count(*) OVER () AS total
+      FROM catalog_search_cards CROSS JOIN search_input
+      WHERE ${conditions.join(' AND ') || 'true'}
+      ORDER BY ${ordering}
+      LIMIT ? OFFSET ?
+    )
+    SELECT matches.*, json_extract(catalog.payload, '$.name') AS set_name,
+      json_extract(catalog.payload, '$.englishName') AS set_english_name,
+      json_extract(catalog.payload, '$.cards[' || matches.position || ']') AS card
+    FROM matches JOIN catalog USING (language, set_id)
+    ORDER BY ${ordering}
+  `).bind(query, ...bindings, catalogCardPageSize, offset).all();
+
+  const items = results.map(row => ({
+    set: {id: row.set_id, lang: row.language, name: row.set_name, englishName: row.set_english_name, releaseDate: row.release_date},
+    card: JSON.parse(row.card),
+  }));
+  const total = results[0]?.total ?? 0;
+  return catalogPublic(JSON.stringify({items, total, featuredYear,
+    nextOffset: offset + items.length < total ? offset + items.length : null}), 200, query ? 30 : 120);
+}

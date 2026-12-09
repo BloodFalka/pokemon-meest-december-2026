@@ -57,7 +57,10 @@ async function accountAuth(request, env, body, registering, reply) {
   if (typeof password !== 'string' || password.length > 128 || !password.length) return reply(400, {error: 'invalid_password'});
   if (registering) {
     if (nickname.length < 2 || nickname.length > 32 || /[\p{Cc}\p{Cf}]/u.test(nickname)) return reply(400, {error: 'invalid_nickname'});
-    if (password.length < 12) return reply(400, {error: 'invalid_password'});
+    if (password.length < 8 || !/\p{Ll}/u.test(password) || !/\p{Lu}/u.test(password)
+      || !/\p{Nd}/u.test(password) || !/[\p{P}\p{S}]/u.test(password)) {
+      return reply(400, {error: 'weak_password'});
+    }
     if (password !== body.confirmation) return reply(400, {error: 'password_mismatch'});
   }
 

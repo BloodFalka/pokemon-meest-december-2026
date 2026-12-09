@@ -83,17 +83,19 @@ async function saveCatalog(db, body) {
   }
   const statement = db.prepare(
     'INSERT INTO catalog (language, set_id, payload, updated_at) VALUES (?, ?, ?, ?) '
-    + 'ON CONFLICT (language, set_id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at '
+    + 'ON CONFLICT (language, set_id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at, cards_indexed = 0 '
     + 'WHERE catalog.payload <> excluded.payload'
   );
   const prices = (sets ?? []).flatMap(set => prepareCatalogPrices(db, set.cards));
-  const result = await db.batch([...rows.map(([id, payload]) => statement.bind(language, id, payload, now)), ...prices]);
-  const priceWrites = result.slice(rows.length).reduce((sum, entry, index) => sum + (index % 2 ? entry.meta.changes : 0), 0);
+  const search = (sets ?? []).flatMap(set => prepareCardIndex(db, language, set));
+  const result = await db.batch([...rows.map(([id, payload]) => statement.bind(language, id, payload, now)), ...prices, ...search]);
+  const priceWrites = result.slice(rows.length, rows.length + prices.length).reduce((sum, entry, index) => sum + (index % 2 ? entry.meta.changes : 0), 0);
   return Response.json({stored: rows.length, priceWrites, databaseBytes: result.at(-1).meta.size_after});
 }
 
 async function publicCatalog(request, url, db) {
   if (request.method !== 'GET') return catalogPublic('{"error":"method_not_allowed"}', 405);
+  if (url.pathname === '/catalog/cards') return publicCardSearch(request, url, db);
   const match = catalogRoute.exec(url.pathname);
   if (!match) return catalogPublic('{"error":"not_found"}', 404);
 
@@ -184,9 +186,13 @@ async function catalogRequest(request, url, env) {
       return env.CATALOG_MEDIA ? await publicMedia(request, url, env.CATALOG_MEDIA)
         : catalogPublic('{"error":"storage_unavailable"}', 503);
     }
-    if (['/catalog/import', '/catalog/media/upload', '/catalog/media/inventory'].includes(url.pathname)) {
+    if (['/catalog/import', '/catalog/cards/reindex', '/catalog/media/upload', '/catalog/media/inventory'].includes(url.pathname)) {
       if (request.method !== 'POST') return Response.json({error: 'method_not_allowed'}, {status: 405});
       if (!await catalogWriter(request)) return Response.json({error: 'unauthorized'}, {status: 401});
+      if (url.pathname === '/catalog/cards/reindex') {
+        return env.DB ? await reindexCatalogCards(env.DB)
+          : Response.json({error: 'database_unavailable'}, {status: 503});
+      }
       const body = await catalogBody(request);
       if (url.pathname === '/catalog/import') {
         return env.DB ? await saveCatalog(env.DB, body)

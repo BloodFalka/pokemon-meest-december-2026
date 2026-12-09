@@ -192,7 +192,18 @@ function enrichReference(set, reference, language) {
   return {...set, cards};
 }
 
+async function reindexCards() {
+  let processed = 0;
+  let page;
+  do {
+    ({processed: page} = await write('/catalog/cards/reindex', {}));
+    processed += page;
+  } while (page > 0);
+  console.log('Card search ready: ' + processed + ' checklists indexed');
+}
+
 async function metadata() {
+  await reindexCards();
   const addMarketProducts = await cardCorpusMarketProducts(json);
   const measure = () => write('/catalog/import', {language: 'ja', sets: []});
   const before = await measure();
