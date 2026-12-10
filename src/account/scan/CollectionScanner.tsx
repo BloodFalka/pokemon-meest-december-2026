@@ -10,7 +10,7 @@ import { useOpenPhoto } from '../../viewer/PhotoViewer';
 import { detectScanCards, readScanCards, saveScanCards, scanSaveRejected } from '../store';
 import { decodeScanPhoto, findScanGrid, fitScanFrames, maxScanCards, scanPhotoJpeg, scanPositionPhoto, scanReadingPhoto, scanReadSize } from './photo';
 import type { ScanBox, ScanCandidate, ScanResult, ScanSelection } from './photo';
-import { hasExactScanPrint, isGemPackScan, rankScanArtwork } from './artwork';
+import { hasExactScanPrint, isGemPackScan, rankScanArtwork, verifyRepeatedScanPrints } from './artwork';
 import { findCardEdges, scanIntersection, scanReadingOrder } from './cardEdges';
 import { quadBounds, quadPoints, straightenScanCard } from './cardQuad';
 import type { ScanQuad } from './cardQuad';
@@ -293,7 +293,8 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
     try {
       const {cards} = await readScanCards(entries.map(entry => entry.readingPhoto), signal, review);
       if (signal.aborted) return;
-      const ranked = await Promise.all(cards.map(async (card, index) => {
+      const checked = await verifyRepeatedScanPrints(cards, entries, signal);
+      const ranked = await Promise.all(checked.map(async (card, index) => {
         const matches = await checkScanTitle(card, entries[index].dark, signal);
         return rankScanArtwork(matches, entries[index].crop, entries[index].readingPhoto, signal);
       }));

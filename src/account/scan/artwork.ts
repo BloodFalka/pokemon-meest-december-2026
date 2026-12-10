@@ -97,6 +97,56 @@ function agreesWithPrint(result: ScanResult, hit: ScanCandidate) {
     && (!number || [local, printed, printed.split('/')[0]].includes(number));
 }
 
+export async function verifyRepeatedScanPrints(results: ScanResult[], entries: {crop: string; readingPhoto: string}[], signal: AbortSignal) {
+  const groups = new Map<string, number[]>();
+  for (const [index, result] of results.entries()) {
+    if (!result.name || !hasExactScanPrint(result) || result.candidates.length !== 1) continue;
+    const key = JSON.stringify([result.language, result.name]);
+    const group = groups.get(key) ?? [];
+    group.push(index);
+    groups.set(key, group);
+  }
+
+  const checked = [...results];
+  await Promise.all([...groups.values()].filter(group => group.length > 1).map(async group => {
+    const prints = group.map(index => results[index].candidates[0]);
+    if (new Set(prints.map(({set, card}) => JSON.stringify([set.id, card.id]))).size < 2) return;
+    const references = await Promise.all(prints.map(hit => {
+      const url = referenceImage(hit);
+      return url ? imageSamples(url, [0, .04], signal, true) : {pixels: [], jpeg: undefined};
+    }));
+    const crops = await Promise.all(group.map(index => imageSamples(entries[index].crop, [0, .06, .12], signal)));
+    if (signal.aborted) return;
+
+    const distances = crops.map(crop => references.map(reference =>
+      Math.min(...crop.pixels.flatMap(sample => reference.pixels.map(pixels => artworkDistance(sample, pixels))))));
+    const pairs = references.flatMap((first, a) => references.slice(a + 1).flatMap((second, offset) => {
+      const b = a + offset + 1;
+      if (!first.jpeg || !second.jpeg || prints[a].card.id === prints[b].card.id) return [];
+      const gainA = distances[a][a] - distances[a][b];
+      const gainB = distances[b][b] - distances[b][a];
+      if (!Number.isFinite(gainA) || !Number.isFinite(gainB) || gainA <= 0 || gainB <= 0 || gainA + gainB < 6) return [];
+      return [{a, b, gain: gainA + gainB, images: [first.jpeg, second.jpeg]}];
+    })).sort((a, b) => b.gain - a.gain);
+    const reviewed = new Set<number>();
+    for (const {a, b, images} of pairs) {
+      if (signal.aborted || reviewed.has(a) || reviewed.has(b)) continue;
+      reviewed.add(a);
+      reviewed.add(b);
+      const [left, right] = await Promise.all([a, b].map(index =>
+        compareScanArtwork(entries[group[index]].readingPhoto, images, signal).catch(() => null)));
+      if (left?.index !== 1 || right?.index !== 0 || signal.aborted) continue;
+      // The swapped print is confirmed by its artwork, independently of its foil.
+      for (const [source, target] of [[a, b], [b, a]]) {
+        const hit = prints[source];
+        checked[group[target]] = {...results[group[source]], exact: (hit.card.variants?.length ?? 0) <= 1,
+          candidates: [{...hit, matchingVariantIds: undefined, suggestedVariantId: undefined}]};
+      }
+    }
+  }));
+  return checked;
+}
+
 export async function rankScanArtwork(result: ScanResult, photo: string, readingPhoto: string, signal: AbortSignal): Promise<ScanResult> {
   if (result.exact || hasExactScanPrint(result) || !result.candidates.length || result.cardMatch && result.candidates.length === 1
     || result.candidates.some(isGemPackScan) || signal.aborted) return result;
