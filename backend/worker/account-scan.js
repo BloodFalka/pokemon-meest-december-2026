@@ -176,6 +176,7 @@ function scanVariantMatches(card, {editionStamp, setSymbol, ballPattern}) {
 
 function scanMatches(clues, sets, indexed) {
   const hits = new Map();
+  const hasIdentity = Boolean(clues.name || clues.subject);
   function consider(set, card) {
     if (!card?.id) return;
     const printed = scanNumber(card.printedNumber);
@@ -185,19 +186,23 @@ function scanMatches(clues, sets, indexed) {
     const nameMatches = Boolean(clues.name && [card.name, card.englishName].some(name => normalizeCardSearch(name) === clues.name));
     const kanaMatches = Boolean(clues.name && /^[\p{Script=Katakana}ー]{4,}$/u.test(clues.name)
       && scanKana(card.name) === scanKana(clues.name));
+    const titleMatches = nameMatches || kanaMatches;
     const subjectMatches = Boolean(clues.subject && normalizeCardSearch(card.englishName ?? card.name) === clues.subject);
+    const identityMatches = titleMatches || subjectMatches;
     const setMatches = Boolean(clues.setCode && normalizeCardSearch(set.id) === clues.setCode);
-    if (!numberMatches && !nameMatches && !kanaMatches && !subjectMatches) return;
+    // Collector numbers can be reused by different Pokémon across sets.
+    if (hasIdentity ? !identityMatches : !numberMatches) return;
     const fullNumberMatches = Boolean(clues.number.includes('/') && full === clues.number);
-    const printMatch = Boolean(clues.language && setMatches && fullNumberMatches
-      && (!clues.name || nameMatches || kanaMatches || subjectMatches));
+    const printMatch = Boolean(clues.language && setMatches && fullNumberMatches);
     const score = Number(numberMatches) * 5 + Number(fullNumberMatches) * 3
       + Number(nameMatches) * 4 + Number(setMatches) * 6 + Number(kanaMatches || subjectMatches) * 2;
-    const certain = printMatch || Boolean(clues.language && (setMatches && numberMatches && (!clues.name || nameMatches || kanaMatches)
+    const certain = printMatch || Boolean(clues.language && (setMatches && numberMatches && (!clues.name || titleMatches)
       && (!clues.number.includes('/') || fullNumberMatches)
-      || !clues.setCode && fullNumberMatches && (nameMatches || kanaMatches)));
-    const strong = setMatches && numberMatches || fullNumberMatches && (nameMatches || kanaMatches);
-    hits.set(JSON.stringify([set.lang, set.id, card.id]), {set, card, score, certain, strong, printMatch});
+      || !clues.setCode && fullNumberMatches && titleMatches));
+    const strong = setMatches && numberMatches || fullNumberMatches && identityMatches;
+    hits.set(JSON.stringify([set.lang, set.id, card.id]), {
+      set, card, score, certain, strong, printMatch, fullNumberMatches, titleMatches, subjectMatches,
+    });
   }
   for (const row of sets) {
     const detail = JSON.parse(row.payload);
@@ -208,14 +213,19 @@ function scanMatches(clues, sets, indexed) {
     consider({lang: row.language, id: row.set_id, name: row.name, englishName: row.english_name, official: row.official}, JSON.parse(row.card));
   }
   const ranked = Array.from(hits.values()).sort((a, b) => b.score - a.score);
+  const numbered = ranked.filter(hit => hit.fullNumberMatches);
   const printed = ranked.filter(hit => hit.printMatch);
+  const corroborated = numbered.filter(hit => hit.titleMatches && hit.subjectMatches);
+  const conflictingIdentity = !corroborated.length && numbered.some(hit => hit.titleMatches) && numbered.some(hit => hit.subjectMatches);
+  const verified = conflictingIdentity ? [] : printed.length ? printed : clues.language && corroborated.length === 1 ? corroborated : [];
   const strong = ranked.filter(hit => hit.strong);
-  const candidates = printed.length ? printed : strong.length ? strong : ranked;
+  const candidates = verified.length ? verified : strong.length ? strong : ranked;
   const [first] = candidates;
   const firstVariants = first && scanVariantMatches(first.card, clues);
-  const exact = Boolean(first?.certain && candidates.filter(hit => hit.certain).length === 1
+  const exact = Boolean(first && !conflictingIdentity
+    && (verified.length === 1 || first.certain && candidates.filter(hit => hit.certain).length === 1)
     && (firstVariants?.length ?? first.card.variants?.length ?? 0) <= 1);
-  return {exact, printMatch: printed.length === 1, candidates: candidates.slice(0, 12).map(({set, card}) => ({
+  return {exact, printMatch: verified.length === 1, candidates: candidates.slice(0, 12).map(({set, card}) => ({
     set, card, matchingVariantIds: scanVariantMatches(card, clues),
   }))};
 }
