@@ -437,6 +437,24 @@
   text-decoration: underline;
   text-underline-offset: .18em;
 }
+.scan-gallery-position {
+  display: grid;
+  gap: 2px;
+  color: var(--on-photo);
+  text-align: center;
+  min-width: 0;
+}
+.scan-variant-nav { width: min(100%, 360px); border-radius: 24px; }
+.scan-variant-nav button { border-radius: 50%; }
+.scan-variant-nav .scan-gallery-position { padding-block: 3px; }
+.scan-variant-value {
+  color: var(--photo-focus);
+  font-size: 1rem;
+  font-weight: 850;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
 .scan-modal-actions { justify-content: center; flex-wrap: wrap; margin-top: 4px; }
 .scan-modal-actions .scan-primary { min-height: 44px; }
 .scan-modal-actions .scan-secondary { background: var(--photo-control); border-color: var(--photo-line); color: var(--on-photo); }
@@ -479,6 +497,13 @@
 @media (max-width: 375px) {
   .scan-header, .scan-title, .scan-header .scan-actions { gap: 5px; }
   .scan-title-icon { width: 31px; height: 31px; }
+  .scan-modal-actions { width: 100%; flex-wrap: nowrap; gap: 6px; }
+  .scan-modal-actions :is(.scan-primary, .scan-secondary) {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: .82rem;
+  }
 }
 @media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
   .scan-dialog[open] { animation: scan-drawer-in 240ms cubic-bezier(.22, 1, .36, 1) both; }

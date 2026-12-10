@@ -21,6 +21,14 @@ function MarketQuote({market, price, product}: {market: Marketplace; price?: Mar
   </a>;
 }
 
+export function VariantPrices({variant}: {variant: CardVariant}) {
+  return <div className="variant-prices" aria-live="polite">
+    {!variant.prices?.length && <span className="variant-no-price">Ціни немає</span>}
+    {markets.map(market => <MarketQuote key={market} market={market} product={variant.marketProducts?.[market]}
+      price={variant.prices?.find(price => price.market === market)} />)}
+  </div>;
+}
+
 export function VariantPicker({variants, selected, defaultVariant, onSelect, label}: {
   variants: CardVariant[]; selected: CardVariant; defaultVariant?: string; onSelect: (id: string) => void; label: string;
 }) {
@@ -28,11 +36,7 @@ export function VariantPicker({variants, selected, defaultVariant, onSelect, lab
     {variants.length > 1 ? <select aria-label={label} value={selected.id} onChange={event => onSelect(event.currentTarget.value)}>
       {variants.map(variant => <option key={variant.id} value={variant.id}>{variant.label}</option>)}
     </select> : <span className="single-variant">{selected.label}</span>}
-    <div className="variant-prices" aria-live="polite">
-      {!selected.prices?.length && <span className="variant-no-price">Ціни немає</span>}
-      {markets.map(market => <MarketQuote key={market} market={market} product={selected.marketProducts?.[market]}
-        price={selected.prices?.find(price => price.market === market)} />)}
-    </div>
+    <VariantPrices variant={selected} />
     {(selected.borrowedImage || (!selected.photo && selected.id !== (defaultVariant ?? variants[0]?.id))) &&
       <span className="variant-image-note">Ілюстрація іншого варіанта</span>}
   </div>;

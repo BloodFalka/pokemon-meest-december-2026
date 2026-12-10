@@ -133,6 +133,10 @@ function entryLabel(entry: Entry) {
   if (entry.skipped) return 'Пропущено';
   if (entry.failed) return 'Не вдалося розпізнати';
   if (!entry.result) return 'Розпізнаємо…';
+  const [candidate] = entry.result.candidates;
+  if (entry.result.candidates.length === 1 && (candidate.matchingVariantIds?.length ?? candidate.card.variants?.length ?? 0) > 1) {
+    return 'Обери варіант карти';
+  }
   return entry.result.candidates.length ? 'Потрібен вибір' : 'Збігів не знайдено';
 }
 
@@ -339,7 +343,7 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
           photo: {...item, variants: variant ? [variant] : undefined, defaultVariant: variant?.id,
             photos: variant?.photo ? [variant.photo] : item.photos},
           selection: picked,
-          meta: [meta, variant?.label].filter(Boolean).join(' · '),
+          meta,
           matches: !variant || !hit.matchingVariantIds || hit.matchingVariantIds.includes(variant.id) || isSelected(picked),
         };
       });

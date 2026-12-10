@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useRef, useSta
 import type { ReactNode } from 'react';
 import { CollectorNotice, CollectorQuantity } from '../account/CollectorControls';
 import { RarityBadge } from '../app/RarityBadge';
-import { VariantPicker } from '../app/VariantPicker';
+import { VariantPicker, VariantPrices } from '../app/VariantPicker';
 import { WishButton } from '../wishlist/Wishlist';
 import type { PhotoRequest, PhotoReview, ViewerState } from './models';
 import { connectPhotoMotion } from './photoMotion';
@@ -68,6 +68,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const {label, labelLanguage, originalName, card, face, photoState, position, rarity, variant, variants, wish, defaultVariant} = state;
   const loading = photoState === 'loading';
   const showAllScanVariants = review?.showAll;
+  const scanVariantLabel = review ? variant?.label : undefined;
   return (
     <openContext.Provider value={open}>
       {children}
@@ -121,15 +122,21 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           {!review && wish && <div className="photo-collector"><span>У колекції</span><CollectorQuantity card={wish} /><CollectorNotice /></div>}
           {!review && variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти"
             onSelect={id => motionRef.current?.selectVariant(id)} />}
-          {position && (!review || position.length > 1) && <div className="photo-gallery-nav" role="group" aria-label={review ? "Варіанти карти" : "Навігація між картами"}>
+          {position && (!review || position.length > 1) && <div className={scanVariantLabel ? "photo-gallery-nav scan-variant-nav" : "photo-gallery-nav"}
+            role="group" aria-label={review ? "Варіанти карти" : "Навігація між картами"}>
             <button type="button" aria-label={review ? "Попередній варіант" : "Попередня карта"} aria-disabled={position.index === 0}
               onClick={() => motionRef.current?.navigate(-1)}><span aria-hidden="true" /></button>
-            <span className="photo-gallery-position" role="status" aria-live="polite" aria-atomic="true">
+            <span className={scanVariantLabel ? "photo-gallery-position scan-gallery-position" : "photo-gallery-position"}
+              role="status" aria-live="polite" aria-atomic="true">
+              {scanVariantLabel && <strong className="scan-variant-value">{scanVariantLabel}</strong>}
               {position.index + 1} / {position.length}<span className="visually-hidden"> · {label}{rarity ? ' · ' + rarity : ''}</span>
             </span>
             <button type="button" aria-label={review ? "Наступний варіант" : "Наступна карта"} aria-disabled={position.index >= position.length - 1}
               onClick={() => motionRef.current?.navigate(1)}><span aria-hidden="true" /></button>
           </div>}
+          {scanVariantLabel && (!position || position.length === 1) &&
+            <div className="scan-gallery-position" role="status"><small>Варіант карти</small><strong className="scan-variant-value">{scanVariantLabel}</strong></div>}
+          {review && variant && <VariantPrices variant={variant} />}
           <p id="photo-status" role="status" className={loading && card ? 'visually-hidden' : undefined}>
             {loading ? 'Завантажую фото…' : photoState === 'failed' ? 'Не вдалося завантажити фото.' : ''}
           </p>
