@@ -50,13 +50,41 @@ export async function decodeScanPhoto(file: File) {
 
 const fullPhoto: ScanBox = {left: 0, top: 0, right: 1000, bottom: 1000};
 
+export function scanPositionPhoto(image: HTMLImageElement, box = fullPhoto) {
+  const size = 1000;
+  const cropWidth = (box.right - box.left) * image.naturalWidth / size;
+  const cropHeight = (box.bottom - box.top) * image.naturalHeight / size;
+  const scale = size / Math.max(cropWidth, cropHeight);
+  const width = cropWidth * scale;
+  const height = cropHeight * scale;
+  const x = (size - width) / 2;
+  const y = (size - height) / 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d', {alpha: false});
+  if (!context) throw new Error('Браузер не зміг підготувати фото.');
+  context.fillStyle = '#ddd';
+  context.fillRect(0, 0, size, size);
+  context.drawImage(image, box.left * image.naturalWidth / size, box.top * image.naturalHeight / size,
+    cropWidth, cropHeight, x, y, width, height);
+  let jpeg = canvas.toDataURL('image/jpeg', .87);
+  if (jpeg.length > 890_000) jpeg = canvas.toDataURL('image/jpeg', .72);
+  const toPhoto = (point: number, offset: number, span: number, start: number, end: number) =>
+    Math.round(start + Math.max(0, Math.min(1, (point - offset) / span)) * (end - start));
+  return {jpeg, restore: (frame: ScanBox): ScanBox => ({
+    left: toPhoto(frame.left, x, width, box.left, box.right), right: toPhoto(frame.right, x, width, box.left, box.right),
+    top: toPhoto(frame.top, y, height, box.top, box.bottom), bottom: toPhoto(frame.bottom, y, height, box.top, box.bottom),
+  })};
+}
+
 export function scanPhotoJpeg(image: HTMLImageElement, box = fullPhoto, mode = box === fullPhoto ? 'overview' : 'crop') {
   const overview = mode === 'overview';
   const magnify = mode === 'read';
   const maxSide = overview ? 2450 : 880;
   const limit = overview ? 890_000 : 248_000;
-  const marginX = overview || magnify ? 0 : (box.right - box.left) * 0.03;
-  const marginY = overview || magnify ? 0 : (box.bottom - box.top) * 0.03;
+  const margin = overview ? 0 : magnify ? .015 : .03;
+  const marginX = (box.right - box.left) * margin;
+  const marginY = (box.bottom - box.top) * margin;
   const x = Math.max(0, box.left - marginX) * image.naturalWidth / 1000;
   const y = Math.max(0, box.top - marginY) * image.naturalHeight / 1000;
   const width = Math.min(image.naturalWidth, (box.right + marginX) * image.naturalWidth / 1000) - x;
@@ -77,7 +105,7 @@ export function scanPhotoJpeg(image: HTMLImageElement, box = fullPhoto, mode = b
     context.drawImage(image, x, y, width, height, 0, 0, cardWidth, cardHeight);
     if (magnify) {
       const footerTop = y + height * .84;
-      context.drawImage(image, x, footerTop, width * .69, height * .16, 0, cardHeight + 5, cardWidth, footerHeight - 5);
+      context.drawImage(image, x, footerTop, width * .55, height * .16, 0, cardHeight + 5, cardWidth, footerHeight - 5);
     }
     const data = canvas.toDataURL('image/jpeg', attempt ? .79 : .89);
     if (data.length <= limit && data.startsWith('data:image/jpeg;')) return data;
