@@ -24,8 +24,10 @@ export function SetArt({logos, preview, fallback, imageClass, previewClass, code
   logos: string[]; preview?: string; fallback: string;
   imageClass?: string; previewClass?: string; codeClass: string; lazy?: boolean;
 }) {
-  const logoCandidates = logos.flatMap(source => [...catalogMirrorUrls(source), source]
-    .map(src => ({src, logo: true})));
+  const logoCandidates = logos.flatMap(source => {
+    const mirrors = catalogMirrorUrls(source);
+    return (mirrors.length ? mirrors : [source]).map(src => ({src, logo: true}));
+  });
   const cardCandidates = preview ? photoPreviews({url: preview}).map(source => ({...source, logo: false})) : [];
   const {candidate, props, key, ready} = useImagePreview([...logoCandidates, ...cardCandidates]);
   return <>
@@ -70,9 +72,8 @@ export function setCardPhoto(entry: ChecklistEntry, set: CatalogSet): GalleryPho
   const choices = [
     official,
     local?.photo,
-    ...catalogMirrorUrls(library).map(url => ({url})),
-    library ? {url: library, thumb: imageVariant(card.image, '/low.webp')} : undefined,
     !official && card.photo ? {url: card.photo, thumb: card.photoThumb} : undefined,
+    ...catalogMirrorUrls(library).map(url => ({url})),
   ];
   const title = cardName(entry);
   const printed = cardNumber(entry, set);

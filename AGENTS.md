@@ -20,10 +20,10 @@
 
 `.github/workflows/catalog.yml` запускає `scripts/sync-catalog.mjs` для оновлення чеклістів, історії цін та зображень. Імпортер авторизується в бекенді через GitHub Actions OIDC. Для змін контракту імпорту спочатку опублікуй сумісний Worker, потім перевір успішний запуск імпортера.
 
-Зображення TCGdex обробляються пакетами до 6 000 карткових шляхів за запуск. Для ручного запуску `catalog.yml` можна задати інший `image_batch`. Значення `0` виводить кількість і розмір файлів у R2, покриття двома мініатюрами та залишок черги.
+CardCorpus постачає нові сети, картки, варіанти, скани та ціни. Уже імпортовані чеклісти зберігаються в D1, а старі скани TCGdex сайт читає з R2. Для ручної інвентаризації сховища запусти `catalog.yml` зі значенням `image_batch: 0`.
 
 ## Окреме сховище Cloudflare R2
 
 1. Створи бакет Standard `one-last-dep-media` у власному акаунті Cloudflare. Збери воркер командою `npm --prefix backend run build:media` і опублікуй через `wrangler deploy --config backend/wrangler.media.jsonc`.
-2. Воркера `https://one-last-dep-media.poki-collector.workers.dev` використовує завдання `images` у GitHub Actions. Імпортер копіює фото з `public/photos/`, звіряє розміри й контрольні суми та додає нові зображення TCGdex. Для запису він використовує чинну авторизацію GitHub Actions OIDC. Для нового бакета задай `CATALOG_R2_ORIGIN` з його адресою та `CATALOG_R2_COPY_SOURCE=true` на час копіювання дзеркала зі сховища Sites.
+2. Воркера `https://one-last-dep-media.poki-collector.workers.dev` використовує завдання `images` у GitHub Actions. Імпортер копіює фото з `public/photos/` та звіряє розміри й контрольні суми. Для запису він використовує чинну авторизацію GitHub Actions OIDC. Для нового бакета задай `CATALOG_R2_ORIGIN` з його адресою та `CATALOG_R2_COPY_SOURCE=true` на час копіювання дзеркала зі сховища Sites.
 3. GitHub Pages бере зображення з адреси воркера із суфіксом `/media`. Після перенесення в інший бакет прибери `CATALOG_R2_COPY_SOURCE` і онови `VITE_CATALOG_MEDIA_BASE_URL`. Після публікації перевір мініатюри, логотипи сетів та 3D-переглядач. Для повернення до сховища Sites задай `VITE_CATALOG_MEDIA_BASE_URL=https://pokemon-meest-shared.abiboblf.chatgpt.site/media` і повтори збірку.

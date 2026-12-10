@@ -17,7 +17,7 @@ function sourcePreviews(source: string): ImagePreview[] {
   if (tcgdex) {
     const small = tcgdex + '/low.webp';
     const medium = catalogMirrorUrls(tcgdex + '/medium.webp');
-    return [...catalogMirrorUrls(small).map((source, index) => responsive(source, medium[index], 245)), {src: small}];
+    return catalogMirrorUrls(small).map((source, index) => responsive(source, medium[index], 245));
   }
   const corpus = /^https:\/\/img\.cardcorpus\.com\/s1\/(?:240|480|960)\/([a-f\d]{32})\.avif$/i.exec(source)?.[1];
   if (corpus) {

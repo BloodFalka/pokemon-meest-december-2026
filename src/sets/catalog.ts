@@ -62,12 +62,12 @@ export function releaseFor(set: CatalogSet) {
 export function setName(set: CatalogSet) {
   if (set.lang !== 'ja') return set.name;
   const key = setKey(set.id);
-  return releaseFor(set)?.name ?? newSetNames[key] ?? setNamesJa[key] ?? set.name;
+  return releaseFor(set)?.name ?? newSetNames[key] ?? setNamesJa[key] ?? set.englishName ?? set.name;
 }
 
 export function setLogos(set: CatalogSet) {
   const supplemental = releaseFor(set)?.logo;
-  const sources = [set.logo, set.symbol, set.referenceLogo, set.referenceSymbol];
+  const sources = [set.referenceLogo, set.logo, set.referenceSymbol, set.symbol];
   const logos = sources.map(source => source?.startsWith('https://img.cardcorpus.com/') ||
     source?.startsWith('https://raw.githubusercontent.com/Vociferix/ptcgp-images/')
     ? source : imageVariant(source, '.webp'));

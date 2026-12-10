@@ -17,7 +17,7 @@ async function cached<T>(key: string, load: () => Promise<unknown>, validate: (d
   }
   try {
     const data = await load();
-    if (!validate(data)) throw new Error('Недійсна відповідь TCGdex');
+    if (!validate(data)) throw new Error('Недійсна відповідь каталогу');
     try {
       sessionStorage.setItem(storageKey, JSON.stringify({ data }));
     } catch {
@@ -38,7 +38,7 @@ async function request(path: string, controller: AbortSignal) {
   const timer = window.setTimeout(cancel, 9000);
   try {
     const response = await fetch(api + path, { signal: timeout.signal, cache: 'no-cache' });
-    if (!response.ok) throw new Error('TCGdex ' + response.status);
+    if (!response.ok) throw new Error('Каталог ' + response.status);
     return await response.json();
   } finally {
     window.clearTimeout(timer);
@@ -80,7 +80,7 @@ export async function loadIndex(language: Edition | 'zh', signal: AbortSignal): 
     }
   }
   const failed = loaded.some(entry => entry.status === 'rejected');
-  const notice = failed ? (sets.length ? 'Частина сетів TCGdex тимчасово недоступна.' : 'Не вдалося завантажити сети TCGdex.') : '';
+  const notice = failed ? (sets.length ? 'Частина сетів тимчасово недоступна.' : 'Не вдалося завантажити сети.') : '';
   return { kind: 'index', sets, notice };
 }
 
@@ -108,7 +108,7 @@ export async function loadSet(language: Edition, id: string, signal: AbortSignal
       ...release, id: requestedId, lang: language, name: release?.name ?? local?.id ?? id,
       cards: release?.cards ?? [], incomplete: !release,
     };
-    const notice = release ? '' : local ? 'Чекліст TCGdex недоступний. Показано карти з Meest.'
+    const notice = release ? '' : local ? 'Чекліст недоступний. Показано карти з Meest.'
       : 'Не вдалося завантажити чекліст цього сету.';
     return { kind: 'detail', set, notice };
   }

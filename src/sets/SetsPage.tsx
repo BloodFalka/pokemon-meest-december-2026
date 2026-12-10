@@ -20,7 +20,7 @@ import { RarityFilter } from './RarityFilter';
 import { checklistRarity, dateLabel, filterChecklist, filterSetIndex, fold, readSetRoute, releaseFor, setEntries, setLogos, setName, setYear, unknownRarity } from './catalog';
 import { editionCodes, languageLabels } from './models';
 import type { ChecklistEntry, Language, SetResults, SetScope, SetSort } from './models';
-import { loadIndex, loadSet } from './tcgdex';
+import { loadIndex, loadSet } from './catalogClient';
 
 const languages: [Language, string, string][] = [
   ['ja', 'Японські', japaneseFlag], ['en', 'Англійські', englishFlag],

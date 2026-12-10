@@ -2,17 +2,15 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { setTimeout as pause } from 'node:timers/promises';
 import { applyCardCorpusPrices, cardCorpusCatalog, cardCorpusMarketProducts, cardCorpusPrices } from './cardcorpus.mjs';
-import { extraReferenceSetIds, normalReferenceName, referenceAliases, referenceCardKey } from './catalog-reference.mjs';
+import { extraReferenceSetIds, normalReferenceName, referenceAliases, referenceCardKey, referenceSubsets } from './catalog-reference.mjs';
 import { recoverReferenceCards, vintageReference } from './catalog-card-matching.mjs';
-import { catalogChecklistStats, matchingSourceSummary, prepareCatalogSets } from './catalog-repairs.mjs';
-import { pocketSetLogo, restorePocketArt } from './pocket-reference.mjs';
-import { restoreEnglishCardArt, restoreEnglishSetArt } from './tcgdex-recover-art.mjs';
+import { catalogChecklistStats, matchingSourceSummary } from './catalog-repairs.mjs';
+import { omittedCatalogSet, retiredCatalogSetIds } from '../src/data/catalog-set-aliases.ts';
 import { setReleases } from '../src/data/set-releases.ts';
 
-const upstream = 'https://api.tcgdex.net/v2/';
 const backend = 'https://pokemon-meest-shared.abiboblf.chatgpt.site';
 const audience = 'pokemon-meest-shared:catalog-import';
-const languages = ['ja', 'en', 'zh-cn', 'zh-tw', 'ko'];
+const languages = ['ja', 'en', 'zh-tw', 'zh-cn', 'ko'];
 let identity;
 let validUntil = 0;
 let tokenRequest;
@@ -100,23 +98,6 @@ function mergeSupplement(set, release) {
   return {...set, cards: [...cards, ...extra.values()]};
 }
 
-async function sourceIndex(language) {
-  const query = '{ sets @locale(lang: "' + language + '") { id name releaseDate logo symbol cardCount { total } } }';
-  const {data} = await json(upstream + 'graphql', {
-    method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({query}),
-  });
-  if (!Array.isArray(data?.sets) || data.sets.length === 0) throw new Error('Empty TCGdex index for ' + language);
-  const all = [...data.sets];
-  if (language === 'ja') {
-    for (const release of Object.values(setReleases)) {
-      if (all.some(set => normalId(set.id) === normalId(release.id))) continue;
-      const {cards, sources, ...summary} = release;
-      all.push(summary);
-    }
-  }
-  return all;
-}
-
 function readSnapshot(language, id = '', optional = false) {
   const path = '/catalog/' + language + '/sets' + (id ? '/' + encodeURIComponent(id) : '');
   return json(backend + path + '?run=' + encodeURIComponent(process.env.GITHUB_RUN_ID ?? 'verify'),
@@ -124,12 +105,6 @@ function readSnapshot(language, id = '', optional = false) {
 }
 
 const corpusEditions = {ja: 'japanese', en: 'english', 'zh-cn': 'zh-hans', 'zh-tw': 'zh-hant', ko: 'korean'};
-// These English promo categories have no dedicated expansion mark. Use an actual printing from each category.
-const englishCoverPreviews = new Map([
-  ['wp', 'https://img.cardcorpus.com/s1/240/2a530e859369c897e034dc39f4e6afdc.avif'],
-  ['jumbo', 'https://img.cardcorpus.com/s1/240/6bdb4b07d96ff95fbb58e8c52764311b.avif'],
-]);
-
 function referenceSets(index, source, language) {
   const titleCount = new Map();
   for (const set of source) {
@@ -148,13 +123,16 @@ function referenceSets(index, source, language) {
     }
   }
   return set => {
+    if (set.sourceId) return bySourceId.get(set.sourceId);
+    const canonicalJapanese = language === 'ja' && {'SM1+':'SM1+', 'sm2+':'SM2+', 'SM4p':'SM4+', 'SM5+':'SM5+'}[set.id];
+    if (canonicalJapanese) return codes.get(canonicalJapanese.toUpperCase());
     const vintage = vintageReference(language, set.id);
     if (vintage) return bySourceId.get(vintage.source);
     const alias = referenceAliases[language]?.[set.id];
     if (typeof alias === 'string') return codes.get(alias.toUpperCase());
-    const code = codes.get(set.id.toUpperCase());
-    if (code) return code;
     const title = normalReferenceName(set.name);
+    const code = codes.get(set.id.toUpperCase());
+    if (code && (set.releaseDate === code.releaseDate || names.get(title)?.includes(code))) return code;
     const matches = names.get(title) ?? [];
     if (matches.length === 1 && titleCount.get(title) === 1) return matches[0];
     const sameCount = matches.filter(reference => reference.cardCount.total === set.cardCount?.total);
@@ -162,14 +140,46 @@ function referenceSets(index, source, language) {
   };
 }
 
-function enrichReference(set, reference, language) {
-  if (!reference?.cards?.length || !Array.isArray(set?.cards)) return set;
-  if (set.cards.length === 0) {
-    const sameName = normalReferenceName(set.name) === normalReferenceName(reference.name)
-      || normalReferenceName(set.name) === normalReferenceName(reference.englishName);
-    const sameCount = set.cardCount?.total > 0 && set.cardCount.total === reference.cardCount.total;
-    return sameName || sameCount ? {...set, cards: reference.cards} : set;
+async function archiveRetiredSets(language) {
+  // Keep the original payload while removing retired entries from global card search.
+  await across(retiredCatalogSetIds[language] ?? [], 3, async id => {
+    const saved = await readSnapshot(language, id, true);
+    if (!saved?.cards?.length) return;
+    await write('/catalog/import', {language, sets: [{...saved, legacyCards: saved.cards, cards: [],
+      cardCount: {...saved.cardCount, total: 0}}]});
+  });
+}
+
+function catalogSources(language, previous, corpus) {
+  const retained = previous.filter(set => !omittedCatalogSet(language, set.id));
+  const referenceFor = referenceSets(corpus.index, retained, language);
+  const matched = new Set();
+  const ids = new Set(retained.map(set => set.id.toUpperCase()));
+  const index = retained.map(set => {
+    const reference = referenceFor(set);
+    if (!reference) return set;
+    const {listedCardTotal: _listedCardTotal, ...saved} = set;
+    matched.add(reference.sourceId);
+    if (referenceSubsets[language]?.has(set.id)) return {...set, sourceId: reference.sourceId};
+    return {...saved, sourceId: reference.sourceId, name: reference.name,
+      englishName: reference.englishName ?? set.englishName, releaseDate: reference.releaseDate ?? set.releaseDate,
+      referenceLogo: reference.logo ?? set.referenceLogo, referenceSymbol: reference.symbol ?? set.referenceSymbol,
+      cardCount: {...set.cardCount, ...reference.cardCount}};
+  });
+  for (const reference of corpus.index) {
+    const key = reference.id.toUpperCase();
+    if (matched.has(reference.sourceId) || ids.has(key) || !reference.cardCount.total || omittedCatalogSet(language, reference.id)) continue;
+    index.push(reference);
+    ids.add(key);
   }
+  return index;
+}
+
+function enrichReference(set, reference, language, append) {
+  if (!reference?.cards?.length || !Array.isArray(set?.cards)) return set;
+  if (set.cards.length === 0) return {...set, cards: reference.cards};
+  const sourceKey = card => card.cardCorpus && card.cardCorpus.set + '/' + card.cardCorpus.card;
+  const bySource = new Map(reference.cards.map(card => [sourceKey(card), card]));
   const byNumberAndName = new Map();
   const ambiguous = new Set();
   const keys = (card, reference) => {
@@ -182,13 +192,21 @@ function enrichReference(set, reference, language) {
       byNumberAndName.set(slot, card);
     }
   }
-  const exactMatches = new Map();
+  const exactMatches = new Map(set.cards.flatMap(card => {
+    const match = bySource.get(sourceKey(card));
+    return match ? [[card, match]] : [];
+  }));
+  const linked = new Set(exactMatches.values());
   for (const card of set.cards) {
+    if (card.cardCorpus) continue;
     const candidates = new Set();
     for (const slot of keys(card, false)) {
       if (!ambiguous.has(slot) && byNumberAndName.has(slot)) candidates.add(byNumberAndName.get(slot));
     }
-    if (candidates.size === 1) exactMatches.set(card, candidates.values().next().value);
+    if (candidates.size === 1) {
+      const candidate = candidates.values().next().value;
+      if (!linked.has(candidate)) exactMatches.set(card, candidate);
+    }
   }
   const replacements = recoverReferenceCards(set, reference, language, exactMatches);
   const cards = set.cards.map(card => {
@@ -197,14 +215,29 @@ function enrichReference(set, reference, language) {
     if (!match) return card;
     const basicEnergy = /^Basic (Grass|Fire|Water|Lightning|Psychic|Fighting|Darkness|Metal) Energy$/.test(match.englishName);
     const inJapanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(match.name);
-    const name = language === 'ja' && (set.id === 'M7' || recovered && inJapanese) ? match.name : card.name;
+    const name = language !== 'ja' || inJapanese || set.id === 'M7' ? match.name : card.name;
+    const savedVariants = new Map((card.variants ?? []).map(variant => [variant.id, variant]));
+    const variants = match.variants.map(variant => {
+      const saved = savedVariants.get(variant.id);
+      savedVariants.delete(variant.id);
+      return {...saved, ...variant, photo: variant.photo ?? saved?.photo};
+    });
+    const referencePhoto = !card.photo?.startsWith('https://www.30th.pokemon-card.com/') && match.photo;
     return {...card, name,
-      photo: card.photo ?? match.photo, photoThumb: card.photo ? card.photoThumb : match.photoThumb,
-      englishName: card.englishName ?? match.englishName, printedNumber: card.printedNumber ?? match.printedNumber,
-      rarity: card.rarity ?? match.rarity ?? (basicEnergy ? 'Basic Energy' : undefined),
-      cardCorpus: match.cardCorpus, defaultVariant: match.defaultVariant, variants: match.variants};
+      photo: referencePhoto || card.photo, photoThumb: referencePhoto ? match.photoThumb : card.photoThumb,
+      englishName: match.englishName ?? card.englishName, printedNumber: match.printedNumber ?? card.printedNumber,
+      rarity: match.rarity ?? card.rarity ?? (basicEnergy ? 'Basic Energy' : undefined),
+      cardCorpus: match.cardCorpus, defaultVariant: match.defaultVariant ?? card.defaultVariant,
+      variants: [...variants, ...savedVariants.values()]};
   });
-  return {...set, cards};
+  const matched = new Set(cards.map(sourceKey));
+  // Append upstream entries once every saved printing is accounted for.
+  const complete = append && !matched.has(undefined) && matched.size === cards.length
+    && cards.every(card => card.cardCorpus.set === reference.sourceId);
+  const ids = new Set(cards.map(card => card.id));
+  const extra = complete ? reference.cards.filter(card => card.cardCorpus.set === reference.sourceId
+    && !matched.has(sourceKey(card)) && !ids.has(card.id)) : [];
+  return {...set, cards: [...cards, ...extra]};
 }
 
 async function reindexCards() {
@@ -249,22 +282,11 @@ async function metadata() {
   if (Number.isSafeInteger(before.databaseBytes)) console.log('D1 before catalog import: ' + before.databaseBytes + ' bytes');
   let totalPriceWrites = 0;
   for (const language of languages) {
-    const corpus = await cardCorpusCatalog(json, corpusEditions[language]).catch(error => {
-      if (language === 'ko') throw error;
-      console.warn(language + ': reference art unavailable: ' + error.message);
-    });
-    const korean = language === 'ko' ? corpus : undefined;
-    const {index: source, restored} = prepareCatalogSets(language, korean?.index ?? await sourceIndex(language), corpus?.index ?? []);
-    const referenceFor = referenceSets(corpus?.index ?? [], source, language);
-    const byId = new Map(source.map(set => [set.id, set]));
-    const index = source.map(original => {
-      const set = language === 'en' ? restoreEnglishSetArt(original, byId) : original;
-      const replacement = referenceFor(set);
-      const referenceLogo = replacement?.logo ?? (language === 'en' ? pocketSetLogo(set.id) : undefined);
-      return !korean && (referenceLogo || replacement?.symbol)
-        ? {...set, referenceLogo, referenceSymbol: replacement?.symbol} : set;
-    });
-    const previous = await readSnapshot(language, '', true);
+    const [corpus, previous] = await Promise.all([
+      cardCorpusCatalog(json, corpusEditions[language]),
+      readSnapshot(language, '', true),
+    ]);
+    const index = catalogSources(language, previous ?? [], corpus);
     const old = new Map((previous ?? []).map(set => [set.id, set]));
     const newest = [...index].sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '')).slice(0, 8);
     const recent = new Set(newest.map(({id}) => id));
@@ -272,9 +294,9 @@ async function metadata() {
     const targets = new Set(index.filter(set => full || recent.has(set.id) || !old.has(set.id)
       || matchingSourceSummary(old.get(set.id)) !== matchingSourceSummary(set)).map(set => set.id));
     const extraIds = extraReferenceSetIds[language] ?? {};
-    const corpusById = new Map((corpus?.index ?? []).map(set => [set.id, set]));
-    const priceSources = set => [(restored.get(set.id) ?? (korean ? set : referenceFor(set)))?.sourceId,
-      ...(extraIds[set.id] ?? []).map(id => corpusById.get(id)?.sourceId)];
+    const bySource = new Map(corpus.index.map(set => [set.sourceId, set.id]));
+    const corpusById = new Map(corpus.index.map(set => [set.id, set]));
+    const priceSources = set => [set.sourceId, ...(extraIds[set.id] ?? []).map(id => corpusById.get(id)?.sourceId)];
     const prices = await cardCorpusPrices(json, index.flatMap(priceSources));
     let written = 0;
     let priceWrites = 0;
@@ -296,43 +318,24 @@ async function metadata() {
           return;
         }
         const release = language === 'ja' ? Object.values(setReleases).find(item => normalId(item.id) === normalId(id)) : undefined;
-        const recovered = restored.get(id);
-        const set = recovered || korean ? await corpus.detail(recovered?.id ?? id)
-          : await json(upstream + language + '/sets/' + encodeURIComponent(id), {}, {optional: true});
-        if (recovered && !set?.cards?.length) throw new Error('Empty CardCorpus repair for ' + language + '/' + id);
-        let detail = mergeSupplement(set ? {...set, id} : set, release);
-        const reference = !korean && !recovered ? referenceFor(summary) : undefined;
-        if (language === 'en') detail = restoreEnglishCardArt(detail);
-        if (corpus && reference && Array.isArray(detail?.cards)) {
-          try {
-            const [primary, ...extra] = await Promise.all([reference.id, ...(extraReferenceSetIds[language]?.[id] ?? [])]
-              .map(referenceId => corpus.detail(referenceId)));
-            if (primary) {
-              detail = enrichReference(detail, {...primary, cards: [...primary.cards, ...extra.flatMap(set => set?.cards ?? [])]}, language);
-            }
-          } catch (error) {
-            console.warn(id + ': reference art unavailable: ' + error.message);
-          }
-        }
-        if (language === 'en') {
-          try {
-            detail = await restorePocketArt(json, detail);
-          } catch (error) {
-            console.warn(id + ': Pocket scan index unavailable: ' + error.message);
-          }
-          // Original links cited by the matching Limitless listing. This source is not mirrored to R2.
-          if (id === 'mep' && detail?.cards) {
-            detail = {...detail, cards: detail.cards.map(card => card.id === 'mep-120' && card.name === 'Celebratory Fanfare'
-              ? {...card, rarity: card.rarity ?? 'Promo',
-                photo: card.photo ?? 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/MEP/MEP_120_R_EN.png',
-                photoThumb: card.photoThumb ?? (card.photo ? undefined : 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/MEP/MEP_120_R_EN_SM.png')}
-              : card)};
-          }
-        }
-        if (!detail?.cards?.length && old.get(id)?.hasChecklist) {
-          const saved = await readSnapshot(language, id, true);
-          if (saved?.cards?.length) detail = saved;
-        }
+        const sourceId = bySource.get(summary.sourceId);
+        const [saved, primary, ...extra] = await Promise.all([
+          old.has(id) ? readSnapshot(language, id, true) : null,
+          sourceId ? corpus.detail(sourceId) : null,
+          ...(extraIds[id] ?? []).map(id => corpus.detail(id)),
+        ]);
+        const reference = primary && {...primary, id, cards: [
+          ...primary.cards.map(card => ({...card, id: id + '-' + card.cardCorpus.card})),
+          ...extra.flatMap(set => set?.cards ?? []),
+        ]};
+        if (primary?.cards?.length === 0) throw new Error('Empty CardCorpus checklist for ' + language + '/' + id);
+        if (old.get(id)?.hasChecklist && !saved?.cards?.length) throw new Error('Saved checklist unavailable for ' + language + '/' + id);
+        const corpusOwned = saved?.corpusOwned ?? !saved;
+        const append = !release && (corpusOwned || language === 'ja' && id === 'PCG3');
+        let detail = saved && reference ? enrichReference(saved, reference, language, append) : saved ?? reference;
+        if (release && (!saved || saved.cards.length < release.cards.length)) detail = mergeSupplement(detail, release);
+        if (detail && primary) detail = {...detail, corpusOwned, name: summary.name, englishName: summary.englishName,
+          releaseDate: summary.releaseDate, sourceId: summary.sourceId, cardCount: {...detail.cardCount, ...summary.cardCount}};
         withReferenceArt += detail?.cards?.filter(card => card.photo?.startsWith('https://img.cardcorpus.com/')).length ?? 0;
         withRarity += detail?.cards?.filter(card => card.rarity).length ?? 0;
         const count = detail?.cards?.length ?? 0;
@@ -340,8 +343,7 @@ async function metadata() {
         if (!count) withoutChecklist.push(id);
         if (Array.isArray(detail?.cards)) {
           const preview = detail.cards.find(card => card.photoThumb || card.photo || card.image?.startsWith('https://assets.tcgdex.net/'));
-          const coverPreview = preview?.photoThumb || preview?.photo || (preview?.image ? preview.image + '/low.webp' : undefined)
-            || (language === 'en' ? englishCoverPreviews.get(id) : undefined);
+          const coverPreview = preview?.photoThumb || preview?.photo || (preview?.image ? preview.image + '/low.webp' : undefined);
           previews.set(id, coverPreview);
           const withMarketProducts = await addMarketProducts(detail);
           snapshots.set(id, {...applyCardCorpusPrices(withMarketProducts, prices), id, coverPreview,
@@ -357,10 +359,10 @@ async function metadata() {
     }
     const published = index.map(set => ({...set,
       ...catalogChecklistStats(set, checks.get(set.id), old.get(set.id)),
-      coverPreview: previews.get(set.id) ?? old.get(set.id)?.coverPreview
-        ?? (language === 'en' ? englishCoverPreviews.get(set.id) : undefined),
+      coverPreview: previews.get(set.id) ?? old.get(set.id)?.coverPreview,
     }));
     await write('/catalog/import', {language, index: published});
+    await archiveRetiredSets(language);
     totalPriceWrites += priceWrites;
     console.log(language + ': ' + index.length + ' sets, ' + written + ' checklists updated, ' + withoutChecklist.length + ' unavailable, '
       + withReferenceArt + ' cards with CardCorpus scans, ' + withRarity + ' with rarity data, ' + priceWrites + ' historical prices inserted or corrected');
@@ -384,26 +386,18 @@ function assetKey(base, suffix) {
 }
 
 async function imageInventory() {
-  const artwork = new Set();
-  const cardsBySet = [];
-  const sampleSets = new Set(['ja:SV2a', 'en:sv03.5', 'en:base1']);
+  const cards = new Set();
   for (const language of languages) {
     const index = await readSnapshot(language);
-    for (const set of index) {
-      artwork.add(assetKey(set.logo, '.webp'));
-      artwork.add(assetKey(set.symbol, '.webp'));
-    }
-    await across(index.filter(set => set.hasChecklist !== false), 6, async ({id, releaseDate = ''}) => {
+    await across(index.filter(set => set.hasChecklist !== false), 6, async ({id}) => {
       const set = await readSnapshot(language, id, true);
-      const name = language + ':' + id;
-      const cards = (set?.cards ?? []).map(card => assetKey(card.image, '/high.webp')).filter(Boolean);
-      if (cards.length) cardsBySet.push({name, releaseDate, cards});
+      for (const card of set?.cards ?? []) {
+        const key = assetKey(card.image, '/high.webp');
+        if (key) cards.add(key);
+      }
     });
   }
-  cardsBySet.sort((a, b) => Number(sampleSets.has(b.name)) - Number(sampleSets.has(a.name))
-    || b.releaseDate.localeCompare(a.releaseDate) || a.name.localeCompare(b.name));
-  artwork.delete('');
-  return {artwork: [...artwork], cards: [...new Set(cardsBySet.flatMap(set => set.cards))]};
+  return cards;
 }
 
 function mediaOrigin() {
@@ -443,7 +437,6 @@ function mediaTotals(stored) {
     bytes: {...bytes, total: Object.values(bytes).reduce((sum, size) => sum + size, 0)}};
 }
 
-const assetHost = 'https://assets.tcgdex.net/';
 const maxImageBytes = 5 * 1024 * 1024;
 const maxUploadBytes = 7 * 1024 * 1024;
 const maxWorkerUploadBytes = 1024 * 1024;
@@ -479,9 +472,7 @@ async function readImage(url, timeout = 18000) {
   }
 }
 
-const readUpstreamImage = key => readImage(assetHost + key.slice(7));
 const previewKey = (key, size) => key.replace(/\/high\.webp$/, '/' + size + '.webp');
-const uploadEntry = (key, bytes) => bytes ? {key, data: bytes.toString('base64')} : {key, missing: true};
 const pendingImage = (key, stored, unavailable) => !stored.has(key) && !unavailable.has(key);
 
 function mediaCoverage(cards, stored, unavailable) {
@@ -490,23 +481,6 @@ function mediaCoverage(cards, stored, unavailable) {
   const queuedPreviews = cards.filter(key => queued(previewKey(key, 'low')) || queued(previewKey(key, 'medium'))).length;
   const queuedCards = cards.filter(key => [key, previewKey(key, 'low'), previewKey(key, 'medium')].some(queued)).length;
   return {cards: cards.length, cardsWithBoth, queuedPreviews, queuedCards, checkedWithoutBoth: cards.length - cardsWithBoth - queuedPreviews};
-}
-
-async function cardImages(key, stored, unavailable, resize, origin) {
-  const needed = path => pendingImage(path, stored, unavailable);
-  const low = previewKey(key, 'low');
-  const medium = previewKey(key, 'medium');
-  const [small, high] = await Promise.all([
-    needed(low) ? readUpstreamImage(low) : undefined,
-    needed(key) ? readUpstreamImage(key) : undefined,
-  ]);
-  const full = high ?? (stored.has(key) && (needed(medium) || needed(low) && !small)
-    ? await readImage(origin + '/media/' + key) ?? await readUpstreamImage(key) : undefined);
-  const files = [];
-  if (needed(key)) files.push(uploadEntry(key, high));
-  if (needed(low)) files.push(uploadEntry(low, small ?? (full && await resize(full, 245))));
-  if (needed(medium)) files.push(uploadEntry(medium, full && await resize(full, 480)));
-  return files;
 }
 
 async function uploadImages(images, origin) {
@@ -581,7 +555,7 @@ async function copyMedia(origin, copyPrevious) {
           const etag = createHash('md5').update(bytes).digest('hex');
           expected.set(key, {size: bytes.length, etag});
           if (photos.get(key)?.etag === etag) return;
-          return {job, entry: {...uploadEntry(key, bytes), md5: etag}};
+          return {job, entry: {key, data: bytes.toString('base64'), md5: etag}};
         } catch (error) {
           failure(job, error);
         }
@@ -627,75 +601,16 @@ async function copyMedia(origin, copyPrevious) {
 
 async function mirrorMedia() {
   const origin = mediaOrigin();
-  if (origin !== backend) {
-    const copyPrevious = process.env.CATALOG_R2_COPY_SOURCE === 'true';
-    await copyMedia(origin, copyPrevious);
-    if (copyPrevious) return;
-  }
-  const limit = Number(process.env.CATALOG_IMAGE_BATCH || 6000);
-  if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('CATALOG_IMAGE_BATCH must be a positive integer');
-  const [{stored, unavailable}, {cards, artwork}, {default: sharp}] = await Promise.all([
-    storedImages(origin), imageInventory(), import('sharp'),
-  ]);
-  const pending = key => pendingImage(key, stored, unavailable);
-  const cardPending = key => [key, previewKey(key, 'low'), previewKey(key, 'medium')].some(pending);
-  const pendingCards = cards.filter(cardPending);
-  const pendingArtwork = artwork.filter(pending);
-  const batch = pendingCards.slice(0, limit);
-  const totals = {saved: 0, missing: 0};
-  const resize = (bytes, width) => sharp(bytes, {limitInputPixels: 12_000_000})
-    .resize({width, withoutEnlargement: true}).webp({quality: 79}).toBuffer();
-  const jobs = [...batch.map(key => ({key, read: () => cardImages(key, stored, unavailable, resize, origin)})),
-    ...pendingArtwork.map(key => ({key, read: async () => [uploadEntry(key, await readUpstreamImage(key))]}))];
-  console.log('R2 inventory at start:', JSON.stringify(mediaTotals(stored)));
-  console.log(cards.length + ' TCGdex card paths, ' + pendingCards.length + ' pending, ' + batch.length + ' in this batch');
-  let count = 0;
-  let retry = [];
-  async function runBatches(input) {
-    await across(group(input, 8), 4, async jobs => {
-      const found = [];
-      await across(jobs, 4, async job => {
-        try {
-          found.push(...await job.read());
-        } catch (error) {
-          retry.push(job);
-          if (retry.length <= 4) console.error(job.key + ': ' + error.message);
-        }
-      });
-      try {
-        await uploadImages(found, origin);
-        for (const {key, missing, data} of found) {
-          if (missing) unavailable.add(key);
-          else stored.set(key, Buffer.byteLength(data, 'base64'));
-          totals[missing ? 'missing' : 'saved']++;
-        }
-      } catch (error) {
-        if (retry.length <= 4) console.error(error.message);
-        retry.push(...jobs.filter(job => !retry.includes(job)));
-      }
-      count++;
-      if (count % 40 === 0) console.log('Batches:', count, 'saved:', totals.saved, 'upstream missing:', totals.missing, 'retry:', retry.length);
-      await pause(300);
-    });
-  }
-  await runBatches(jobs);
-  if (retry.length) {
-    const pendingRetry = retry;
-    retry = [];
-    await pause(10000);
-    await runBatches(pendingRetry);
-  }
-  console.log(JSON.stringify({...totals, ...mediaCoverage(cards, stored, unavailable), retry: retry.length}));
-  console.log('R2 inventory at finish:', JSON.stringify(mediaTotals(stored)));
-  if (retry.length) throw new Error('Remaining images will be retried on the next run');
+  if (origin === backend) throw new Error('Set CATALOG_R2_ORIGIN to sync media to the project bucket');
+  await copyMedia(origin, process.env.CATALOG_R2_COPY_SOURCE === 'true');
 }
 
 async function reportMedia() {
   const origin = mediaOrigin();
   if (origin !== backend && process.env.CATALOG_R2_COPY_SOURCE === 'true') await waitForMediaOrigin(origin);
-  const [{stored, unavailable}, {cards}] = await Promise.all([storedImages(), imageInventory()]);
+  const [{stored, unavailable}, cards] = await Promise.all([storedImages(), imageInventory()]);
   console.log('R2 inventory:', JSON.stringify(mediaTotals(stored)));
-  console.log('Preview coverage:', JSON.stringify(mediaCoverage(cards, stored, unavailable)));
+  console.log('Preview coverage:', JSON.stringify(mediaCoverage([...cards], stored, unavailable)));
 }
 
 if (process.argv[2] === 'metadata') await metadata();

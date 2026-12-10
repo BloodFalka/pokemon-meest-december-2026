@@ -58,7 +58,7 @@ async function imageSamples(url: string, insets: number[], signal: AbortSignal, 
 
 function referenceImage({card}: CardHit) {
   const tcgdex = card.image && card.image + '/low.webp';
-  return card.photoThumb || (tcgdex && catalogMirrorUrls(tcgdex)[0]) || card.photo || tcgdex;
+  return card.photoThumb || (tcgdex && catalogMirrorUrls(tcgdex)[0]) || card.photo;
 }
 
 function cardNumber(number: string) {

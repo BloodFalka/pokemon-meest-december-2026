@@ -11,8 +11,6 @@ on:
       - 'scripts/catalog-card-matching.mjs'
       - 'scripts/catalog-vintage-identities.json'
       - 'scripts/catalog-repairs.mjs'
-      - 'scripts/pocket-reference.mjs'
-      - 'scripts/tcgdex-recover-art.mjs'
       - 'src/data/set-releases.ts'
       - 'src/data/catalog-set-aliases.ts'
       - 'public/photos/**'
@@ -26,7 +24,7 @@ on:
         type: boolean
         default: false
       image_batch:
-        description: Maximum card image paths to process, or 0 to report the inventory
+        description: Use 0 to report R2 inventory only
         type: number
         default: 6000
       rates_only:
@@ -86,11 +84,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
-          cache: npm
-      - run: npm ci
       - run: node scripts/sync-catalog.mjs images
         env:
-          CATALOG_IMAGE_BATCH: ${{ inputs.image_batch || 6000 }}
           CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN || 'https://one-last-dep-media.poki-collector.workers.dev' }}
 
   media-migration:

@@ -9,8 +9,30 @@ export const referenceAliases = {
     '2021swsh': 'M21',
     '2022swsh': 'M22',
     '2023sv': 'M23',
+    '30th': '30C',
     '30th-c': '30C',
     bwp: 'PR-BLW',
+    ex1: 'RS',
+    ex2: 'SS',
+    ex3: 'DR',
+    ex4: 'MA',
+    ex5: 'HL',
+    ex6: 'RG',
+    ex7: 'TRR',
+    ex8: 'DX',
+    ex9: 'EM',
+    ex10: 'UF',
+    ex11: 'DS',
+    ex12: 'LM',
+    ex13: 'HP',
+    ex14: 'CG',
+    ex15: 'DF',
+    ex16: 'PK',
+    fut2020: 'FUT20',
+    g1: 'GEN',
+    me01: 'MEG',
+    'swsh10.5': 'PGO',
+    xy1: 'XY',
     exu: 'UF',
     mee: 'MEE',
     mep: 'MEP',
@@ -45,6 +67,9 @@ export const referenceAliases = {
     'csm2.5': 'CSM2.5C',
   },
 };
+
+// These older English checklists show a named subset of the CardCorpus release.
+export const referenceSubsets = {en: new Set(['exu', '30th-c'])};
 
 // The second set of Mega Evolution Energies is filed under 30th Celebration
 // in CardCorpus while retaining its MEE card numbers.

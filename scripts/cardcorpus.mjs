@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 const corpus = 'https://pokemon.cardcorpus.com/v1/';
 const headers = {'user-agent': 'PokiCollectorCatalogMirror/1.0 (+https://bloodfalka.github.io/pokemon-meest-december-2026/)'};
 const safeId = /^[\da-z][\da-z_+.-]{0,63}$/i;
@@ -107,11 +109,13 @@ export async function cardCorpusCatalog(load, catalog) {
   const common = set => {
     const slug = set.id?.startsWith(catalog + '/') ? set.id.slice(catalog.length + 1) : undefined;
     if (!slug || !/^[a-z\d][a-z\d-]{0,159}$/i.test(slug)) throw new Error('Invalid ' + catalog + ' set identifier');
-    const id = set.code && codeCount.get(set.code.toUpperCase()) === 1 ? set.code : slug;
+    const compactSlug = slug.length <= 64 ? slug
+      : slug.slice(0, 53).replace(/-+$/, '') + '-' + createHash('sha256').update(slug).digest('hex').slice(0, 10);
+    const id = set.code && safeId.test(set.code) && codeCount.get(set.code.toUpperCase()) === 1 ? set.code : compactSlug;
     return {
       id, name: set.name, englishName: set.englishName, sourceId: set.id,
       releaseDate: set.released?.date,
-      cardCount: {total: set.cardCount},
+      cardCount: {total: set.cardCount, official: set.printedTotal},
       logo: picture(set.logo, 480), symbol: picture(set.symbol, 240),
     };
   };
