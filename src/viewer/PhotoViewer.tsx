@@ -29,6 +29,10 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const form = useRef<HTMLFormElement>(null);
   const [state, setState] = useState(initial);
   const [review, setReview] = useState<PhotoReview>();
+  const [comparing, setComparing] = useState(false);
+  const [zoom, setZoom] = useState<{src: string; label: string}>();
+  const [enlarged, setEnlarged] = useState(false);
+  const zoomDialog = useRef<HTMLDialogElement>(null);
   const reviewAction = useRef<(() => void) | undefined>(undefined);
   const sync = useModalScroll();
 
@@ -53,6 +57,16 @@ export function PhotoViewer({children}: {children: ReactNode}) {
     motionRef.current.open(request);
   }, []);
 
+  useLayoutEffect(() => {
+    if (zoom && !zoomDialog.current?.open) zoomDialog.current?.showModal();
+  }, [zoom]);
+
+  function inspect(src: string, label: string) {
+    if (!src) return;
+    setEnlarged(false);
+    setZoom({src, label});
+  }
+
   function finishReview(action: () => void) {
     if (reviewAction.current) return;
     reviewAction.current = action;
@@ -63,6 +77,8 @@ export function PhotoViewer({children}: {children: ReactNode}) {
     const action = reviewAction.current;
     reviewAction.current = undefined;
     setReview(undefined);
+    setComparing(false);
+    zoomDialog.current?.close();
     action?.();
   }
   const {label, labelLanguage, originalName, card, face, photoState, position, rarity, variant, variants, wish, defaultVariant} = state;
@@ -70,54 +86,91 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const showAllScanVariants = review?.showAll;
   const scanVariantLabel = review ? variant?.label : undefined;
   const {skip, search} = review ?? {};
+  const match = review?.matches[position?.index ?? 0];
   return (
     <openContext.Provider value={open}>
       {children}
-      <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption" onClose={closeReview}>
-        {review && <div className="scan-modal-reference">
-          <img src={review.photo} alt="Вирізка з твого фото" />
-          <div><strong>{review.progress}</strong><span>{review.labels[state.position?.index ?? 0]}</span>
-            {showAllScanVariants && <button type="button" className="scan-show-all" onClick={() => finishReview(showAllScanVariants)}>Усі варіанти</button>}</div>
-        </div>}
+      <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption" data-scan-comparing={comparing || undefined}
+        onClose={closeReview} onKeyDownCapture={event => {
+          if (comparing && event.key === 'Escape') {
+            event.preventDefault();
+            setComparing(false);
+          }
+        }}>
         <div className="photo-header">
           <div className="photo-heading">
+            {review && <p className="scan-compare-progress">{review.progress}</p>}
             <div className="photo-title">
               <h2 id="photo-caption" lang={labelLanguage}>{label.replace(/^(Зображення карти |Фото (лота )?Mercari [—–-] )/u, '')}</h2>
               {rarity && <RarityBadge rarity={rarity} />}
             </div>
-            {originalName && <p className="photo-translated" lang={originalName.language}>{originalName.text}</p>}
+            {!comparing && originalName && <p className="photo-translated" lang={originalName.language}>{originalName.text}</p>}
           </div>
           <div className="photo-header-actions">
             {!review && wish && <WishButton card={wish} />}
+            {review && <button type="button" className="scan-compare-toggle" aria-expanded={comparing} aria-controls="scan-comparison"
+              onClick={() => setComparing(value => !value)}>
+              {!comparing && <img src={review.photo} alt="" />}
+              {comparing ? 'До карти' : 'Порівняти'}
+            </button>}
             <form ref={form} method="dialog"><button className="close-photo" aria-label="Закрити фото" autoFocus>×</button></form>
           </div>
         </div>
-        <div ref={stage} className="photo-stage" aria-busy={loading}>
-          <div ref={neighbor} className="photo-neighbor" hidden aria-hidden="true">
-            <div className="photo-turn photo-neighbor-turn">
-              <div className="photo-face photo-face-back">
-                <img ref={neighborBack} alt="" draggable={false} width="400" height="559" />
+        <div className="scan-comparison" id="scan-comparison">
+          {review && comparing && <div className="scan-compare-pane">
+            <div className="scan-compare-heading">
+              <strong>Твоє фото</strong>
+              <button type="button" className="scan-zoom-button" aria-label="Збільшити твоє фото"
+                onClick={() => inspect(review.photo, 'Твоє фото')}><ZoomIcon /></button>
+            </div>
+            <div className="scan-compare-source"><img src={review.photo} alt="Карта на твоєму фото" draggable={false} /></div>
+          </div>}
+          <div className="scan-compare-match">
+            {comparing && <div className="scan-compare-heading">
+              <strong>Каталог</strong>
+              <button type="button" className="scan-zoom-button" aria-label="Збільшити збіг" disabled={photoState !== 'ready'}
+                onClick={() => inspect(image.current?.currentSrc || image.current?.src || '', label)}><ZoomIcon /></button>
+            </div>}
+            <div ref={stage} className="photo-stage" aria-busy={loading}>
+              <div ref={neighbor} className="photo-neighbor" hidden aria-hidden="true">
+                <div className="photo-turn photo-neighbor-turn">
+                  <div className="photo-face photo-face-back">
+                    <img ref={neighborBack} alt="" draggable={false} width="400" height="559" />
+                  </div>
+                  <div className="photo-face photo-face-front">
+                    <img ref={neighborImage} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer" />
+                  </div>
+                </div>
               </div>
-              <div className="photo-face photo-face-front">
-                <img ref={neighborImage} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer" />
+              <div ref={frame} className="photo-frame" tabIndex={card && !review ? 0 : -1} role={card && !review ? 'button' : undefined}
+                aria-label={card && !review ? 'Перевернути карту' : undefined}
+                aria-pressed={card && !review ? face === 'back' : undefined} aria-disabled={card && !review ? photoState !== 'ready' : undefined}>
+                <div ref={surface} className="photo-surface">
+                  <div ref={turn} className="photo-turn">
+                    <div className="photo-face photo-face-back" aria-hidden="true">
+                      <img ref={backImage} alt="" draggable={false} width="400" height="559" />
+                    </div>
+                    <div className="photo-face photo-face-front">
+                      <img ref={preview} className="photo-preview" alt="" aria-hidden="true" draggable={false} />
+                      <img ref={image} id="large-photo" alt={label} decoding="async" fetchPriority="high" draggable={false} referrerPolicy="no-referrer" aria-hidden={card && face === 'back' || undefined} />
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-          <div ref={frame} className="photo-frame" tabIndex={card ? 0 : -1} role={card ? 'button' : undefined}
-            aria-label={card ? 'Перевернути карту' : undefined}
-            aria-pressed={card ? face === 'back' : undefined} aria-disabled={card ? photoState !== 'ready' : undefined}>
-            <div ref={surface} className="photo-surface">
-              <div ref={turn} className="photo-turn">
-                <div className="photo-face photo-face-back" aria-hidden="true">
-                  <img ref={backImage} alt="" draggable={false} width="400" height="559" />
-                </div>
-                <div className="photo-face photo-face-front">
-                  <img ref={preview} className="photo-preview" alt="" aria-hidden="true" draggable={false} />
-                  <img ref={image} id="large-photo" alt={label} decoding="async" fetchPriority="high" draggable={false} referrerPolicy="no-referrer" aria-hidden={card && face === 'back' || undefined} />
-                </div>
-              </div>
-            </div>
-          </div>
+          {comparing && review && match && <div className="scan-compare-details">
+            <table aria-label="Дані з фото і каталогу">
+              <colgroup><col /><col /><col /></colgroup>
+              <thead className="visually-hidden"><tr><td /><th scope="col">Твоє фото</th><th scope="col">Збіг у каталозі</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Номер</th><td>{review.sourceDetails.number || '—'}</td><td>{match.number || '—'}</td></tr>
+                <tr><th scope="row">Сет</th><td>{review.sourceDetails.set || '—'}</td><td>{match.set || '—'}</td></tr>
+                <tr><th scope="row">Мова</th><td>{review.sourceDetails.language || '—'}</td><td>{match.language || '—'}</td></tr>
+              </tbody>
+            </table>
+            {match.difference && <p className="scan-compare-difference" role="status">{match.difference}</p>}
+          </div>}
         </div>
         <div className="photo-toolbar">
           {!review && wish && <div className="photo-collector"><span>У колекції</span><CollectorQuantity card={wish} /><CollectorNotice /></div>}
@@ -137,6 +190,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           </div>}
           {scanVariantLabel && (!position || position.length === 1) &&
             <div className="scan-gallery-position" role="status"><small>Варіант карти</small><strong className="scan-variant-value">{scanVariantLabel}</strong></div>}
+          {showAllScanVariants && <button type="button" className="scan-show-all" onClick={() => finishReview(showAllScanVariants)}>Усі варіанти</button>}
           {review && variant && <VariantPrices variant={variant} />}
           <p id="photo-status" role="status" className={loading && card ? 'visually-hidden' : undefined}>
             {loading ? 'Завантажую фото…' : photoState === 'failed' ? 'Не вдалося завантажити фото.' : ''}
@@ -150,6 +204,24 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           </button>
         </div>}
       </dialog>
+      <dialog ref={zoomDialog} className="scan-image-detail" aria-labelledby="scan-image-detail-title" onClose={() => setZoom(undefined)}>
+        {zoom && <>
+          <header>
+            <h2 id="scan-image-detail-title">{zoom.label}</h2>
+            <button type="button" className="scan-zoom-button" onClick={() => setEnlarged(value => !value)} aria-pressed={enlarged}>
+              {enlarged ? 'Зменшити' : 'Збільшити'}
+            </button>
+            <form method="dialog"><button className="scan-zoom-button" aria-label="Повернутися до порівняння" autoFocus>×</button></form>
+          </header>
+          <div className="scan-image-detail-scroll" data-enlarged={enlarged}><img src={zoom.src} alt={zoom.label} draggable={false} /></div>
+        </>}
+      </dialog>
     </openContext.Provider>
   );
+}
+
+function ZoomIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+    <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5M8 10.5h5m-2.5-2.5v5" />
+  </svg>;
 }

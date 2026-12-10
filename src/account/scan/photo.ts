@@ -119,10 +119,11 @@ function liftScanShadows(context: CanvasRenderingContext2D, width: number, photo
 
 function encodeScanPhoto(image: HTMLImageElement | HTMLCanvasElement, box: ScanBox, mode: string) {
   const overview = mode === 'overview';
+  const thumbnail = mode === 'thumbnail';
   const magnify = mode === 'read';
-  const maxSide = overview ? 2450 : 880;
+  const maxSide = overview ? 2450 : thumbnail ? 144 : 880;
   const limit = overview ? 890_000 : 248_000;
-  const margin = overview ? 0 : magnify ? .015 : .03;
+  const margin = overview || thumbnail ? 0 : magnify ? .015 : .03;
   const marginX = (box.right - box.left) * margin;
   const marginY = (box.bottom - box.top) * margin;
   const sourceWidth = image instanceof HTMLImageElement ? image.naturalWidth : image.width;

@@ -41,10 +41,17 @@ export function wishForVariant(item: GalleryPhoto, variant?: CardVariant): WishC
     variant: {id: variant.id, label: variant.label}, thumbnail: firstPhotoThumbnail(imagesForVariant(item, variant))};
 }
 
+export interface ScanPhotoDetails {
+  number?: string;
+  set?: string;
+  language?: string;
+}
+
 export interface PhotoReview {
   photo: string;
   progress: string;
-  labels: string[];
+  sourceDetails: ScanPhotoDetails;
+  matches: (ScanPhotoDetails & {difference?: string})[];
   choose: (index: number) => void;
   skip?: () => void;
   search?: () => void;

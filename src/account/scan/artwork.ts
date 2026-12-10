@@ -75,6 +75,23 @@ function printedNumber({card, set}: ScanCandidate) {
   return cardNumber(card.printedNumber ?? (local && set.official ? local + '/' + set.official : ''));
 }
 
+export function scanSourceNumber(result?: ScanResult) {
+  if (!result) return '';
+  const number = cardNumber(result.number);
+  const matchingPrint = number && result.candidates.find(hit => printedNumber(hit) === number);
+  return (matchingPrint && matchingPrint.card.printedNumber) || result.number;
+}
+
+export function scanPrintDifference(result: ScanResult | undefined, hit: ScanCandidate) {
+  if (!result) return;
+  const number = cardNumber(result.number);
+  const printed = printedNumber(hit);
+  if (number && printed && number !== printed && number !== printed.split('/')[0]) return 'Зчитаний номер відрізняється від збігу';
+  if (result.language && result.language !== hit.set.lang) return 'Різні мови карти';
+  if (result.setCode && normalizeSearch(hit.set.id) !== result.setCode
+    && result.candidates.some(({set}) => normalizeSearch(set.id) === result.setCode)) return 'Зчитано інший код сету';
+}
+
 export function hasExactScanPrint(result: ScanResult) {
   if (result.printMatch) return true;
   const [hit] = result.candidates;

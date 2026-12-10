@@ -47,6 +47,7 @@ export function connectPhotoMotion(
   const dismissDistance = 72;
   const clamp = (value: number) => Math.max(-1, Math.min(1, value));
   const isCard = () => dialog.classList.contains("is-card");
+  const isScanReview = () => dialog.classList.contains("is-scan-review");
   const motionAllowed = () => dialog.open && isCard() && !reducedMotion.matches;
   const canTilt = () => motionAllowed() && !flight && !faceTurn && !awaitingReveal && !carousel.active && !closing;
 
@@ -194,7 +195,7 @@ export function connectPhotoMotion(
 
   function closePhoto() {
     if (!dialog.open || closing) return;
-    if (!motionAllowed() || dialog.classList.contains("is-scan-review")) {
+    if (!motionAllowed() || isScanReview()) {
       closeDialog();
       return;
     }
@@ -430,7 +431,7 @@ export function connectPhotoMotion(
     }
     const drag = backdropTouch;
     backdropTouch = null;
-    if (!finishDrag(drag, dx, dy, true) && vertical >= dismissDistance && vertical > horizontal * 1.4) closePhoto();
+    if (!finishDrag(drag, dx, dy, true) && !isScanReview() && vertical >= dismissDistance && vertical > horizontal * 1.4) closePhoto();
   }
 
   function cancelBackdropTouch() {
@@ -456,7 +457,8 @@ export function connectPhotoMotion(
     if (!event.repeat) navigate(event.key === 'ArrowLeft' ? -1 : 1);
   });
   dialog.addEventListener('wheel', event => {
-    if (!gallery || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement) return;
+    if (!gallery || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement
+      || isScanReview() && Math.abs(event.deltaY) >= Math.abs(event.deltaX)) return;
     event.preventDefault();
     window.clearTimeout(navTimer);
     navTimer = window.setTimeout(resetWheel, 150);
@@ -469,7 +471,7 @@ export function connectPhotoMotion(
     navigate(wheelDistance > 0 ? 1 : -1);
   }, {passive: false, signal: listeners.signal});
   listen(dialog, "click",(event)=>{
-    if (!ignoreBackdropClick && (event.target === dialog || event.target === stage)) closePhoto();
+    if (!isScanReview() && !ignoreBackdropClick && (event.target === dialog || event.target === stage)) closePhoto();
   });
   listen(form, "submit",(event)=>{
     event.preventDefault();
@@ -553,7 +555,8 @@ export function connectPhotoMotion(
   }
 
   function flipCard() {
-    if (!dialog.open || !isCard() || flight || carousel.active || closing || photoState !== "ready") return;
+    if (!dialog.open || !isCard() || flight || carousel.active || closing || photoState !== "ready"
+      || isScanReview()) return;
     const face = photoFace === 'front' ? 'back' : 'front';
     const start = turnAngle();
     const end = face === 'front' ? 180 : start >= 180 ? 360 : 0;
@@ -787,7 +790,7 @@ export function connectPhotoMotion(
     gallery = requestGallery && {...requestGallery};
     if (card) backImage.src = gallery?.items[gallery.index]?.back ?? back ?? cardBackUrl();
     else backImage.removeAttribute('src');
-    const hasThumbPreview = card && loadThumbPreview(thumbnail);
+    const hasThumbPreview = card && !review && loadThumbPreview(thumbnail);
     const startsFront = Boolean(gallery && (hasThumbPreview || review));
     centerViewer();
     awaitingReveal = card && !startsFront;

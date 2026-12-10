@@ -12,9 +12,11 @@ export function ScanDialog({children}: {children: ReactNode}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const requested = useRef(new URLSearchParams(location.search).get('scan') === '1');
   const [showing, setShowing] = useState(false);
+  const [opened, setOpened] = useState(false);
 
   const open = useCallback(() => {
     if (status !== 'ready') return false;
+    setOpened(true);
     setShowing(true);
     return true;
   }, [status]);
@@ -45,7 +47,7 @@ export function ScanDialog({children}: {children: ReactNode}) {
         const {left, right, top, bottom} = event.currentTarget.getBoundingClientRect();
         if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) event.currentTarget.close();
       }}>
-      {showing && status === 'ready' && <Suspense fallback={
+      {opened && status === 'ready' && <Suspense fallback={
         <section className="collection-scanner">
           <header className="scan-header">
             <h2 id="collection-scan-title">Додати з фото</h2>
