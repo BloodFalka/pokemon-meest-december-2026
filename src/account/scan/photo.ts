@@ -15,7 +15,11 @@ export interface ScanResult {
   exact: boolean;
   subject?: string;
   artworkMatch?: boolean;
-  candidates: CardHit[];
+  candidates: ScanCandidate[];
+}
+
+export interface ScanCandidate extends CardHit {
+  matchingVariantIds?: string[];
 }
 
 export interface ScanSelection {

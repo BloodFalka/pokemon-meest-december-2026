@@ -245,7 +245,7 @@
   min-width: 0;
   min-height: 0;
   padding: 0;
-  border: 1.5px solid var(--scan-frame);
+  border: 2.5px solid var(--scan-frame);
   border-radius: clamp(3px, 1vw, 7px);
   background: none;
   box-shadow: 0 0 0 1px #13101bd4, inset 0 0 0 1px #13101b6b;
@@ -290,7 +290,7 @@
   line-height: 1;
   text-shadow: 0 0 4px #29191b, 0 1px 3px #29191b;
 }
-.scan-mark { border: 2px dashed var(--scan-glint); background: #ffd96a18; }
+.scan-mark { border: 3px dashed var(--scan-glint); background: #ffd96a18; }
 .scan-draw-note { margin: 0; padding: 8px 10px; border-radius: 8px; color: var(--ink); background: var(--accent-soft); font-size: .84rem; }
 .scan-beam {
   position: absolute;
@@ -427,6 +427,16 @@
 }
 .scan-modal-reference img { width: 39px; height: 50px; object-fit: contain; border-radius: 6px; }
 .scan-modal-reference span { display: block; font-size: .8rem; overflow-wrap: anywhere; }
+.scan-show-all {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--photo-focus);
+  font-size: .8rem;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
 .scan-modal-actions { justify-content: center; flex-wrap: wrap; margin-top: 4px; }
 .scan-modal-actions .scan-primary { min-height: 44px; }
 .scan-modal-actions .scan-secondary { background: var(--photo-control); border-color: var(--photo-line); color: var(--on-photo); }

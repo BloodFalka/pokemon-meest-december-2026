@@ -1,6 +1,6 @@
 import type { CardHit } from '../../cards/catalog';
 import { catalogMirrorUrls } from '../../data/service';
-import type { ScanResult } from './photo';
+import type { ScanCandidate, ScanResult } from './photo';
 import { compareScanArtwork } from '../store';
 
 const width = 12;
@@ -65,6 +65,10 @@ function cardNumber(number: string) {
   return number.toLowerCase().replace(/(^|\/)([a-z]*)0+(?=\d)/gu, '$1$2');
 }
 
+function ambiguousFinish({matchingVariantIds, card}: ScanCandidate) {
+  return (matchingVariantIds?.length ?? card.variants?.length ?? 0) > 1;
+}
+
 export async function rankScanArtwork(result: ScanResult, photo: string, readingPhoto: string, signal: AbortSignal): Promise<ScanResult> {
   if (result.exact || !result.candidates.length || signal.aborted) return result;
   const {pixels: source} = await imageSamples(photo, [0, .06, .12], signal);
@@ -82,7 +86,7 @@ export async function rankScanArtwork(result: ScanResult, photo: string, reading
   if (signal.aborted) return result;
   const chosen = comparison && shortlist[comparison.index];
   if (chosen) {
-    const exact = Boolean(result.language && chosen.hit.set.lang === result.language && (chosen.hit.card.variants?.length ?? 0) <= 1);
+    const exact = Boolean(result.language && chosen.hit.set.lang === result.language && !ambiguousFinish(chosen.hit));
     return {...result, exact, artworkMatch: exact,
       candidates: [chosen.hit, ...scored.filter(record => record !== chosen).map(record => record.hit)]};
   }
@@ -90,11 +94,10 @@ export async function rankScanArtwork(result: ScanResult, photo: string, reading
   if (comparison || !runnerUp || !Number.isFinite(best.score)) return {...result, candidates: scored.map(({hit}) => hit)};
   const {card, set} = best.hit;
   const matchesLanguage = Boolean(result.language && result.language === set.lang);
-  const ambiguousFinish = (card.variants?.length ?? 0) > 1;
   const number = cardNumber(card.printedNumber ?? card.localId ?? '');
   const agrees = !result.number || number === result.number || number.split('/')[0] === result.number;
   const matchingSet = !result.setCode || set.id.toLowerCase() === result.setCode;
-  const exact = matchesLanguage && !ambiguousFinish && agrees && matchingSet && best.score <= 29
+  const exact = matchesLanguage && !ambiguousFinish(best.hit) && agrees && matchingSet && best.score <= 29
     && Number.isFinite(runnerUp.score) && runnerUp.score - best.score >= 7;
   return {...result, exact, artworkMatch: exact, candidates: scored.map(({hit}) => hit)};
 }

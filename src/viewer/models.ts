@@ -48,6 +48,7 @@ export interface PhotoReview {
   choose: (index: number) => void;
   skip: () => void;
   search: () => void;
+  showAll?: () => void;
 }
 
 export interface PhotoRequest extends GalleryPhoto {

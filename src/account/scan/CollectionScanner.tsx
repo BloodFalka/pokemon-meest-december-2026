@@ -3,13 +3,13 @@ import type { ChangeEvent, FormEvent, PointerEvent } from 'react';
 import { loadCards } from '../../cards/catalog';
 import type { CardHit } from '../../cards/catalog';
 import { cardCount, publicAsset } from '../../data/format';
-import { imagesForVariant, selectedCardVariant } from '../../data/cardVariants';
+import { selectedCardVariant } from '../../data/cardVariants';
 import { setCardPhoto } from '../../sets/SetCards';
 import { editionCodes } from '../../sets/models';
 import { useOpenPhoto } from '../../viewer/PhotoViewer';
 import { detectScanCards, readScanCards, saveScanCards, scanSaveRejected } from '../store';
 import { decodeScanPhoto, findScanGrid, fitScanFrames, maxScanCards, scanPhotoJpeg, scanReadSize } from './photo';
-import type { ScanBox, ScanResult, ScanSelection } from './photo';
+import type { ScanBox, ScanCandidate, ScanResult, ScanSelection } from './photo';
 import { rankScanArtwork } from './artwork';
 
 interface Entry {
@@ -47,7 +47,7 @@ function selection({card, set}: CardHit, variantId?: string): ScanSelection {
 function applyResult(entry: Entry, result: ScanResult): Entry {
   const best = result.candidates[0];
   return {...entry, result, skipped: false, failed: false, selected: result.exact && best
-    ? selection(best, selectedCardVariant({photos: [], ...best.card})?.id) : undefined};
+    ? selection(best, best.matchingVariantIds?.[0] ?? selectedCardVariant({photos: [], ...best.card})?.id) : undefined};
 }
 
 function scanEntry(image: HTMLImageElement, box: ScanBox, position = box): Entry {
@@ -280,7 +280,7 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
     return {left: Math.min(start.x, x), right: Math.max(start.x, x), top: Math.min(start.y, y), bottom: Math.max(start.y, y)};
   }
 
-  function review(index: number, queue: number[] = [], candidates?: CardHit[]) {
+  function review(index: number, queue: number[] = [], candidates?: ScanCandidate[], allVariants = false) {
     if (!draft) return;
     const entry = draft.entries[index];
     const hits = candidates ?? (entry.selected ? entry.result?.candidates : entry.result?.candidates.slice(0, 3)) ?? [];
@@ -291,19 +291,26 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
       return;
     }
     setManual(undefined);
-    const options = hits.flatMap(hit => {
+    const isSelected = (item: ScanSelection) => item.lang === entry.selected?.lang && item.setId === entry.selected.setId
+      && item.cardId === entry.selected.cardId && item.variantId === entry.selected.variantId;
+    const fullOptions = hits.flatMap(hit => {
       const item = setCardPhoto({card: hit.card}, hit.set);
       const meta = [hit.set.name, hit.set.id.toUpperCase(), editionCodes[hit.set.lang]].filter(Boolean).join(' · ');
       const variants = item.variants?.length ? item.variants : [undefined];
-      return variants.map(variant => ({
-        photo: {...item, variants: variant ? [variant] : undefined, defaultVariant: variant?.id,
-          photos: imagesForVariant(item, variant)},
-        selection: selection(hit, variant?.id),
-        meta: [meta, variant?.label].filter(Boolean).join(' · '),
-      }));
+      return variants.map(variant => {
+        const picked = selection(hit, variant?.id);
+        return {
+          photo: {...item, variants: variant ? [variant] : undefined, defaultVariant: variant?.id,
+            photos: variant?.photo ? [variant.photo] : item.photos},
+          selection: picked,
+          meta: [meta, variant?.label].filter(Boolean).join(' · '),
+          matches: !variant || !hit.matchingVariantIds || hit.matchingVariantIds.includes(variant.id) || isSelected(picked),
+        };
+      });
     });
-    const initial = Math.max(0, options.findIndex(({selection: item}) => entry.selected && item.lang === entry.selected.lang
-      && item.setId === entry.selected.setId && item.cardId === entry.selected.cardId && item.variantId === entry.selected.variantId));
+    const narrowed = fullOptions.filter(option => option.matches);
+    const options = allVariants || narrowed.length === 0 ? fullOptions : narrowed;
+    const initial = Math.max(0, options.findIndex(option => isSelected(option.selection)));
     const advance = (selected?: ScanSelection) => {
       updateEntries(draft.id, index, current => ({...current, selected, skipped: !selected,
         result: candidates ? {...current.result, candidates, exact: false, language: '', setCode: '', number: '', name: ''} : current.result}), 1);
@@ -313,6 +320,7 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
     open({...first, card: true, thumbnail: anchor, input: 'keyboard', gallery: {items: options.map(({photo}) => photo), index: initial},
       review: {photo: entry.crop, progress: 'Карта ' + (index + 1) + ' з ' + draft.entries.length, labels: options.map(option => option.meta),
         choose: chosen => advance(options[chosen]?.selection), skip: () => advance(),
+        showAll: options.length < fullOptions.length ? () => requestAnimationFrame(() => review(index, queue, candidates, true)) : undefined,
         search: () => setManual({index, queue, query: entry.result?.number || entry.result?.name || ''})}});
   }
 

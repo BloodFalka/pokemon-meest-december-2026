@@ -67,13 +67,15 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   }
   const {label, labelLanguage, originalName, card, face, photoState, position, rarity, variant, variants, wish, defaultVariant} = state;
   const loading = photoState === 'loading';
+  const showAllScanVariants = review?.showAll;
   return (
     <openContext.Provider value={open}>
       {children}
       <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption" onClose={closeReview}>
         {review && <div className="scan-modal-reference">
           <img src={review.photo} alt="Вирізка з твого фото" />
-          <div><strong>{review.progress}</strong><span>{review.labels[state.position?.index ?? 0]}</span></div>
+          <div><strong>{review.progress}</strong><span>{review.labels[state.position?.index ?? 0]}</span>
+            {showAllScanVariants && <button type="button" className="scan-show-all" onClick={() => finishReview(showAllScanVariants)}>Усі варіанти</button>}</div>
         </div>}
         <div className="photo-header">
           <div className="photo-heading">
