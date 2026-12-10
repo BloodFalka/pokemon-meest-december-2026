@@ -1,5 +1,6 @@
 .scan-dialog {
   --scan-frame: #ffe052;
+  --scan-confirmed-frame: #62d998;
   --scan-glint: #fff2ad;
   --scan-frame-ink: #302110;
   --scan-panel: #ffefbb;
@@ -23,6 +24,7 @@
 
 :root[data-theme="umbreon"] .scan-dialog {
   --scan-frame: #f2c65e;
+  --scan-confirmed-frame: #68e4ad;
   --scan-glint: #fff1ba;
   --scan-frame-ink: #281b33;
   --scan-panel: #21182e;
@@ -253,15 +255,21 @@
   cursor: pointer;
 }
 .scan-box[data-state="review"] { border-style: dashed; }
+.scan-box[data-state="selected"] {
+  --scan-frame: var(--scan-confirmed-frame);
+  --scan-frame-ink: #12291f;
+  --scan-hover-frame: var(--scan-frame);
+}
 .scan-box[data-state="skipped"] { border-color: #d4c5c5; opacity: .55; }
 .scan-box[data-state="reading"] { border-color: var(--scan-glint); }
 .scan-box:not(:disabled):is(:hover, :focus-visible) {
   z-index: 1;
-  border-color: #fff6d2;
+  border-color: var(--scan-hover-frame, #fff6d2);
   outline: 2px solid var(--scan-frame);
   outline-offset: 1px;
 }
 .scan-box[data-editing="true"] { opacity: .28; }
+.collection-scanner .scan-box[data-state="selected"]:disabled:not([data-editing="true"]) { opacity: 1; }
 .scan-box:disabled, .scan-mark { pointer-events: none; }
 .scan-box > span {
   position: absolute;

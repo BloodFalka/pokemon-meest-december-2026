@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, PointerEvent } from 'react';
 import { loadCards } from '../../cards/catalog';
 import type { CardHit } from '../../cards/catalog';
-import { cardCount, publicAsset } from '../../data/format';
+import { cardCount, normalizeSearch, publicAsset } from '../../data/format';
 import { selectedCardVariant } from '../../data/cardVariants';
 import { setCardPhoto } from '../../sets/SetCards';
 import { editionCodes } from '../../sets/models';
 import { useOpenPhoto } from '../../viewer/PhotoViewer';
 import { detectScanCards, readScanCards, saveScanCards, scanSaveRejected } from '../store';
-import { decodeScanPhoto, findScanGrid, fitScanFrames, maxScanCards, scanPhotoJpeg, scanPositionPhoto, scanReadSize } from './photo';
+import { decodeScanPhoto, findScanGrid, fitScanFrames, maxScanCards, scanPhotoJpeg, scanPositionPhoto, scanReadingPhoto, scanReadSize } from './photo';
 import type { ScanBox, ScanCandidate, ScanResult, ScanSelection } from './photo';
 import { rankScanArtwork } from './artwork';
 import { findCardEdges, scanIntersection, scanReadingOrder } from './cardEdges';
@@ -17,6 +17,7 @@ interface Entry {
   box: ScanBox;
   crop: string;
   readingPhoto: string;
+  dark: boolean;
   result?: ScanResult;
   selected?: ScanSelection;
   skipped?: boolean;
@@ -52,7 +53,8 @@ function applyResult(entry: Entry, result: ScanResult): Entry {
 }
 
 function scanEntry(image: HTMLImageElement, box: ScanBox, position = box): Entry {
-  return {box: position, crop: scanPhotoJpeg(image, box), readingPhoto: scanPhotoJpeg(image, box, 'read')};
+  const {jpeg, dark} = scanReadingPhoto(image, box);
+  return {box: position, crop: scanPhotoJpeg(image, box), readingPhoto: jpeg, dark};
 }
 
 function boxArea(box: ScanBox) {
@@ -67,7 +69,23 @@ function similarRegion(a: ScanBox, b: ScanBox) {
 async function requestPositions(image: HTMLImageElement, signal: AbortSignal, review: boolean, tile?: ScanBox) {
   const {jpeg, restore} = scanPositionPhoto(image, tile);
   const {boxes, card} = await detectScanCards(jpeg, signal, review);
-  const positions = boxes.map(restore).filter(box => box.right - box.left >= 20 && box.bottom - box.top >= 20);
+  const restored = boxes.map(restore).filter(box => box.right - box.left >= 20 && box.bottom - box.top >= 20);
+  const ratio = image.naturalWidth / image.naturalHeight;
+  const widths = restored.filter(box => box.left > 12 && box.right < 988)
+    .map(box => box.right - box.left).sort((a, b) => a - b);
+  const heights = restored.filter(box => box.top > 12 && box.bottom < 988)
+    .map(box => box.bottom - box.top).sort((a, b) => a - b);
+  const width = widths[Math.floor(widths.length / 2)] ?? 0;
+  const height = heights[Math.floor(heights.length / 2)] ?? 0;
+  const positions = restored.filter(box => {
+    const edgeX = box.left <= 12 || box.right >= 988;
+    const edgeY = box.top <= 12 || box.bottom >= 988;
+    const w = box.right - box.left;
+    const h = box.bottom - box.top;
+    if (edgeX && (w < width * .55 || ratio * w / h < .47)) return false;
+    if (edgeY && (h < height * .55 || ratio * w / h > 1.22)) return false;
+    return true;
+  });
   return {boxes: positions, card: positions.length === 1 ? card : null};
 }
 
@@ -109,15 +127,56 @@ async function refineAlbum(image: HTMLImageElement, boxes: ScanBox[], signal: Ab
   return scanReadingOrder(refined).flat();
 }
 
-function alignWithEdges(boxes: ScanBox[], fitted: ScanBox[], edges: ScanBox[]) {
+function alignWithEdges(boxes: ScanBox[], fitted: ScanBox[], edges: ScanBox[], portrait: boolean) {
   const used = new Set<ScanBox>();
-  return boxes.map((box, index) => {
+  const anchors = boxes.map(box => {
     const candidate = edges.filter(edge => !used.has(edge) && similarRegion(edge, box) >= .29)
       .sort((a, b) => similarRegion(b, box) - similarRegion(a, box))[0];
-    if (!candidate) return fitted[index];
-    used.add(candidate);
+    if (candidate) used.add(candidate);
     return candidate;
   });
+  const frames = anchors.map((anchor, index) => anchor ?? fitted[index]);
+  if (!portrait || boxes.length !== 4 || used.size < 2) return frames;
+  const rows = scanReadingOrder(boxes).map(row => row.map(box => boxes.indexOf(box)));
+  if (rows.length !== 2 || rows.some(row => row.length !== 2)) return frames;
+
+  // A 2 × 2 binder page gives a second measurement for both axes. Trust it
+  // only when the other card in the same row and column has a visible outline.
+  const repaired = [...frames];
+  for (const [row, indices] of rows.entries()) {
+    for (const [column, index] of indices.entries()) {
+      const neighbor = anchors[rows[1 - row][column]];
+      const peer = anchors[indices[1 - column]];
+      const anchor = anchors[index];
+      if (!neighbor || !anchor) continue;
+      const height = neighbor.bottom - neighbor.top;
+      const shortened = anchor.bottom - anchor.top < height * .87;
+      const missingTop = peer && anchor.top > peer.top && anchor.top - peer.top < (peer.bottom - peer.top) * .13
+        && Math.abs(anchor.bottom - peer.bottom) < (peer.bottom - peer.top) * .07;
+      if (!shortened && !missingTop) continue;
+      const proposal = {...anchor};
+      if (shortened && row === 0) proposal.top = Math.max(0, Math.round(anchor.bottom - height * 1.10));
+      if (shortened && row === 1) proposal.bottom = Math.min(1000, Math.round(anchor.top + height));
+      if (missingTop) proposal.top = Math.min(proposal.top, peer.top);
+      if (similarRegion(proposal, boxes[index]) >= .30) repaired[index] = proposal;
+    }
+  }
+  const full = [...repaired];
+  for (const [row, indices] of rows.entries()) {
+    for (const [column, index] of indices.entries()) {
+      const rowAnchor = indices[1 - column];
+      const columnAnchor = rows[1 - row][column];
+      if (anchors[index] || !anchors[rowAnchor] || !anchors[columnAnchor]) continue;
+      const {left, right} = repaired[columnAnchor];
+      const {top, bottom} = repaired[rowAnchor];
+      const xPadding = Math.round((right - left) * .025);
+      const yPadding = Math.round((bottom - top) * .028);
+      const proposal = {left: Math.max(0, left - xPadding), right: Math.min(1000, right + xPadding),
+        top: Math.max(0, top - yPadding), bottom: Math.min(1000, bottom + yPadding)};
+      if (similarRegion(proposal, boxes[index]) >= .38) full[index] = proposal;
+    }
+  }
+  return full;
 }
 
 function entryLabel(entry: Entry) {
@@ -145,6 +204,25 @@ const selectedClass = (entry: Entry) => entry.selected ? 'selected' : entry.skip
 function scanError(error: unknown) {
   return error instanceof Error && error.name === 'Error' && !(error instanceof TypeError) ? error.message
     : 'Не вдалося завершити запит. Спробуй ще раз.';
+}
+
+async function checkScanTitle(result: ScanResult, dark: boolean, signal: AbortSignal): Promise<ScanResult> {
+  if (result.exact && !dark || !result.name || !result.number || !result.candidates.length || signal.aborted) return result;
+  const name = normalizeSearch(result.name);
+  const matches = ({card}: CardHit) => [card.name, card.englishName].some(title => title && normalizeSearch(title) === name);
+  if (!result.exact && result.candidates.some(matches)) return result;
+
+  // An unreadable collector number can retrieve a completely different card.
+  // Find the printed title before comparing the actual artwork.
+  const language = result.candidates[0].set.lang;
+  const page = await loadCards({query: result.name, language, sort: 'best'}, 0, signal).catch(() => null);
+  const candidates = new Map<string, ScanCandidate>(page?.items.filter(matches).map(hit => [selectionKey(hit), hit]));
+  for (const candidate of result.candidates.filter(matches)) candidates.set(selectionKey(candidate), candidate);
+  if (candidates.size <= (result.exact ? 1 : 0)) return result;
+  const shortlist = [...candidates.values()]
+    .sort((a, b) => Number(normalizeSearch(b.set.id) === result.setCode) - Number(normalizeSearch(a.set.id) === result.setCode))
+    .slice(0, 12);
+  return {...result, exact: false, candidates: shortlist};
 }
 
 export function CollectionScanner({onClose}: {onClose: () => void}) {
@@ -197,7 +275,10 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
     try {
       const {cards} = await readScanCards(entries.map(entry => entry.readingPhoto), signal, review);
       if (signal.aborted) return;
-      const ranked = await Promise.all(cards.map((card, index) => rankScanArtwork(card, entries[index].crop, entries[index].readingPhoto, signal)));
+      const ranked = await Promise.all(cards.map(async (card, index) => {
+        const matches = await checkScanTitle(card, entries[index].dark, signal);
+        return rankScanArtwork(matches, entries[index].crop, entries[index].readingPhoto, signal);
+      }));
       const needsDetail = review ? [] : ranked.flatMap((card, index) => !card.exact && (!card.number || !card.candidates.length) ? [index] : []);
       if (needsDetail.length && !signal.aborted) {
         const detailed = await readScanCards(needsDetail.map(index => entries[index].readingPhoto), signal, true).catch(() => null);
@@ -233,10 +314,12 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
     const positions = (local.length ? boxes : await refineAlbum(image, boxes, signal, review)).slice(0, maxScanCards);
     if (signal.aborted) return;
     const fitted = fitScanFrames(image, positions);
-    const frames = local === edges.boxes ? local : alignWithEdges(positions, fitted, edges.boxes);
+    const frames = local === edges.boxes ? local
+      : alignWithEdges(positions, fitted, edges.boxes, image.naturalWidth <= image.naturalHeight);
     const entries = frames.map(box => scanEntry(image, box));
-    setDraft({id, image, preview, entries: card && entries.length === 1 ? [applyResult(entries[0], card)] : entries});
-    if (!entries.length || card && entries.length === 1) return;
+    const immediate = card && entries.length === 1 && !entries[0].dark;
+    setDraft({id, image, preview, entries: immediate ? [applyResult(entries[0], card)] : entries});
+    if (!entries.length || immediate) return;
     setWorking('Розпізнаємо карти…');
     const groups = Array.from({length: Math.ceil(entries.length / scanReadSize)}, (_, group) => group * scanReadSize);
     await Promise.all(groups.map(start => readEntries(id, entries.slice(start, start + scanReadSize), start, signal)));

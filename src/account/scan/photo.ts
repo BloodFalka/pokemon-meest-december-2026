@@ -77,7 +77,43 @@ export function scanPositionPhoto(image: HTMLImageElement, box = fullPhoto) {
   })};
 }
 
-export function scanPhotoJpeg(image: HTMLImageElement, box = fullPhoto, mode = box === fullPhoto ? 'overview' : 'crop') {
+function liftScanShadows(context: CanvasRenderingContext2D, width: number, photoHeight: number, height: number) {
+  const pixels = context.getImageData(0, 0, width, height);
+  const {data} = pixels;
+  const levels = new Uint32Array(256);
+  let samples = 0;
+  for (let y = 3; y < photoHeight; y += 8) {
+    for (let x = 3; x < width; x += 8) {
+      const at = (y * width + x) * 4;
+      const light = (54 * data[at] + 183 * data[at + 1] + 19 * data[at + 2]) >> 8;
+      levels[light]++;
+      samples++;
+    }
+  }
+  const percentile = (fraction: number) => {
+    let sum = 0;
+    for (let value = 0; value < levels.length; value++) {
+      sum += levels[value];
+      if (sum >= samples * fraction) return value;
+    }
+    return 255;
+  };
+  const highlights = percentile(.90);
+  if (!samples || percentile(.5) >= 95 || highlights >= 175) return false;
+
+  // Lift shadows without clipping glare or washing out the small print.
+  const gamma = Math.max(.70, Math.min(.94, Math.log(175 / 255) / Math.log(Math.max(1, highlights) / 255)));
+  const tone = Uint8Array.from({length: 256}, (_, value) => Math.round(255 * (value / 255) ** gamma));
+  for (let at = 0; at < data.length; at += 4) {
+    data[at] = tone[data[at]];
+    data[at + 1] = tone[data[at + 1]];
+    data[at + 2] = tone[data[at + 2]];
+  }
+  context.putImageData(pixels, 0, 0);
+  return true;
+}
+
+function encodeScanPhoto(image: HTMLImageElement, box: ScanBox, mode: string) {
   const overview = mode === 'overview';
   const magnify = mode === 'read';
   const maxSide = overview ? 2450 : 880;
@@ -90,7 +126,7 @@ export function scanPhotoJpeg(image: HTMLImageElement, box = fullPhoto, mode = b
   const width = Math.min(image.naturalWidth, (box.right + marginX) * image.naturalWidth / 1000) - x;
   const height = Math.min(image.naturalHeight, (box.bottom + marginY) * image.naturalHeight / 1000) - y;
   const canvas = document.createElement('canvas');
-  const context = canvas.getContext('2d', {alpha: false});
+  const context = canvas.getContext('2d', {alpha: false, willReadFrequently: magnify});
   if (!context) throw new Error('Браузер не зміг підготувати фото.');
 
   let scale = Math.min(magnify ? 2.2 : 1, maxSide / Math.max(width, height));
@@ -98,6 +134,7 @@ export function scanPhotoJpeg(image: HTMLImageElement, box = fullPhoto, mode = b
     const cardWidth = Math.max(1, Math.round(width * scale));
     const cardHeight = Math.max(1, Math.round(height * scale));
     const footerHeight = magnify ? Math.max(12, Math.round(cardHeight * .25)) : 0;
+    let dark = false;
     canvas.width = cardWidth;
     canvas.height = cardHeight + footerHeight;
     context.fillStyle = '#fff';
@@ -106,12 +143,21 @@ export function scanPhotoJpeg(image: HTMLImageElement, box = fullPhoto, mode = b
     if (magnify) {
       const footerTop = y + height * .84;
       context.drawImage(image, x, footerTop, width * .55, height * .16, 0, cardHeight + 5, cardWidth, footerHeight - 5);
+      dark = liftScanShadows(context, cardWidth, cardHeight, canvas.height);
     }
     const data = canvas.toDataURL('image/jpeg', attempt ? .79 : .89);
-    if (data.length <= limit && data.startsWith('data:image/jpeg;')) return data;
+    if (data.length <= limit && data.startsWith('data:image/jpeg;')) return {jpeg: data, dark};
     scale *= .76;
   }
   throw new Error('Не вдалося підготувати фото. Спробуй інший файл.');
+}
+
+export function scanPhotoJpeg(image: HTMLImageElement, box = fullPhoto, mode = box === fullPhoto ? 'overview' : 'crop') {
+  return encodeScanPhoto(image, box, mode).jpeg;
+}
+
+export function scanReadingPhoto(image: HTMLImageElement, box: ScanBox) {
+  return encodeScanPhoto(image, box, 'read');
 }
 
 type PhotoBand = {start: number; end: number};

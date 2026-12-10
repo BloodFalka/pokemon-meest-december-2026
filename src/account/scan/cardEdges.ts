@@ -28,6 +28,31 @@ interface Outline {
   samples: number;
 }
 
+function outlineLayout(outlines: Outline[]) {
+  const boxes = outlines.filter(item => item.samples >= 2).sort((a, b) => b.samples - a.samples || b.strength - a.strength)
+    .reduce<ScanBox[]>((found, {box}) => {
+      if (found.length < maxScanCards && found.every(other => scanIntersection(box, other) < .22 * Math.min(area(box), area(other)))) {
+        found.push(box);
+      }
+      return found;
+    }, []);
+  if (!boxes.length) return {boxes, complete: false};
+  const rows = scanReadingOrder(boxes);
+  const typicalWidth = median(boxes.map(box => box.right - box.left));
+  const typicalHeight = median(boxes.map(box => box.bottom - box.top));
+  const columns = rows[0]?.length ?? 0;
+  const spreadWidth = Math.max(...boxes.map(box => box.right)) - Math.min(...boxes.map(box => box.left));
+  const spreadHeight = Math.max(...boxes.map(box => box.bottom)) - Math.min(...boxes.map(box => box.top));
+  const complete = spreadWidth >= 680 && spreadHeight >= 690 && rows.length >= 2 && columns >= 2
+    && rows.every((row, rowIndex) => row.length === columns
+    && (rowIndex === 0 || centerY(row[0]) - centerY(rows[rowIndex - 1][0]) <= typicalHeight * 1.60)
+    && row.every((box, column) => Math.abs(centerX(box) - centerX(rows[0][column])) <= typicalWidth * .30
+      && (box.right - box.left) >= typicalWidth * .71 && (box.bottom - box.top) >= typicalHeight * .78
+      && (column === 0 || centerX(box) - centerX(row[column - 1]) <= typicalWidth * 1.60)))
+    && boxes.reduce((sum, box) => sum + area(box), 0) >= 350_000;
+  return {boxes: rows.flat(), complete};
+}
+
 /**
  * Find card-sized dark contours across several exposure levels. A complete,
  * consistently spaced grid can stand on its own. Other contours are only hints
@@ -53,9 +78,11 @@ export function findCardEdges(image: HTMLImageElement) {
   const thresholds = new Set<number>();
   let level = 0;
   let count = histogram[0];
-  for (const percentile of [.27, .32, .37, .42, .47, .52, .57]) {
+  let initialLimit = 0;
+  for (const percentile of [.27, .32, .37, .42, .47, .52, .57, .61, .64, .66, .68, .72, .76]) {
     while (level < 255 && count < light.length * percentile) count += histogram[++level];
     thresholds.add(level);
+    if (percentile === .57) initialLimit = level;
   }
 
   const outlines: Outline[] = [];
@@ -152,27 +179,12 @@ export function findCardEdges(image: HTMLImageElement) {
         if (strength > existing.strength + .08) Object.assign(existing, {box, strength});
       }
     }
+    // A partially detected spread can include cards with much brighter foil.
+    // Test higher thresholds without discarding the edges found in the shadows.
+    if (threshold === initialLimit) {
+      const layout = outlineLayout(outlines);
+      if (layout.complete || layout.boxes.length < 3) return layout;
+    }
   }
-  const boxes = outlines.filter(item => item.samples >= 2).sort((a, b) => b.samples - a.samples || b.strength - a.strength)
-    .reduce<ScanBox[]>((found, {box}) => {
-      if (found.length < maxScanCards && found.every(other => scanIntersection(box, other) < .22 * Math.min(area(box), area(other)))) {
-        found.push(box);
-      }
-      return found;
-    }, []);
-  if (!boxes.length) return {boxes, complete: false};
-  const rows = scanReadingOrder(boxes);
-  const typicalWidth = median(boxes.map(box => box.right - box.left));
-  const typicalHeight = median(boxes.map(box => box.bottom - box.top));
-  const columns = rows[0]?.length ?? 0;
-  const spreadWidth = Math.max(...boxes.map(box => box.right)) - Math.min(...boxes.map(box => box.left));
-  const spreadHeight = Math.max(...boxes.map(box => box.bottom)) - Math.min(...boxes.map(box => box.top));
-  const complete = spreadWidth >= 680 && spreadHeight >= 690 && rows.length >= 2 && columns >= 2
-    && rows.every((row, rowIndex) => row.length === columns
-    && (rowIndex === 0 || centerY(row[0]) - centerY(rows[rowIndex - 1][0]) <= typicalHeight * 1.60)
-    && row.every((box, column) => Math.abs(centerX(box) - centerX(rows[0][column])) <= typicalWidth * .30
-      && (box.right - box.left) >= typicalWidth * .71 && (box.bottom - box.top) >= typicalHeight * .78
-      && (column === 0 || centerX(box) - centerX(row[column - 1]) <= typicalWidth * 1.60)))
-    && boxes.reduce((sum, box) => sum + area(box), 0) >= 350_000;
-  return {boxes: rows.flat(), complete};
+  return outlineLayout(outlines);
 }
