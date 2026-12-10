@@ -25,9 +25,12 @@ const scanMarksPrompt = ' Separately verify these two printed marks on the actua
     + 'On English Jungle cards the expansion emblem is the small flower just below the artwork on the right, across from the edition stamp. '
     + 'Report present only when you can see the specific mark, absent only when its expected location is clear and blank, and unknown when glare, blur, framing, '
     + 'or unfamiliar layout prevents checking that location. Do not infer either mark from the set, collector number, artwork, or the presence of the other mark. '
-    + 'For ballPattern, look for a large ball silhouette in the rules area below the artwork. Master Ball has an M or the distinctive pair of ovals on its top half. '
-    + 'Poké Ball has the plain top half, horizontal line and round center button. Use unknown when the upper half is hidden, glared out, or the pattern is unclear. '
-    + 'Do not use a ball depicted in the illustration, ordinary foil shine, or small Energy and rarity symbols as ballPattern evidence.';
+    + 'For ballPattern inspect the actual foil in the rules area below the illustration. Both a large single watermark and small repeated balls in the background count. '
+    + 'Japanese 151, Terastal Festival ex and English Prismatic Evolutions can have faint repeated ball outlines spread diagonally across the text box. Look between text lines. '
+    + 'Master Ball has an M or two distinct ovals on the top half. Poké Ball has a plain upper half and a dividing line with a round center button. '
+    + 'Return poke_ball or master_ball only for a clearly visible design. If weak visual details favor a pattern, use likely_poke_ball or likely_master_ball. '
+    + 'Use unknown if glare or shadow prevents telling, or if no ball markings can be seen. '
+    + 'Do not infer a pattern from the set, any ball inside the art, ordinary foil shine, or Energy and rarity symbols.';
 const scanCacheLifetime = 7 * 86_400_000;
 class ScanRateLimit extends Error {}
 const scanBoxSchema = {
@@ -43,7 +46,7 @@ const scanCluesSchema = {
   },
 };
 const scanMarkStates = ['present', 'absent', 'unknown'];
-const scanBallPatterns = ['poke_ball', 'master_ball', 'unknown'];
+const scanBallPatterns = ['poke_ball', 'master_ball', 'likely_poke_ball', 'likely_master_ball', 'unknown'];
 const scanPrintedCluesSchema = {
   ...scanCluesSchema,
   required: [...scanCluesSchema.required, 'editionStamp', 'setSymbol', 'ballPattern'],
@@ -222,11 +225,13 @@ function scanMatches(clues, sets, indexed) {
   const candidates = verified.length ? verified : strong.length ? strong : ranked;
   const [first] = candidates;
   const firstVariants = first && scanVariantMatches(first.card, clues);
-  const exact = Boolean(first && !conflictingIdentity
-    && (verified.length === 1 || first.certain && candidates.filter(hit => hit.certain).length === 1)
-    && (firstVariants?.length ?? first.card.variants?.length ?? 0) <= 1);
-  return {exact, printMatch: verified.length === 1, candidates: candidates.slice(0, 12).map(({set, card}) => ({
+  const cardMatch = Boolean(first && !conflictingIdentity
+    && (verified.length === 1 || first.certain && candidates.filter(hit => hit.certain).length === 1));
+  const exact = cardMatch && (firstVariants?.length ?? first.card.variants?.length ?? 0) <= 1;
+  const likelyFinish = clues.ballPattern?.startsWith('likely_') && clues.ballPattern.slice('likely_'.length);
+  return {exact, cardMatch, printMatch: verified.length === 1, candidates: candidates.slice(0, 12).map(({set, card}) => ({
     set, card, matchingVariantIds: scanVariantMatches(card, clues),
+    suggestedVariantId: likelyFinish ? card.variants?.find(variant => variant.finish === likelyFinish)?.id : undefined,
   }))};
 }
 
@@ -318,7 +323,7 @@ async function scanPhotoRequest(request, path, env, userId, reply) {
   }
   const review = body?.review === true;
   const model = compare ? scanArtworkModel : detect ? (review ? scanDetectionReviewModel : scanFirstModel) : scanIdentityModel;
-  const stage = compare ? 'compare' : detect ? 'detect' : review ? 'read-ocr-marks-v2' : 'read-visual-marks-v2';
+  const stage = compare ? 'compare' : detect ? 'detect' : review ? 'read-ocr-marks-v3' : 'read-visual-marks-v3';
   const input = compare ? [JSON.stringify(images)] : images;
   try {
     const result = await scanCachedVision(env.DB, userId, model, stage, input, async uncached => {

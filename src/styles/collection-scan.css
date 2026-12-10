@@ -78,7 +78,7 @@
 .scan-source h3, .scan-review h3 { font-size: 1.04rem; }
 .scan-dialog svg { display: block; width: 19px; height: 19px; flex: none; }
 
-.scan-close, .scan-edit {
+.scan-close {
   display: grid;
   place-items: center;
   flex: none;
@@ -90,7 +90,7 @@
   background: var(--surface-raised);
   color: var(--ink);
 }
-.scan-close:hover, .scan-edit:hover { color: var(--indigo); }
+.scan-close:hover { color: var(--indigo); }
 
 .scan-primary, .scan-secondary {
   display: inline-flex;
@@ -394,8 +394,9 @@
 .scan-review-counts [data-tone="pending"] { color: var(--tentative-ink); background: var(--accent-soft); }
 
 .scan-entries { display: grid; gap: 6px; max-height: 50dvh; overflow: auto; margin: 0; padding: 3px; list-style: none; }
-.scan-entries li { display: grid; grid-template-columns: minmax(0, 1fr) 40px; align-items: center; gap: 6px; }
+.scan-entries li { display: flex; align-items: center; gap: 6px; }
 .scan-entry {
+  flex: 1;
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr) auto;
   align-items: center;
@@ -428,8 +429,7 @@
 .scan-entry-state { color: var(--indigo); }
 .scan-entry[data-state="selected"] .scan-entry-state { color: var(--success); }
 .scan-entry[data-state="skipped"] { opacity: .72; }
-.scan-edit { border-radius: 11px; color: var(--quiet); }
-.scan-edit svg { width: 17px; height: 17px; }
+.scan-variant-edit { flex: none; padding-inline: 9px; font-size: .76rem; }
 .scan-empty p, .scan-working { margin: 0 0 8px; color: var(--quiet); font-size: .9rem; }
 .scan-manual {
   display: grid;

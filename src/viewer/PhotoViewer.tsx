@@ -69,6 +69,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const loading = photoState === 'loading';
   const showAllScanVariants = review?.showAll;
   const scanVariantLabel = review ? variant?.label : undefined;
+  const {skip, search} = review ?? {};
   return (
     <openContext.Provider value={open}>
       {children}
@@ -142,8 +143,8 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           </p>
         </div>
         {review && <div className="scan-modal-actions">
-          <button type="button" className="scan-secondary" onClick={() => finishReview(review.skip)}>Пропустити</button>
-          <button type="button" className="scan-secondary" onClick={() => finishReview(review.search)}>Інша карта</button>
+          {skip && <button type="button" className="scan-secondary" onClick={() => finishReview(skip)}>Пропустити</button>}
+          {search && <button type="button" className="scan-secondary" onClick={() => finishReview(search)}>Інша карта</button>}
           <button type="button" className="scan-primary" onClick={() => finishReview(() => review.choose(position?.index ?? 0))}>
             {position && position.length > 1 ? 'Обрати' : 'Підтвердити'}
           </button>

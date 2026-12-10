@@ -98,7 +98,7 @@ function agreesWithPrint(result: ScanResult, hit: ScanCandidate) {
 }
 
 export async function rankScanArtwork(result: ScanResult, photo: string, readingPhoto: string, signal: AbortSignal): Promise<ScanResult> {
-  if (result.exact || hasExactScanPrint(result) || !result.candidates.length
+  if (result.exact || hasExactScanPrint(result) || !result.candidates.length || result.cardMatch && result.candidates.length === 1
     || result.candidates.some(isGemPackScan) || signal.aborted) return result;
   const {pixels: source} = await imageSamples(photo, [0, .06, .12], signal);
   if (!source.length || signal.aborted) return result;

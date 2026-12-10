@@ -13,6 +13,7 @@ export interface ScanResult {
   number: string;
   name: string;
   exact: boolean;
+  cardMatch?: boolean;
   printMatch?: boolean;
   subject?: string;
   artworkMatch?: boolean;
@@ -22,6 +23,7 @@ export interface ScanResult {
 export interface ScanCandidate extends CardHit {
   set: CardHit['set'] & {official?: number};
   matchingVariantIds?: string[];
+  suggestedVariantId?: string;
 }
 
 export interface ScanSelection {

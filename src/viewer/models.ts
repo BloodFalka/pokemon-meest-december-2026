@@ -46,8 +46,8 @@ export interface PhotoReview {
   progress: string;
   labels: string[];
   choose: (index: number) => void;
-  skip: () => void;
-  search: () => void;
+  skip?: () => void;
+  search?: () => void;
   showAll?: () => void;
 }
 

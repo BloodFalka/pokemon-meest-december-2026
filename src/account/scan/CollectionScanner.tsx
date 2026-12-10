@@ -50,10 +50,22 @@ function selection({card, set}: CardHit, variantId?: string): ScanSelection {
   return {lang: set.lang, setId: set.id, cardId: card.id, variantId};
 }
 
+function scanVariant(hit: ScanCandidate) {
+  const preferred = hit.matchingVariantIds?.find(id => id === hit.suggestedVariantId)
+    ?? hit.matchingVariantIds?.[0] ?? hit.suggestedVariantId;
+  return selectedCardVariant({photos: [], ...hit.card}, preferred);
+}
+
+function entryMatch(entry: Entry) {
+  return entry.selected ? entry.result?.candidates.find(({set, card}) =>
+    set.id === entry.selected?.setId && set.lang === entry.selected.lang && card.id === entry.selected.cardId)
+    : entry.result && (entry.result.cardMatch || hasExactScanPrint(entry.result)) ? entry.result.candidates[0] : undefined;
+}
+
 function applyResult(entry: Entry, result: ScanResult): Entry {
   const best = result.candidates[0];
   return {...entry, result, skipped: false, failed: false, selected: result.exact && best
-    ? selection(best, best.matchingVariantIds?.[0] ?? selectedCardVariant({photos: [], ...best.card})?.id) : undefined};
+    ? selection(best, scanVariant(best)?.id) : undefined};
 }
 
 function scanEntry(image: HTMLImageElement, box: ScanBox, position = box, quad?: ScanQuad): Entry {
@@ -187,18 +199,15 @@ function alignWithEdges(boxes: ScanBox[], fitted: ScanBox[], edges: ScanBox[], p
 }
 
 function entryLabel(entry: Entry) {
-  if (entry.selected) {
-    const hit = entry.result?.candidates.find(({set, card}) =>
-      set.id === entry.selected?.setId && set.lang === entry.selected.lang && card.id === entry.selected.cardId);
-    if (hit) {
-      const variant = hit.card.variants?.find(item => item.id === entry.selected?.variantId);
-      return [hit.card.englishName || hit.card.name, hit.card.printedNumber ?? hit.card.localId,
-        variant?.id === 'holo-gem-pack-stamp' ? 'Holo Gem Pack' : variant?.label].filter(Boolean).join(' · ');
-    }
-    return 'Карту обрано';
-  }
   if (entry.skipped) return 'Пропущено';
   if (entry.failed) return 'Не вдалося розпізнати';
+  const hit = entryMatch(entry);
+  if (hit && (entry.selected || (hit.card.variants?.length ?? 0) > 1)) {
+    const variant = entry.selected ? hit.card.variants?.find(item => item.id === entry.selected?.variantId) : scanVariant(hit);
+    return [hit.card.englishName || hit.card.name, hit.card.printedNumber ?? hit.card.localId,
+      variant?.id === 'holo-gem-pack-stamp' ? 'Holo Gem Pack' : variant?.label].filter(Boolean).join(' · ');
+  }
+  if (entry.selected) return 'Карту обрано';
   if (!entry.result) return 'Розпізнаємо…';
   const [candidate] = entry.result.candidates;
   if (entry.result.candidates.length === 1) {
@@ -231,7 +240,7 @@ async function checkScanTitle(result: ScanResult, dark: boolean, signal: AbortSi
   const shortlist = [...candidates.values()]
     .sort((a, b) => Number(normalizeSearch(b.set.id) === result.setCode) - Number(normalizeSearch(a.set.id) === result.setCode))
     .slice(0, 12);
-  return {...result, exact: false, candidates: shortlist};
+  return {...result, exact: false, cardMatch: false, candidates: shortlist};
 }
 
 export function CollectionScanner({onClose}: {onClose: () => void}) {
@@ -288,13 +297,13 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
         const matches = await checkScanTitle(card, entries[index].dark, signal);
         return rankScanArtwork(matches, entries[index].crop, entries[index].readingPhoto, signal);
       }));
-      const needsDetail = review ? [] : ranked.flatMap((card, index) => !hasExactScanPrint(card) && !card.exact
+      const needsDetail = review ? [] : ranked.flatMap((card, index) => !hasExactScanPrint(card) && !card.cardMatch && !card.exact
         && (!card.number || !card.candidates.length || card.candidates.some(isGemPackScan)) ? [index] : []);
       if (needsDetail.length && !signal.aborted) {
         const detailed = await readScanCards(needsDetail.map(index => entries[index].readingPhoto), signal, true).catch(() => null);
         await Promise.all(detailed?.cards.map(async (card, offset) => {
           const index = needsDetail[offset];
-          if (card.exact || hasExactScanPrint(card)) { ranked[index] = card; return; }
+          if (card.exact || card.cardMatch || hasExactScanPrint(card)) { ranked[index] = card; return; }
           const first = ranked[index];
           const candidates = new Map<string, CardHit>();
           for (const hit of [...first.candidates, ...card.candidates]) {
@@ -423,11 +432,13 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
     return {left: Math.min(start.x, x), right: Math.max(start.x, x), top: Math.min(start.y, y), bottom: Math.max(start.y, y)};
   }
 
-  function review(index: number, queue: number[] = [], candidates?: ScanCandidate[], allVariants = false) {
+  function review(index: number, queue: number[] = [], {
+    candidates, allVariants = false, variantHit,
+  }: {candidates?: ScanCandidate[]; allVariants?: boolean; variantHit?: ScanCandidate} = {}) {
     if (!draft) return;
     const entry = draft.entries[index];
     const found = entry.result?.candidates ?? [];
-    const hits = candidates ?? (entry.selected || found.some(isGemPackScan) ? found : found.slice(0, 3));
+    const hits = variantHit ? [variantHit] : candidates ?? (entry.selected || found.some(isGemPackScan) ? found : found.slice(0, 3));
     const anchor = anchors.current.get(index);
     if (!anchor) return;
     if (!hits.length) {
@@ -440,7 +451,9 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
     const fullOptions = hits.flatMap(hit => {
       const item = setCardPhoto({card: hit.card}, hit.set);
       const meta = [hit.set.name, hit.set.id.toUpperCase(), editionCodes[hit.set.lang]].filter(Boolean).join(' · ');
-      const variants = item.variants?.length ? item.variants : [undefined];
+      const preferred = scanVariant(hit)?.id;
+      const variants = item.variants?.length ? [...item.variants].sort((a, b) =>
+        Number(b.id === preferred) - Number(a.id === preferred)) : [undefined];
       return variants.map(variant => {
         const picked = selection(hit, variant?.id);
         return {
@@ -454,19 +467,20 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
       });
     });
     const narrowed = fullOptions.filter(option => option.matches);
-    const options = allVariants || narrowed.length === 0 ? fullOptions : narrowed;
+    const options = variantHit || allVariants || narrowed.length === 0 ? fullOptions : narrowed;
     const initial = Math.max(0, options.findIndex(option => isSelected(option.selection)));
     const advance = (selected?: ScanSelection) => {
       updateEntries(draft.id, index, current => ({...current, selected, skipped: !selected,
-        result: candidates ? {...current.result, candidates, exact: false, printMatch: false, language: '', setCode: '', number: '', name: ''} : current.result}), 1);
+        result: candidates ? {...current.result, candidates, exact: false, cardMatch: false, printMatch: false,
+          language: '', setCode: '', number: '', name: ''} : current.result}), 1);
       if (queue.length) requestAnimationFrame(() => review(queue[0], queue.slice(1)));
     };
     const first = options[initial].photo;
     open({...first, card: true, thumbnail: anchor, input: 'keyboard', gallery: {items: options.map(({photo}) => photo), index: initial},
       review: {photo: entry.crop, progress: 'Карта ' + (index + 1) + ' з ' + draft.entries.length, labels: options.map(option => option.meta),
-        choose: chosen => advance(options[chosen]?.selection), skip: () => advance(),
-        showAll: options.length < fullOptions.length ? () => requestAnimationFrame(() => review(index, queue, candidates, true)) : undefined,
-        search: () => setManual({index, queue, query: entry.result?.number || entry.result?.name || ''})}});
+        choose: chosen => advance(options[chosen]?.selection), skip: variantHit ? undefined : () => advance(),
+        showAll: options.length < fullOptions.length ? () => requestAnimationFrame(() => review(index, queue, {candidates, allVariants: true})) : undefined,
+        search: variantHit ? undefined : () => setManual({index, queue, query: entry.result?.number || entry.result?.name || ''})}});
   }
 
   async function search(event: FormEvent<HTMLFormElement>) {
@@ -476,7 +490,7 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
     try {
       const {items} = await loadCards({query: manual.query.trim(), language: '', sort: 'best'}, 0, job.signal);
       if (job.signal.aborted) return;
-      if (items.length) review(manual.index, manual.queue, items);
+      if (items.length) review(manual.index, manual.queue, {candidates: items});
       else setError('У каталозі немає збігів. Спробуй іншу назву або номер.');
     } catch (failure) { if (!job.signal.aborted) setError(scanError(failure)); }
     finally { end(job); }
@@ -622,18 +636,23 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
           <button className="scan-secondary" type="button" disabled={!canEdit || editing} onClick={() => void retryDetection()}>Повторити пошук</button>
         </div>}
         {entries.length > 0 && <ol className="scan-entries">
-          {entries.map((entry, index) => <li key={index}>
-            <button type="button" className="scan-entry" data-state={selectedClass(entry)} disabled={!canEdit || editing}
-              ref={element => { if (element) anchors.current.set(index, element); else anchors.current.delete(index); }}
-              onClick={() => review(index)}>
-              <span className="scan-entry-thumb"><img src={entry.crop} alt="" /><span>{index + 1}</span></span>
-              <span><small>{entry.selected ? 'Готова до додавання' : entry.result?.name || 'Карта ' + (index + 1)}</small>
-                <strong>{entryLabel(entry)}</strong></span>
-              <span className="scan-entry-state">{entry.selected ? <ScanIcon name="check" /> : !entry.skipped && <ScanIcon name="chevron" />}</span>
-            </button>
-            <button className="scan-edit" type="button" disabled={!canEdit || editing} aria-label={'Уточнити рамку карти ' + (index + 1)}
-              title="Уточнити рамку" onClick={() => drawFrame(index)}><ScanIcon name="scan" /></button>
-          </li>)}
+          {entries.map((entry, index) => {
+            const hit = entry.skipped ? undefined : entryMatch(entry);
+            const variantHit = hit && (hit.card.variants?.length ?? 0) > 1 ? hit : undefined;
+            return <li key={index}>
+              <button type="button" className="scan-entry" data-state={selectedClass(entry)} disabled={!canEdit || editing}
+                ref={element => { if (element) anchors.current.set(index, element); else anchors.current.delete(index); }}
+                onClick={() => review(index)}>
+                <span className="scan-entry-thumb"><img src={entry.crop} alt="" /><span>{index + 1}</span></span>
+                <span><small>{entry.selected ? 'Готова до додавання'
+                  : variantHit ? 'Запропонований варіант' : entry.result?.name || 'Карта ' + (index + 1)}</small>
+                  <strong>{entryLabel(entry)}</strong></span>
+                <span className="scan-entry-state">{entry.selected ? <ScanIcon name="check" /> : !entry.skipped && <ScanIcon name="chevron" />}</span>
+              </button>
+              {variantHit && <button className="scan-secondary scan-variant-edit" type="button" disabled={!canEdit || editing}
+                aria-label={'Змінити варіант карти ' + (index + 1)} onClick={() => review(index, [], {variantHit})}>Варіант</button>}
+            </li>;
+          })}
         </ol>}
         {manual && <form ref={manualForm} className="scan-manual" onSubmit={event => void search(event)}>
           <label htmlFor="scan-manual-query">Пошук карти {manual.index + 1} в каталозі</label>
@@ -643,6 +662,7 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
             <button className="scan-secondary" disabled={!canEdit || !manual.query.trim()}>Знайти</button>
           </div>
           <div className="scan-actions">
+            <button type="button" className="scan-secondary" disabled={!canEdit} onClick={() => drawFrame(manual.index)}>Уточнити рамку</button>
             <button type="button" className="scan-secondary" disabled={!canEdit} onClick={() => chooseFile('camera', manual.index)}>Перезняти карту</button>
             <button type="button" className="scan-secondary" disabled={!canEdit} onClick={() => void retryEntry(manual.index)}>Розпізнати ще раз</button>
             <button type="button" className="scan-secondary" disabled={!canEdit} onClick={() => {
