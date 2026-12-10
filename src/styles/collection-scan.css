@@ -268,6 +268,33 @@
   outline: 2px solid var(--scan-frame);
   outline-offset: 1px;
 }
+.scan-box[data-shape="quad"] {
+  border-width: 0;
+  box-shadow: none;
+}
+.scan-box .scan-quad {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.scan-quad polygon {
+  fill: none;
+  stroke: var(--scan-frame);
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 1px #13101b) drop-shadow(0 0 1px #13101b);
+}
+.scan-box[data-state="review"] .scan-quad polygon { stroke-dasharray: 6 5; }
+.scan-box[data-state="reading"] .scan-quad polygon { stroke: var(--scan-glint); }
+.scan-box[data-state="skipped"] .scan-quad polygon { stroke: #d4c5c5; }
+.scan-box[data-shape="quad"]:not(:disabled):is(:hover, :focus-visible) { outline: none; }
+.scan-box[data-shape="quad"]:not(:disabled):is(:hover, :focus-visible) .scan-quad polygon {
+  stroke: var(--scan-hover-frame, #fff6d2);
+  stroke-width: 4px;
+}
 .scan-box[data-editing="true"] { opacity: .28; }
 .collection-scanner .scan-box[data-state="selected"]:disabled:not([data-editing="true"]) { opacity: 1; }
 .scan-box:disabled, .scan-mark { pointer-events: none; }

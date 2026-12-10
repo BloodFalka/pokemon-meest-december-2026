@@ -1,0 +1,14 @@
+CardCorpus Scanner
+Copyright 2026 The CardCorpus Authors.
+
+This application uses the QuadDet model and a TypeScript adaptation of the
+detector post-processing. They are licensed under Apache License 2.0, provided
+in CARDCORPUS-APACHE-2.0.txt.
+
+Source code: https://github.com/cardcorpus/pokemon-card-scanner/tree/f5363cb51363078b3e58a568ddededacec24a820
+Original weights: https://huggingface.co/cardcorpus/pokemon-card-scanner/tree/7023a525f30e7f5c09a7d0f74a0aeabc3a0167be
+Weights used: models/detector.safetensors, SHA-256 68c9e9ead66dd2ad29f25cd7dfd81f58c71c3ec1939eac1b1151018afba807b9
+Modification: the detector weights are packaged as an ONNX model for the browser.
+
+Pokémon and Pokémon character names are trademarks of Nintendo, Creatures
+and GAME FREAK. This product is not affiliated with or endorsed by them.

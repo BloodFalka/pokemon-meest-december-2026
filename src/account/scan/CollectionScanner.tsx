@@ -12,9 +12,13 @@ import { decodeScanPhoto, findScanGrid, fitScanFrames, maxScanCards, scanPhotoJp
 import type { ScanBox, ScanCandidate, ScanResult, ScanSelection } from './photo';
 import { rankScanArtwork } from './artwork';
 import { findCardEdges, scanIntersection, scanReadingOrder } from './cardEdges';
+import { quadBounds, quadPoints, straightenScanCard } from './cardQuad';
+import type { ScanQuad } from './cardQuad';
+import { findCardQuads } from './quadDetector';
 
 interface Entry {
   box: ScanBox;
+  quad?: ScanQuad;
   crop: string;
   readingPhoto: string;
   dark: boolean;
@@ -52,9 +56,12 @@ function applyResult(entry: Entry, result: ScanResult): Entry {
     ? selection(best, best.matchingVariantIds?.[0] ?? selectedCardVariant({photos: [], ...best.card})?.id) : undefined};
 }
 
-function scanEntry(image: HTMLImageElement, box: ScanBox, position = box): Entry {
-  const {jpeg, dark} = scanReadingPhoto(image, box);
-  return {box: position, crop: scanPhotoJpeg(image, box), readingPhoto: jpeg, dark};
+function scanEntry(image: HTMLImageElement, box: ScanBox, position = box, quad?: ScanQuad): Entry {
+  const straightened = quad && straightenScanCard(image, quad, box);
+  const crop = straightened || image;
+  const region = straightened ? fullPhoto : box;
+  const {jpeg, dark} = scanReadingPhoto(crop, region);
+  return {box: position, quad, crop: scanPhotoJpeg(crop, region, 'crop'), readingPhoto: jpeg, dark};
 }
 
 function boxArea(box: ScanBox) {
@@ -306,19 +313,28 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
   }
 
   async function detect(image: HTMLImageElement, id: string, preview: string, signal: AbortSignal, review = false) {
-    const grid = review ? [] : findScanGrid(image);
-    const edges = grid.length ? {boxes: [], complete: false} : findCardEdges(image);
-    const local = grid.length ? grid : edges.complete && !review ? edges.boxes : [];
-    const {boxes, card} = local.length ? {boxes: local, card: null} : await requestPositions(image, signal, review);
+    const quads = review ? null : await findCardQuads(image, signal);
     if (signal.aborted) return;
-    const positions = (local.length ? boxes : await refineAlbum(image, boxes, signal, review)).slice(0, maxScanCards);
-    if (signal.aborted) return;
-    const fitted = fitScanFrames(image, positions);
-    const frames = local === edges.boxes ? local
-      : alignWithEdges(positions, fitted, edges.boxes, image.naturalWidth <= image.naturalHeight);
-    const entries = frames.map(box => scanEntry(image, box));
-    const immediate = card && entries.length === 1 && !entries[0].dark;
-    setDraft({id, image, preview, entries: immediate ? [applyResult(entries[0], card)] : entries});
+    let entries: Entry[];
+    let card: ScanResult | null = null;
+    if (quads) {
+      const positions = new Map(quads.slice(0, maxScanCards).map(quad => [quadBounds(quad), quad]));
+      entries = scanReadingOrder([...positions.keys()]).flat().map(box => scanEntry(image, box, box, positions.get(box)));
+    } else {
+      const grid = review ? [] : findScanGrid(image);
+      const edges = grid.length ? {boxes: [], complete: false} : findCardEdges(image);
+      const local = grid.length ? grid : edges.complete && !review ? edges.boxes : [];
+      const detected = local.length ? {boxes: local, card: null} : await requestPositions(image, signal, review);
+      if (signal.aborted) return;
+      const positions = (local.length ? detected.boxes : await refineAlbum(image, detected.boxes, signal, review)).slice(0, maxScanCards);
+      if (signal.aborted) return;
+      const frames = local === edges.boxes ? local
+        : alignWithEdges(positions, fitScanFrames(image, positions), edges.boxes, image.naturalWidth <= image.naturalHeight);
+      entries = frames.map(box => scanEntry(image, box));
+      card = detected.card;
+    }
+    const immediate = card && entries.length === 1 && !entries[0].dark ? applyResult(entries[0], card) : null;
+    setDraft({id, image, preview, entries: immediate ? [immediate] : entries});
     if (!entries.length || immediate) return;
     setWorking('Розпізнаємо карти…');
     const groups = Array.from({length: Math.ceil(entries.length / scanReadSize)}, (_, group) => group * scanReadSize);
@@ -337,7 +353,8 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
       const image = await decodeScanPhoto(file);
       if (job.signal.aborted) return;
       if (draft && index !== undefined && draft.entries[index]) {
-        const entry = scanEntry(image, fullPhoto, draft.entries[index].box);
+        const previous = draft.entries[index];
+        const entry = {...scanEntry(image, fullPhoto, previous.box), quad: previous.quad};
         updateEntries(draft.id, index, () => entry, 1);
         setWorking('Розпізнаємо карту…');
         await readEntries(draft.id, [entry], index, job.signal, true);
@@ -573,8 +590,12 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
           }} onPointerCancel={() => { drag.current = undefined; setMark(undefined); }}>
             <img src={draft.preview} alt="Фото карт для розпізнавання" draggable={false} />
             {entries.map((entry, index) => <button key={index} type="button" className="scan-box" data-state={selectedClass(entry)}
+              data-shape={entry.quad ? 'quad' : undefined}
               data-editing={drawing === index} style={boxStyle(entry.box)} aria-label={'Карта ' + (index + 1) + ' · ' + entryLabel(entry)}
               disabled={!canEdit || editing} onClick={() => review(index)}>
+              {entry.quad && <svg className="scan-quad" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <polygon points={quadPoints(entry.quad, entry.box)} vectorEffect="non-scaling-stroke" />
+              </svg>}
               <span>{index + 1}{entry.selected && <ScanIcon name="check" />}</span>
             </button>)}
             {mark && <span className="scan-box scan-mark" style={boxStyle(mark)} aria-hidden="true" />}

@@ -113,7 +113,7 @@ function liftScanShadows(context: CanvasRenderingContext2D, width: number, photo
   return true;
 }
 
-function encodeScanPhoto(image: HTMLImageElement, box: ScanBox, mode: string) {
+function encodeScanPhoto(image: HTMLImageElement | HTMLCanvasElement, box: ScanBox, mode: string) {
   const overview = mode === 'overview';
   const magnify = mode === 'read';
   const maxSide = overview ? 2450 : 880;
@@ -121,10 +121,12 @@ function encodeScanPhoto(image: HTMLImageElement, box: ScanBox, mode: string) {
   const margin = overview ? 0 : magnify ? .015 : .03;
   const marginX = (box.right - box.left) * margin;
   const marginY = (box.bottom - box.top) * margin;
-  const x = Math.max(0, box.left - marginX) * image.naturalWidth / 1000;
-  const y = Math.max(0, box.top - marginY) * image.naturalHeight / 1000;
-  const width = Math.min(image.naturalWidth, (box.right + marginX) * image.naturalWidth / 1000) - x;
-  const height = Math.min(image.naturalHeight, (box.bottom + marginY) * image.naturalHeight / 1000) - y;
+  const sourceWidth = image instanceof HTMLImageElement ? image.naturalWidth : image.width;
+  const sourceHeight = image instanceof HTMLImageElement ? image.naturalHeight : image.height;
+  const x = Math.max(0, box.left - marginX) * sourceWidth / 1000;
+  const y = Math.max(0, box.top - marginY) * sourceHeight / 1000;
+  const width = Math.min(sourceWidth, (box.right + marginX) * sourceWidth / 1000) - x;
+  const height = Math.min(sourceHeight, (box.bottom + marginY) * sourceHeight / 1000) - y;
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d', {alpha: false, willReadFrequently: magnify});
   if (!context) throw new Error('Браузер не зміг підготувати фото.');
@@ -152,11 +154,11 @@ function encodeScanPhoto(image: HTMLImageElement, box: ScanBox, mode: string) {
   throw new Error('Не вдалося підготувати фото. Спробуй інший файл.');
 }
 
-export function scanPhotoJpeg(image: HTMLImageElement, box = fullPhoto, mode = box === fullPhoto ? 'overview' : 'crop') {
+export function scanPhotoJpeg(image: HTMLImageElement | HTMLCanvasElement, box = fullPhoto, mode = box === fullPhoto ? 'overview' : 'crop') {
   return encodeScanPhoto(image, box, mode).jpeg;
 }
 
-export function scanReadingPhoto(image: HTMLImageElement, box: ScanBox) {
+export function scanReadingPhoto(image: HTMLImageElement | HTMLCanvasElement, box: ScanBox) {
   return encodeScanPhoto(image, box, 'read');
 }
 
