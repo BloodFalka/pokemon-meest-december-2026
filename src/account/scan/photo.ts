@@ -19,6 +19,7 @@ export interface ScanResult {
 }
 
 export interface ScanCandidate extends CardHit {
+  set: CardHit['set'] & {official?: number};
   matchingVariantIds?: string[];
 }
 

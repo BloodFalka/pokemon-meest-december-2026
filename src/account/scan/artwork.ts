@@ -1,4 +1,5 @@
 import type { CardHit } from '../../cards/catalog';
+import { normalizeSearch } from '../../data/format';
 import { catalogMirrorUrls } from '../../data/service';
 import type { ScanCandidate, ScanResult } from './photo';
 import { compareScanArtwork } from '../store';
@@ -62,11 +63,21 @@ function referenceImage({card}: CardHit) {
 }
 
 function cardNumber(number: string) {
-  return number.toLowerCase().replace(/(^|\/)([a-z]*)0+(?=\d)/gu, '$1$2');
+  return normalizeSearch(number).replace(/\s+/gu, '').replace(/(^|\/)([a-z]*?)0+(?=\d)/gu, '$1$2');
 }
 
 function ambiguousFinish({matchingVariantIds, card}: ScanCandidate) {
   return (matchingVariantIds?.length ?? card.variants?.length ?? 0) > 1;
+}
+
+function agreesWithPrint(result: ScanResult, hit: ScanCandidate) {
+  const {card, set} = hit;
+  const local = cardNumber(card.localId ?? '');
+  const printed = cardNumber(card.printedNumber ?? (local && set.official ? local + '/' + set.official : ''));
+  const number = cardNumber(result.number);
+  return result.language === set.lang && !ambiguousFinish(hit)
+    && (!result.setCode || normalizeSearch(set.id) === result.setCode)
+    && (!number || [local, printed, printed.split('/')[0]].includes(number));
 }
 
 export async function rankScanArtwork(result: ScanResult, photo: string, readingPhoto: string, signal: AbortSignal): Promise<ScanResult> {
@@ -86,18 +97,13 @@ export async function rankScanArtwork(result: ScanResult, photo: string, reading
   if (signal.aborted) return result;
   const chosen = comparison && shortlist[comparison.index];
   if (chosen) {
-    const exact = Boolean(result.language && chosen.hit.set.lang === result.language && !ambiguousFinish(chosen.hit));
+    const exact = agreesWithPrint(result, chosen.hit);
     return {...result, exact, artworkMatch: exact,
       candidates: [chosen.hit, ...scored.filter(record => record !== chosen).map(record => record.hit)]};
   }
   const [best, runnerUp] = scored;
   if (comparison || !runnerUp || !Number.isFinite(best.score)) return {...result, candidates: scored.map(({hit}) => hit)};
-  const {card, set} = best.hit;
-  const matchesLanguage = Boolean(result.language && result.language === set.lang);
-  const number = cardNumber(card.printedNumber ?? card.localId ?? '');
-  const agrees = !result.number || number === result.number || number.split('/')[0] === result.number;
-  const matchingSet = !result.setCode || set.id.toLowerCase() === result.setCode;
-  const exact = matchesLanguage && !ambiguousFinish(best.hit) && agrees && matchingSet && best.score <= 29
+  const exact = agreesWithPrint(result, best.hit) && best.score <= 29
     && Number.isFinite(runnerUp.score) && runnerUp.score - best.score >= 7;
   return {...result, exact, artworkMatch: exact, candidates: scored.map(({hit}) => hit)};
 }
