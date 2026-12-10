@@ -3,6 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { setTimeout as pause } from 'node:timers/promises';
 import { applyCardCorpusPrices, cardCorpusCatalog, cardCorpusMarketProducts, cardCorpusPrices } from './cardcorpus.mjs';
 import { extraReferenceSetIds, normalReferenceName, referenceAliases, referenceCardKey } from './catalog-reference.mjs';
+import { recoverReferenceCards, vintageReference } from './catalog-card-matching.mjs';
 import { catalogChecklistStats, matchingSourceSummary, prepareCatalogSets } from './catalog-repairs.mjs';
 import { pocketSetLogo, restorePocketArt } from './pocket-reference.mjs';
 import { restoreEnglishCardArt, restoreEnglishSetArt } from './tcgdex-recover-art.mjs';
@@ -136,6 +137,7 @@ function referenceSets(index, source, language) {
     titleCount.set(name, (titleCount.get(name) ?? 0) + 1);
   }
   const codes = new Map(index.map(set => [set.id.toUpperCase(), set]));
+  const bySourceId = new Map(index.map(set => [set.sourceId, set]));
   const names = new Map();
   for (const set of index) {
     for (const name of new Set([normalReferenceName(set.name), normalReferenceName(set.englishName)])) {
@@ -146,6 +148,8 @@ function referenceSets(index, source, language) {
     }
   }
   return set => {
+    const vintage = vintageReference(language, set.id);
+    if (vintage) return bySourceId.get(vintage.source);
     const alias = referenceAliases[language]?.[set.id];
     if (typeof alias === 'string') return codes.get(alias.toUpperCase());
     const code = codes.get(set.id.toUpperCase());
@@ -178,15 +182,23 @@ function enrichReference(set, reference, language) {
       byNumberAndName.set(slot, card);
     }
   }
-  const cards = set.cards.map(card => {
+  const exactMatches = new Map();
+  for (const card of set.cards) {
     const candidates = new Set();
     for (const slot of keys(card, false)) {
       if (!ambiguous.has(slot) && byNumberAndName.has(slot)) candidates.add(byNumberAndName.get(slot));
     }
-    if (candidates.size !== 1) return card;
-    const [match] = candidates;
+    if (candidates.size === 1) exactMatches.set(card, candidates.values().next().value);
+  }
+  const replacements = recoverReferenceCards(set, reference, language, exactMatches);
+  const cards = set.cards.map(card => {
+    const recovered = replacements.get(card);
+    const match = recovered ?? exactMatches.get(card);
+    if (!match) return card;
     const basicEnergy = /^Basic (Grass|Fire|Water|Lightning|Psychic|Fighting|Darkness|Metal) Energy$/.test(match.englishName);
-    return {...card, name: language === 'ja' && set.id === 'M7' ? match.name : card.name,
+    const inJapanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(match.name);
+    const name = language === 'ja' && (set.id === 'M7' || recovered && inJapanese) ? match.name : card.name;
+    return {...card, name,
       photo: card.photo ?? match.photo, photoThumb: card.photo ? card.photoThumb : match.photoThumb,
       englishName: card.englishName ?? match.englishName, printedNumber: card.printedNumber ?? match.printedNumber,
       rarity: card.rarity ?? match.rarity ?? (basicEnergy ? 'Basic Energy' : undefined),
