@@ -13,6 +13,7 @@ export interface ScanResult {
   number: string;
   name: string;
   exact: boolean;
+  printMatch?: boolean;
   subject?: string;
   artworkMatch?: boolean;
   candidates: ScanCandidate[];

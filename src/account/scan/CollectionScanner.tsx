@@ -10,7 +10,7 @@ import { useOpenPhoto } from '../../viewer/PhotoViewer';
 import { detectScanCards, readScanCards, saveScanCards, scanSaveRejected } from '../store';
 import { decodeScanPhoto, findScanGrid, fitScanFrames, maxScanCards, scanPhotoJpeg, scanPositionPhoto, scanReadingPhoto, scanReadSize } from './photo';
 import type { ScanBox, ScanCandidate, ScanResult, ScanSelection } from './photo';
-import { rankScanArtwork } from './artwork';
+import { hasExactScanPrint, isGemPackScan, rankScanArtwork } from './artwork';
 import { findCardEdges, scanIntersection, scanReadingOrder } from './cardEdges';
 import { quadBounds, quadPoints, straightenScanCard } from './cardQuad';
 import type { ScanQuad } from './cardQuad';
@@ -192,7 +192,8 @@ function entryLabel(entry: Entry) {
       set.id === entry.selected?.setId && set.lang === entry.selected.lang && card.id === entry.selected.cardId);
     if (hit) {
       const variant = hit.card.variants?.find(item => item.id === entry.selected?.variantId);
-      return [hit.card.englishName || hit.card.name, hit.card.printedNumber ?? hit.card.localId, variant?.label].filter(Boolean).join(' · ');
+      return [hit.card.englishName || hit.card.name, hit.card.printedNumber ?? hit.card.localId,
+        variant?.id === 'holo-gem-pack-stamp' ? 'Holo Gem Pack' : variant?.label].filter(Boolean).join(' · ');
     }
     return 'Карту обрано';
   }
@@ -200,8 +201,9 @@ function entryLabel(entry: Entry) {
   if (entry.failed) return 'Не вдалося розпізнати';
   if (!entry.result) return 'Розпізнаємо…';
   const [candidate] = entry.result.candidates;
-  if (entry.result.candidates.length === 1 && (candidate.matchingVariantIds?.length ?? candidate.card.variants?.length ?? 0) > 1) {
-    return 'Обери варіант карти';
+  if (entry.result.candidates.length === 1) {
+    return (candidate.matchingVariantIds?.length ?? candidate.card.variants?.length ?? 0) > 1
+      ? 'Обери варіант карти' : 'Підтверди збіг';
   }
   return entry.result.candidates.length ? 'Потрібен вибір' : 'Збігів не знайдено';
 }
@@ -214,7 +216,7 @@ function scanError(error: unknown) {
 }
 
 async function checkScanTitle(result: ScanResult, dark: boolean, signal: AbortSignal): Promise<ScanResult> {
-  if (result.exact && !dark || !result.name || !result.number || !result.candidates.length || signal.aborted) return result;
+  if (hasExactScanPrint(result) || result.exact && !dark || !result.name || !result.number || !result.candidates.length || signal.aborted) return result;
   const name = normalizeSearch(result.name);
   const matches = ({card}: CardHit) => [card.name, card.englishName].some(title => title && normalizeSearch(title) === name);
   if (!result.exact && result.candidates.some(matches)) return result;
@@ -286,12 +288,13 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
         const matches = await checkScanTitle(card, entries[index].dark, signal);
         return rankScanArtwork(matches, entries[index].crop, entries[index].readingPhoto, signal);
       }));
-      const needsDetail = review ? [] : ranked.flatMap((card, index) => !card.exact && (!card.number || !card.candidates.length) ? [index] : []);
+      const needsDetail = review ? [] : ranked.flatMap((card, index) => !hasExactScanPrint(card) && !card.exact
+        && (!card.number || !card.candidates.length || card.candidates.some(isGemPackScan)) ? [index] : []);
       if (needsDetail.length && !signal.aborted) {
         const detailed = await readScanCards(needsDetail.map(index => entries[index].readingPhoto), signal, true).catch(() => null);
         await Promise.all(detailed?.cards.map(async (card, offset) => {
           const index = needsDetail[offset];
-          if (card.exact) { ranked[index] = card; return; }
+          if (card.exact || hasExactScanPrint(card)) { ranked[index] = card; return; }
           const first = ranked[index];
           const candidates = new Map<string, CardHit>();
           for (const hit of [...first.candidates, ...card.candidates]) {
@@ -423,7 +426,8 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
   function review(index: number, queue: number[] = [], candidates?: ScanCandidate[], allVariants = false) {
     if (!draft) return;
     const entry = draft.entries[index];
-    const hits = candidates ?? (entry.selected ? entry.result?.candidates : entry.result?.candidates.slice(0, 3)) ?? [];
+    const found = entry.result?.candidates ?? [];
+    const hits = candidates ?? (entry.selected || found.some(isGemPackScan) ? found : found.slice(0, 3));
     const anchor = anchors.current.get(index);
     if (!anchor) return;
     if (!hits.length) {
@@ -440,7 +444,8 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
       return variants.map(variant => {
         const picked = selection(hit, variant?.id);
         return {
-          photo: {...item, variants: variant ? [variant] : undefined, defaultVariant: variant?.id,
+          photo: {...item, variants: variant ? [{...variant,
+            label: variant.id === 'holo-gem-pack-stamp' ? 'Holo Gem Pack' : variant.label}] : undefined, defaultVariant: variant?.id,
             photos: variant?.photo ? [variant.photo] : item.photos},
           selection: picked,
           meta,
@@ -453,7 +458,7 @@ export function CollectionScanner({onClose}: {onClose: () => void}) {
     const initial = Math.max(0, options.findIndex(option => isSelected(option.selection)));
     const advance = (selected?: ScanSelection) => {
       updateEntries(draft.id, index, current => ({...current, selected, skipped: !selected,
-        result: candidates ? {...current.result, candidates, exact: false, language: '', setCode: '', number: '', name: ''} : current.result}), 1);
+        result: candidates ? {...current.result, candidates, exact: false, printMatch: false, language: '', setCode: '', number: '', name: ''} : current.result}), 1);
       if (queue.length) requestAnimationFrame(() => review(queue[0], queue.slice(1)));
     };
     const first = options[initial].photo;

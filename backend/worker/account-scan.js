@@ -13,15 +13,21 @@ const scanIdentityPrompt = 'Identify the exact physical Pokémon TCG card in eac
     + 'Identify the illustrated species in English independently from OCR. Name a Trainer or Energy when that is the subject. '
     + 'Cross-check the Japanese or other printed title with the illustration, card type and artwork. '
     + 'In the footer distinguish the small expansion code (examples M6a, M7, SV1a, S10a) from the one-letter regulation mark. '
-    + 'Read both parts of the collector number when possible. Identical characters such as 0/O and 1/I need context. '
-    + 'When the artwork identifies a particular release reliably, report its known set and collector number even if glare obscures the printed line. '
-    + 'Use empty strings for fields that cannot be identified reliably. Do not fill a serial number merely because it seems plausible. Return one record per input index.';
+    + 'Transcribe the set code and collector number from the printed footer. Artwork is only evidence for the subject, because it can be reused across prints. '
+    + 'Use empty strings for fields that cannot be identified reliably. Return one record per input index.';
+const scanNumberPrompt = ' Copy the complete printed number, including its leading zeros, slash, and any letters. '
+    + 'Chinese Gem Pack codes such as CBB4C use four digits before /07 (e.g. 0706/07); every digit distinguishes a print. '
+    + 'The digits 01 through 07 at the end of that numerator belong to the number. Keep them separate from the rarity marks beside it. '
+    + 'If the numerator is incomplete, return an empty string. If only the denominator is unreadable, return the entire visible numerator.';
 const scanMarksPrompt = ' Separately verify these two printed marks on the actual card, independent of the inferred set or art. '
     + 'For editionStamp look for the tiny 1st Edition stamp (for early English cards, a circled 1 with EDITION just below the illustration on the left). '
     + 'For setSymbol look for the printed expansion emblem, not rarity, foil reflections, energy icons or the 1st Edition stamp. '
     + 'On English Jungle cards the expansion emblem is the small flower just below the artwork on the right, across from the edition stamp. '
     + 'Report present only when you can see the specific mark, absent only when its expected location is clear and blank, and unknown when glare, blur, framing, '
-    + 'or unfamiliar layout prevents checking that location. Do not infer either mark from the set, collector number, artwork, or the presence of the other mark.';
+    + 'or unfamiliar layout prevents checking that location. Do not infer either mark from the set, collector number, artwork, or the presence of the other mark. '
+    + 'For ballPattern, look for a large ball silhouette in the rules area below the artwork. Master Ball has an M or the distinctive pair of ovals on its top half. '
+    + 'Poké Ball has the plain top half, horizontal line and round center button. Use unknown when the upper half is hidden, glared out, or the pattern is unclear. '
+    + 'Do not use a ball depicted in the illustration, ordinary foil shine, or small Energy and rarity symbols as ballPattern evidence.';
 const scanCacheLifetime = 7 * 86_400_000;
 class ScanRateLimit extends Error {}
 const scanBoxSchema = {
@@ -37,13 +43,15 @@ const scanCluesSchema = {
   },
 };
 const scanMarkStates = ['present', 'absent', 'unknown'];
+const scanBallPatterns = ['poke_ball', 'master_ball', 'unknown'];
 const scanPrintedCluesSchema = {
   ...scanCluesSchema,
-  required: [...scanCluesSchema.required, 'editionStamp', 'setSymbol'],
+  required: [...scanCluesSchema.required, 'editionStamp', 'setSymbol', 'ballPattern'],
   properties: {
     ...scanCluesSchema.properties,
     editionStamp: {type: 'string', enum: scanMarkStates},
     setSymbol: {type: 'string', enum: scanMarkStates},
+    ballPattern: {type: 'string', enum: scanBallPatterns},
   },
 };
 
@@ -148,7 +156,7 @@ function scanLookupQuery(db, {language, setCode, number, name, subject}) {
   return [direct, indexed];
 }
 
-function scanVariantMatches(card, {editionStamp, setSymbol}) {
+function scanVariantMatches(card, {editionStamp, setSymbol, ballPattern}) {
   const variants = card.variants;
   if (!variants || variants.length < 2) return undefined;
   const noSymbol = id => /(?:^|-)no-set-symbol(?:-|$)/.test(id);
@@ -160,8 +168,10 @@ function scanVariantMatches(card, {editionStamp, setSymbol}) {
     if (distinguishesSymbol && (setSymbol === 'present' || setSymbol === 'absent')) return noSymbol(id) === (setSymbol === 'absent');
     return true;
   });
+  const patternMatches = eligible.filter(variant => variant.finish === ballPattern);
+  const matched = patternMatches.length ? patternMatches : eligible;
   // Unclear or conflicting evidence must leave the full catalogue choice available.
-  if (eligible.length && eligible.length < variants.length) return eligible.map(({id}) => id);
+  if (matched.length && matched.length < variants.length) return matched.map(({id}) => id);
 }
 
 function scanMatches(clues, sets, indexed) {
@@ -179,13 +189,15 @@ function scanMatches(clues, sets, indexed) {
     const setMatches = Boolean(clues.setCode && normalizeCardSearch(set.id) === clues.setCode);
     if (!numberMatches && !nameMatches && !kanaMatches && !subjectMatches) return;
     const fullNumberMatches = Boolean(clues.number.includes('/') && full === clues.number);
+    const printMatch = Boolean(clues.language && setMatches && fullNumberMatches
+      && (!clues.name || nameMatches || kanaMatches || subjectMatches));
     const score = Number(numberMatches) * 5 + Number(fullNumberMatches) * 3
       + Number(nameMatches) * 4 + Number(setMatches) * 6 + Number(kanaMatches || subjectMatches) * 2;
-    const certain = Boolean(clues.language && (setMatches && numberMatches && (!clues.name || nameMatches || kanaMatches)
+    const certain = printMatch || Boolean(clues.language && (setMatches && numberMatches && (!clues.name || nameMatches || kanaMatches)
       && (!clues.number.includes('/') || fullNumberMatches)
       || !clues.setCode && fullNumberMatches && (nameMatches || kanaMatches)));
     const strong = setMatches && numberMatches || fullNumberMatches && (nameMatches || kanaMatches);
-    hits.set(JSON.stringify([set.lang, set.id, card.id]), {set, card, score, certain, strong});
+    hits.set(JSON.stringify([set.lang, set.id, card.id]), {set, card, score, certain, strong, printMatch});
   }
   for (const row of sets) {
     const detail = JSON.parse(row.payload);
@@ -196,12 +208,14 @@ function scanMatches(clues, sets, indexed) {
     consider({lang: row.language, id: row.set_id, name: row.name, englishName: row.english_name, official: row.official}, JSON.parse(row.card));
   }
   const ranked = Array.from(hits.values()).sort((a, b) => b.score - a.score);
-  const first = ranked[0];
-  const firstVariants = first && scanVariantMatches(first.card, clues);
-  const exact = Boolean(first?.certain && ranked.filter(hit => hit.certain).length === 1
-    && (firstVariants?.length ?? first.card.variants?.length ?? 0) <= 1);
+  const printed = ranked.filter(hit => hit.printMatch);
   const strong = ranked.filter(hit => hit.strong);
-  return {exact, candidates: (strong.length ? strong : ranked).slice(0, 12).map(({set, card}) => ({
+  const candidates = printed.length ? printed : strong.length ? strong : ranked;
+  const [first] = candidates;
+  const firstVariants = first && scanVariantMatches(first.card, clues);
+  const exact = Boolean(first?.certain && candidates.filter(hit => hit.certain).length === 1
+    && (firstVariants?.length ?? first.card.variants?.length ?? 0) <= 1);
+  return {exact, printMatch: printed.length === 1, candidates: candidates.slice(0, 12).map(({set, card}) => ({
     set, card, matchingVariantIds: scanVariantMatches(card, clues),
   }))};
 }
@@ -216,12 +230,10 @@ async function scanRead(key, model, images, review) {
     + 'The title is the large bold name at the very top of the card, above the illustration, usually left of HP. Attack names in the body are never the title. '
     + 'Look in the small lower-left box beside the collector number for the alphanumeric expansion code, such as M6a. '
     + 'A code may also appear on the lower-right side. If no code is legible leave setCode empty. Never use the number itself, a regulation mark, rarity or copyright year. '
-    + 'Copy the whole printed number including prefixes, suffixes and slash, e.g. 139/103, TG01/TG30 or 101/M-P. '
-    + 'If part of the number is unreadable, return only the clearly readable numerator, or an empty string. '
     + 'Do not infer a set or number from memory. Read upside-down cards in the appropriate orientation.'
     : scanIdentityPrompt;
   const result = await scanVision(key, model, 'printed_card_details',
-    images.map((image, index) => ({image, index, detail: 'high'})), prompt + scanMarksPrompt,
+    images.map((image, index) => ({image, index, detail: 'high'})), prompt + scanNumberPrompt + scanMarksPrompt,
     {type: 'object', additionalProperties: false, required: ['cards'], properties: {cards: {type: 'array', items: scanPrintedCluesSchema}}}, 4200);
   if (!Array.isArray(result?.cards)) return null;
   return images.map((_, index) => scanClues(result.cards.find(item => item.index === index)));
@@ -244,6 +256,7 @@ function scanClues(card) {
     subject: normalizeCardSearch(card?.subject).slice(0, 90),
     editionStamp: scanMarkStates.includes(card?.editionStamp) ? card.editionStamp : 'unknown',
     setSymbol: scanMarkStates.includes(card?.setSymbol) ? card.setSymbol : 'unknown',
+    ballPattern: scanBallPatterns.includes(card?.ballPattern) ? card.ballPattern : 'unknown',
   };
 }
 
@@ -295,7 +308,7 @@ async function scanPhotoRequest(request, path, env, userId, reply) {
   }
   const review = body?.review === true;
   const model = compare ? scanArtworkModel : detect ? (review ? scanDetectionReviewModel : scanFirstModel) : scanIdentityModel;
-  const stage = compare ? 'compare' : detect ? 'detect' : review ? 'read-ocr-marks' : 'read-visual-marks';
+  const stage = compare ? 'compare' : detect ? 'detect' : review ? 'read-ocr-marks-v2' : 'read-visual-marks-v2';
   const input = compare ? [JSON.stringify(images)] : images;
   try {
     const result = await scanCachedVision(env.DB, userId, model, stage, input, async uncached => {

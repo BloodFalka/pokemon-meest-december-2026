@@ -70,10 +70,27 @@ function ambiguousFinish({matchingVariantIds, card}: ScanCandidate) {
   return (matchingVariantIds?.length ?? card.variants?.length ?? 0) > 1;
 }
 
+function printedNumber({card, set}: ScanCandidate) {
+  const local = cardNumber(card.localId ?? '');
+  return cardNumber(card.printedNumber ?? (local && set.official ? local + '/' + set.official : ''));
+}
+
+export function hasExactScanPrint(result: ScanResult) {
+  if (result.printMatch) return true;
+  const [hit] = result.candidates;
+  return Boolean(result.exact && hit && result.language === hit.set.lang
+    && normalizeSearch(hit.set.id) === result.setCode && result.number.includes('/')
+    && printedNumber(hit) === cardNumber(result.number));
+}
+
+export function isGemPackScan({card, set}: ScanCandidate) {
+  return set.lang === 'zh-cn' && /^\d{4}\/07$/.test(card.printedNumber ?? '');
+}
+
 function agreesWithPrint(result: ScanResult, hit: ScanCandidate) {
   const {card, set} = hit;
   const local = cardNumber(card.localId ?? '');
-  const printed = cardNumber(card.printedNumber ?? (local && set.official ? local + '/' + set.official : ''));
+  const printed = printedNumber(hit);
   const number = cardNumber(result.number);
   return result.language === set.lang && !ambiguousFinish(hit)
     && (!result.setCode || normalizeSearch(set.id) === result.setCode)
@@ -81,7 +98,8 @@ function agreesWithPrint(result: ScanResult, hit: ScanCandidate) {
 }
 
 export async function rankScanArtwork(result: ScanResult, photo: string, readingPhoto: string, signal: AbortSignal): Promise<ScanResult> {
-  if (result.exact || !result.candidates.length || signal.aborted) return result;
+  if (result.exact || hasExactScanPrint(result) || !result.candidates.length
+    || result.candidates.some(isGemPackScan) || signal.aborted) return result;
   const {pixels: source} = await imageSamples(photo, [0, .06, .12], signal);
   if (!source.length || signal.aborted) return result;
   const scored = await Promise.all(result.candidates.map(async (hit, index) => {
