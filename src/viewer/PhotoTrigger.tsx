@@ -1,6 +1,7 @@
 import type { Photo } from '../data/models';
 import { photoPreviews } from '../data/photoPreviews';
 import { cardBackStyle, cardBackUrl } from './cardBack';
+import { isLandscapeScan, orientCardScan } from './cardScan';
 import { useOpenPhoto } from './PhotoViewer';
 import type { PhotoGallery } from './models';
 import { useImagePreview } from './useImagePreview';
@@ -45,7 +46,10 @@ export function PhotoTrigger({photo, label, className = '', fallback, placeholde
       }}>
       {isSet && <span>{placeholder}</span>}
       {props && <img key={key} {...props} sizes={sizes} alt={isSet ? '' : alt} loading={eager ? 'eager' : 'lazy'} decoding="async"
-        referrerPolicy="no-referrer" />}
+        onLoad={event => {
+          orientCardScan(event.currentTarget, card && isLandscapeScan(event.currentTarget));
+          props.onLoad();
+        }} referrerPolicy="no-referrer" />}
     </button>
   );
 }

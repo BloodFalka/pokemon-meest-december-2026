@@ -3,6 +3,7 @@ import type { GalleryPhoto, PhotoGallery, PhotoRequest, ViewerState } from './mo
 import { galleryImages, galleryVariant, wishForVariant } from './models';
 import { isPaperVariant } from '../data/cardVariants';
 import { cardBackUrl } from './cardBack';
+import { isLandscapeScan, orientCardScan } from './cardScan';
 import { connectPhotoCarousel } from './photoCarousel';
 import type { CarouselDirection } from './photoCarousel';
 import { fullScanUrls, photoScans } from './photoScans';
@@ -163,6 +164,7 @@ export function connectPhotoMotion(
   function loadThumbPreview(thumbnail: HTMLElement | null) {
     const thumbImage = thumbnail?.classList.contains("image-ready") && thumbnail.querySelector("img");
     if (!thumbImage) return false;
+    orientCardScan(preview, isLandscapeScan(thumbImage));
     preview.src = thumbImage.currentSrc || thumbImage.src;
     return true;
   }
@@ -588,7 +590,7 @@ export function connectPhotoMotion(
     const ready = index === undefined ? undefined : scans.get(index);
     const full = fullScanUrls(photos);
     const miniatures = photos.flatMap(({thumb}) => thumb ? [publicAsset(thumb)] : []);
-    const urls = new Set([...(ready ? [ready] : []), ...full, ...miniatures]);
+    const urls = new Set([...(ready ? [ready.src] : []), ...full, ...miniatures]);
     for (const url of urls) {
       if (!current()) return;
       image.src = url;
@@ -598,7 +600,9 @@ export function connectPhotoMotion(
         continue;
       }
       if (current()) {
-        if (index !== undefined && full.includes(url)) scans.remember(index, url);
+        const landscape = isCard() && isLandscapeScan(image);
+        orientCardScan(image, landscape);
+        if (index !== undefined && full.includes(url)) scans.remember(index, {src: url, landscape});
         setPhotoState("ready");
         revealPhoto();
       }
@@ -668,7 +672,8 @@ export function connectPhotoMotion(
     neighbor.dataset.photoPaper = String(isPaperVariant(galleryVariant(gallery, index)));
     const cached = scans.get(index);
     if (cached) {
-      neighborImage.src = cached;
+      orientCardScan(neighborImage, cached.landscape);
+      neighborImage.src = cached.src;
       neighbor.dataset.photoFace = 'front';
     }
   }
@@ -724,8 +729,10 @@ export function connectPhotoMotion(
         origin = null;
         image.removeAttribute('src');
         backImage.src = next.back ?? cardBackUrl();
-        if (featured) preview.src = featured;
-        else preview.removeAttribute('src');
+        if (featured) {
+          orientCardScan(preview, featured.landscape);
+          preview.src = featured.src;
+        } else preview.removeAttribute('src');
         showFace(featured ? 'front' : 'back');
         awaitingReveal = !featured;
         setPhotoState('loading');

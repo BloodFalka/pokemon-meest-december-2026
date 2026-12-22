@@ -3,6 +3,12 @@ import type { Photo } from '../data/models';
 import { collectionMediaPath, collectionMediaUrls } from '../data/service';
 import type { PhotoGallery } from './models';
 import { galleryImages } from './models';
+import { isLandscapeScan } from './cardScan';
+
+interface CardScan {
+  src: string;
+  landscape: boolean;
+}
 
 export function fullScanUrls(photos: Photo[]) {
   return [...new Set(photos.flatMap(({url}) => {
@@ -12,7 +18,7 @@ export function fullScanUrls(photos: Photo[]) {
 }
 
 export function photoScans() {
-  const entries = new Map<number, {src?: string; image?: HTMLImageElement}>();
+  const entries = new Map<number, {scan?: CardScan; image?: HTMLImageElement}>();
 
   function forget(index: number) {
     const entry = entries.get(index);
@@ -25,7 +31,7 @@ export function photoScans() {
     const image = new Image();
     image.decoding = 'async';
     image.referrerPolicy = 'no-referrer';
-    const entry = {image, src: ''};
+    const entry: {scan?: CardScan; image: HTMLImageElement} = {image};
     entries.set(index, entry);
     for (const url of fullScanUrls(photos)) {
       if (entries.get(index) !== entry) return;
@@ -36,14 +42,14 @@ export function photoScans() {
         continue;
       }
       if (entries.get(index) === entry) {
-        entry.src = url;
+        entry.scan = {src: url, landscape: isLandscapeScan(image)};
       }
       return;
     }
   }
 
   return {
-    get(index: number) { return entries.get(index)?.src; },
+    get(index: number) { return entries.get(index)?.scan; },
     prepare(gallery: PhotoGallery) {
       const {index, items} = gallery;
       for (const key of entries.keys()) if (Math.abs(key - index) > 1) forget(key);
@@ -52,10 +58,10 @@ export function photoScans() {
       }
     },
     forget,
-    remember(index: number, src: string) {
-      if (entries.get(index)?.src === src) return;
+    remember(index: number, scan: CardScan) {
+      if (entries.get(index)?.scan?.src === scan.src) return;
       forget(index);
-      entries.set(index, {src});
+      entries.set(index, {scan});
     },
     clear() {
       for (const key of entries.keys()) forget(key);

@@ -209,7 +209,7 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   transform: translateZ(.5px);
 }
 #photo-dialog.is-card .photo-face-front { transform: rotateY(180deg) translateZ(.5px); }
-#photo-dialog.is-card #large-photo { position: relative; }
+#photo-dialog.is-card #large-photo:not([data-landscape-scan]) { position: relative; }
 #large-photo {
   display: block;
   width: auto;
@@ -463,4 +463,18 @@ main button[data-photo-returned]:focus-visible { outline: none; }
 }
 @media (max-width: 460px) {
   .price-periods { flex: 1 0 100%; }
+}
+
+/* Match the physical portrait orientation, with the scan's title edge on the left. */
+.set-card-visual img[data-landscape-scan],
+.thumbnail.card-art img[data-landscape-scan],
+#photo-dialog.is-card .photo-face-front img[data-landscape-scan] {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: calc(100% * 88 / 63);
+  height: calc(100% * 63 / 88);
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  transform: translate(-50%, -50%) rotate(-90deg);
 }
