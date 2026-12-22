@@ -48,8 +48,9 @@ export function PurchasesPage() {
   const controls = useRef<HTMLElement>(null);
   const query = normalizeSearch(filters.query);
   const {owner, sort, status, rarity} = filters;
-  const counts = countCopies(distribution.assignments, totalKeys);
-  const projected = useMemo(() => projectLots(distribution.assignments, owner), [distribution.assignments, owner]);
+  const {assignments} = distribution;
+  const counts = countCopies(assignments, totalKeys);
+  const projected = useMemo(() => projectLots(assignments, owner), [assignments, owner]);
   const visible = useMemo(() => filterLots(projected, {status, rarity}), [projected, status, rarity]);
   const entries = useMemo<CatalogEntry[]>(() => {
     if (view === 'binder') return [];
@@ -57,9 +58,9 @@ export function PurchasesPage() {
       return sorted(matchingLots(visible, query), sort, ([, lot]) => lot.amount, ([, lot]) => lot.day)
         .map(([id, lot]) => ({key: 'lot|' + id, id, lot}));
     }
-    return sorted(matchingRows(visible, query), sort, row => row.amount, row => dateSpan(row.lots).last)
+    return sorted(matchingRows({owner, status, rarity}, assignments, query), sort, row => row.amount, row => dateSpan(row.lots).last)
       .map(row => ({key: cardEntryKey(row), row}));
-  }, [view, visible, query, sort]);
+  }, [view, visible, owner, status, rarity, assignments, query, sort]);
   const filterKey = JSON.stringify([view, owner, sort, query, status, rarity]);
   const ordered = useCatalogOrder(entries, filterKey);
   const {limit, hasMore, loadMore, marker} = useInfiniteWindow(filterKey, entries.length, 24);
@@ -69,6 +70,14 @@ export function PurchasesPage() {
     window.addEventListener('popstate', onPopstate);
     return () => window.removeEventListener('popstate', onPopstate);
   }, []);
+
+  function changeView(next: View) {
+    if (next === view) return;
+    const url = new URL(location.href);
+    url.searchParams.set('view', next);
+    history.pushState(history.state, '', url);
+    setView(next);
+  }
 
   function jumpToCatalog() {
     controls.current?.focus({preventScroll: true});
@@ -84,11 +93,11 @@ export function PurchasesPage() {
           jumpToCatalog();
         }} />
         <section aria-label="Каталог покупок">
-          <CatalogControls controls={controls} filters={filters} setFilters={setFilters} view={view}
+          <CatalogControls controls={controls} filters={filters} setFilters={setFilters} view={view} onViewChange={changeView}
             distribution={distribution} counts={counts} resultCount={entries.length} />
           {view !== 'binder' && <AllocationControls distribution={distribution} owner={owner}>
             {ordered.slice(0, limit).map(entry => 'row' in entry
-              ? <CardEntry key={entry.key} row={entry.row} lots={visible} />
+              ? <CardEntry key={entry.key} row={entry.row} />
               : <LotEntry key={entry.key} id={entry.id} lot={entry.lot} />)}
             {!entries.length && <p className="empty">{owner === 'free' && !counts.free
               ? 'Усі карти вже розподілені.' : 'За цими умовами карт не знайдено.'}</p>}

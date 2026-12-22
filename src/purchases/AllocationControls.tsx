@@ -110,28 +110,31 @@ interface ControlProps {
   scope: string;
 }
 
-export function OwnerButtons({keys, label, scope}: ControlProps) {
+export function OwnerButtons({keys, label, scope, breakdown = false}: ControlProps & {breakdown?: boolean}) {
   const controls = useContext(context);
-  if (!controls?.show) return null;
+  if (!controls?.distribution.ready || (!controls.show && !breakdown)) return null;
   const {distribution, change} = controls;
   const counts = countCopies(distribution.assignments, keys);
+  const editable = controls.show && distribution.editable;
   return (
-    <div className="owner-actions" role="group" aria-label={'Розподіл ' + label}>
+    <div className={'owner-actions' + (breakdown ? ' owner-breakdown' : '')} role="group" aria-label={'Розподіл ' + label}>
       {persons.map(person => {
         const name = people[person];
         const base = scope + '|' + label + '|' + person;
-        if (!distribution.editable) return counts[person] > 0 && <div key={person} className={'owner-person ' + person}>
+        if (!editable) return (breakdown || counts[person] > 0) && <div key={person} className={'owner-person ' + person}>
           <span className="owner-badge">{name} {counts[person]}</span>
         </div>;
         return <div key={person} className={'owner-person ' + person}>
           <button type="button" className="owner-add" disabled={!counts.free} data-owner-action={base + '|1'}
-            aria-label={'Додати ' + label + ' для ' + name} onClick={() => change(keys, person, 1, base + '|1')}>
-            {name + (counts[person] ? ' ' + counts[person] : ' +')}
+            aria-label={'Додати ' + label + ' для ' + name + (breakdown ? ' · у власника ' + counts[person] : '')}
+            onClick={() => change(keys, person, 1, base + '|1')}>
+            {breakdown ? `${name} ${counts[person]}${counts.free ? ' +' : ''}` : name + (counts[person] ? ' ' + counts[person] : ' +')}
           </button>
           {counts[person] > 0 && <button type="button" className="owner-remove" data-owner-action={base + '|-1'}
             aria-label={'Зняти одну копію ' + label + ' для ' + name} onClick={() => change(keys, person, -1, base + '|-1')}>−</button>}
         </div>;
       })}
+      {breakdown && counts.free > 0 && <span className="owner-badge owner-free">Вільні {counts.free}</span>}
     </div>
   );
 }

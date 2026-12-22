@@ -1,15 +1,13 @@
-import { Fragment } from 'react';
 import { ExternalLink } from '../app/Shell';
 import { cardPhotos } from '../data/card-photos';
 import { collection } from '../data/collection';
 import { usePrices } from '../app/currency';
 import { cardCount, photoKey } from '../data/format';
-import type { Lot } from '../data/models';
-import { allocationKey } from '../distribution/stock';
+import type { Lot, LotRef } from '../data/models';
 import { PhotoTrigger } from '../viewer/PhotoTrigger';
 import { OwnerButtons, SetButtons } from './AllocationControls';
 import { RarityBadge } from '../app/RarityBadge';
-import { cardEntryKey, cardsInSet, dateSpan, isPending, paidPendingLabel } from './catalog';
+import { cardEntryKey, dateSpan, isPending, paidPendingLabel } from './catalog';
 import type { VisibleCard, VisibleLot, VisibleRow } from './catalog';
 
 function MercariLink({lot}: {lot: Lot}) {
@@ -26,13 +24,10 @@ function TitleWithCopies({name, copies, heading = false}: {name: string; copies:
 function IncludedCards({cards, label, className, section}: {
   cards: VisibleCard[]; label: string; className: string; section: string;
 }) {
-  const {formatPrice} = usePrices();
-  const hasPrices = cards.some(card => card.prices);
   return (
     <details className={className} data-render-key={section}>
       <summary>{label}</summary>
-      <ul className={hasPrices ? 'included set-included' : 'included'} tabIndex={0}
-        aria-label={hasPrices ? 'Карти в наборі з цінами за штуку' : undefined}>
+      <ul className="included" tabIndex={0}>
         {cards.map(card => {
           const key = photoKey(card);
           const photo = cardPhotos[key];
@@ -50,7 +45,6 @@ function IncludedCards({cards, label, className, section}: {
             </div>
             <div className="included-cost">
               <strong>{card.qty} шт.</strong>
-              {card.prices && <span>{card.prices.map(price => formatPrice(price, {perCard: true})).join(' + ')} / карта</span>}
             </div>
             <OwnerButtons keys={card.stock} label={card.name} scope={section + key} />
           </li>;
@@ -60,23 +54,19 @@ function IncludedCards({cards, label, className, section}: {
   );
 }
 
-function LotPanel({id, lot, quantity, showContents, section}: {
-  id: string; lot: VisibleLot; quantity: number; showContents: boolean; section: string;
-}) {
+function CardLot({id, quantity}: LotRef) {
   const {formatPrice} = usePrices();
+  const lot = collection.lots[id];
   return (
     <article className="lot" data-render-key={id}>
       <PhotoTrigger photo={lotPhoto(lot)} label={'Фото Mercari — ' + lot.title} className="lot-art" />
       <div className="lot-copy">
         <h3>{lot.title}</h3>
         <p className={isPending(lot) ? 'status pending' : 'status'}>{lot.day} грудня · {lot.status}</p>
-        <p>{cardCount(lot.quantity)} · {formatPrice(lot.amount)}</p>
+        <p>{cardCount(quantity)} · {formatPrice(lot.unit, {perCard: true})} / карта</p>
         <MercariLink lot={lot} />
-        {quantity !== lot.quantity && <p>У цьому рядку {quantity} шт.</p>}
         {lot.note && <p>{lot.note}</p>}
-        {!showContents && collection.lots[id].quantity > 1 && <SetButtons ids={[id]} scope={section} label={lot.title} />}
       </div>
-      {showContents && <IncludedCards cards={lot.cards} label="Склад лота" className="lot-cards" section={section} />}
     </article>
   );
 }
@@ -98,61 +88,41 @@ function CardStatuses({row}: {row: VisibleRow}) {
   );
 }
 
-export function CardEntry({row, lots}: {row: VisibleRow; lots: Map<string, VisibleLot>}) {
+export function CardEntry({row}: {row: VisibleRow}) {
   const {formatPrice} = usePrices();
   const context = cardEntryKey(row);
   const firstLot = collection.lots[row.lots[0].id];
   const cardPhoto = cardPhotos[photoKey(row)];
   const lotImage = lotPhoto(firstLot);
-  const setCards = row.grouped ? cardsInSet(row.lots, lots, row.allLots) : null;
-  const copies = setCards ? (row.quantity === row.fullQuantity && setCards.every(({qty}) => qty === 2) ? 2 : 1) : row.quantity;
   const {first, last} = dateSpan(row.lots);
   const date = (first === last ? last : first + '–' + last) + ' грудня';
-  const variant = row.grouped && row.quantity !== row.fullQuantity
-    ? row.quantity + ' із ' + row.fullQuantity + ' карт набору' : row.variant;
-  const detailLabel = row.lots.length > 1 ? 'Лоти Mercari (' + row.lots.length + ')'
-    : row.grouped ? 'Фото й оголошення Mercari' : 'Фото й склад лота';
+  const detailLabel = row.lots.length > 1 ? 'Лоти Mercari (' + row.lots.length + ')' : 'Фото й ціна лота';
 
   return (
-    <article className={'entry' + (row.pending ? ' is-pending' : '') + (row.grouped ? ' is-set' : '')} data-render-key={context}>
+    <article className={'entry card-entry' + (row.pending ? ' is-pending' : '')} data-render-key={context}>
       <div className="entry-head">
         <PhotoTrigger photo={cardPhoto ?? lotImage} fallback={cardPhoto ? lotImage : undefined}
           label={cardPhoto ? 'Зображення карти ' + row.name + ' ' + row.number : 'Фото лота Mercari — ' + firstLot.title}
           className={'thumb-main ' + (cardPhoto ? 'card-art' : 'lot-art')} />
         <div className="entry-copy">
-          <TitleWithCopies name={row.name} copies={copies} heading />
+          <TitleWithCopies name={row.name} copies={row.quantity} heading />
           <p className="meta">
             <span className="edition">{row.set}</span><span>{row.number ?? 'Без номера'}</span>
-            {row.rarity && <RarityBadge rarity={row.rarity} />}
-            {variant && variant !== row.rarity && <span>{variant}</span>}
+            <RarityBadge rarity={row.rarity} />
+            {row.variant && row.variant !== row.rarity && <span>{row.variant}</span>}
             <span className="entry-date">{date}</span>
           </p>
           <CardStatuses row={row} />
-          {row.grouped ? <SetButtons ids={row.allLots.map(({id}) => id)} label={row.name} scope={context} />
-            : <OwnerButtons keys={row.lots.map(({id}) => allocationKey(id, row))} label={row.name} scope={context} />}
+          <OwnerButtons keys={row.stock} label={row.name} scope={context} breakdown />
         </div>
         <div className="line-cost">
           <strong>{formatPrice(row.amount)}</strong><span className="quantity">{row.quantity} шт.</span>
-          {row.quantity > 1 && <span className="unit">
-            {row.lots.map(({id, quantity}, index) => {
-              const lot = collection.lots[id];
-              const unit = formatPrice(lot.unit, {perCard: true});
-              return <Fragment key={id}>{index > 0 && ' + '}
-                <span className={isPending(lot) ? 'pending-price' : undefined}>{row.grouped || quantity === 1 ? unit : quantity + ' × ' + unit}</span>
-              </Fragment>;
-            })} / карта
-          </span>}
         </div>
       </div>
-      {setCards && <IncludedCards cards={setCards} label={'Карти в наборі (' + setCards.length + ')'}
-        className="details-section" section={context + '|set'} />}
       <details className="details-section" data-render-key={context + '|lots'}>
         <summary>{detailLabel}</summary>
         <div className="lot-list">
-          {row.lots.map(({id, quantity}) => {
-            const lot = lots.get(id);
-            return lot && <LotPanel key={id} id={id} lot={lot} quantity={quantity} showContents={!row.grouped} section={context + '|' + id} />;
-          })}
+          {row.lots.map(ref => <CardLot key={ref.id} {...ref} />)}
         </div>
       </details>
     </article>

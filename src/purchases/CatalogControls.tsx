@@ -8,18 +8,20 @@ import type { Filters, Sort, Status, View } from './catalog';
 
 const owners: [OwnerFilter, string][] = [['all', 'Усі карти'], ['max', 'Макс'], ['anton', 'Антон'], ['assigned', 'Обидва'], ['free', 'Нерозподілені']];
 const statuses: [Status, string][] = [['all', 'Усі статуси'], ['bought', 'Викуплено'], ['pending', 'У закупівлі']];
+const views: [View, string][] = [['cards', 'Карти'], ['lots', 'Лоти'], ['binder', 'Альбом']];
 
 interface Props {
   controls: RefObject<HTMLElement | null>;
   filters: Filters;
   setFilters: (filters: Filters) => void;
   view: View;
+  onViewChange: (view: View) => void;
   distribution: Distribution;
   counts: Counts;
   resultCount: number;
 }
 
-export function CatalogControls({controls, filters, setFilters, view, distribution, counts, resultCount}: Props) {
+export function CatalogControls({controls, filters, setFilters, view, onViewChange, distribution, counts, resultCount}: Props) {
   const [shareResult, setShareResult] = useState('');
   const [manualLink, setManualLink] = useState('');
   const shareDialog = useRef<HTMLDialogElement>(null);
@@ -45,6 +47,10 @@ export function CatalogControls({controls, filters, setFilters, view, distributi
   return (
     <section ref={controls} className="catalog-controls" id="catalog-controls" aria-label="Пошук і фільтри" tabIndex={-1} data-view-mode={view}>
       <div className="toolbar">
+        <div className="switch" role="group" aria-label="Вигляд покупок">
+          {views.map(([key, label]) => <button key={key} type="button" aria-pressed={view === key}
+            onClick={() => onViewChange(key)}>{label}</button>)}
+        </div>
         <label className="search">
           <span className="visually-hidden">Пошук за назвою, серією або номером</span>
           <span aria-hidden="true" className="search-mark" />
