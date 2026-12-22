@@ -48,7 +48,7 @@
 .wish-button[aria-pressed="true"] { color: var(--welcome-accent); }
 .wish-button:hover, .wishlist-launch:hover, .wishlist-content header button:hover { border-color: var(--indigo); }
 .wishlist-launch { width: auto; padding-inline: 10px; font-size: .8rem; font-weight: 750; }
-.wishlist-launch span {
+.wishlist-launch > span {
   padding: 2px 5px;
   border-radius: 5px;
   background: var(--surface);
@@ -56,6 +56,8 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
+.wishlist-launch-count { min-width: 3ch; text-align: center; }
+.wishlist-launch-count .loading-placeholder { width: 1.45ch; }
 .wishlist-dialog {
   width: min(610px, calc(100% - 20px));
   max-height: 88dvh;

@@ -6,6 +6,7 @@ import { useOpenScan } from '../account/scan/ScanDialog';
 import { useAccount } from '../account/store';
 import { BottomNav } from '../app/BottomNav';
 import { Header } from '../app/Shell';
+import { Placeholder } from '../app/Placeholder';
 import { useLocationHash } from '../app/navigation';
 import { ScannerEmblem } from '../app/ScannerEmblem';
 import { useLoadMoreOnScroll } from '../app/useInfiniteWindow';
@@ -101,10 +102,10 @@ function SearchResults({criteria, hash, onFacets}: {
   return <>
     <div className="card-results-heading">
       <h2>{title}</h2>
-      <p role="status">
+      <p role="status" aria-busy={loading && !page}>
         {page ? <>{page.featuredYear && <time dateTime={String(page.featuredYear)}>{page.featuredYear}</time>}
           <span>Карт знайдено {integer.format(Math.max(page.total, hits.length))}</span></>
-          : loading && 'Завантажую карти…'}
+          : loading && <span>Карт знайдено <Placeholder /></span>}
       </p>
       <CardLayoutPicker />
     </div>
@@ -167,7 +168,7 @@ export function CardsPage() {
     criteria.favoritesOnly ? favoriteKeys : '']) : '';
   const countMembership = accountId ? JSON.stringify([ownedKeys, favoriteKeys]) : '';
   const countQuery = cardCountQuery(criteria, criteria.query, Boolean(accountId));
-  const counts = useCardFilterCounts(countQuery, accountId, countMembership);
+  const {counts, loading: countsLoading} = useCardFilterCounts(countQuery, accountId, countMembership);
 
   useEffect(() => {
     if (criteria.query === query) return;
@@ -190,7 +191,7 @@ export function CardsPage() {
   }
 
   const filterProps = {filters: criteria, facets, onApply: apply, actions: <Wishlist hash={hash} />,
-    catalog: {counts, countQuery, countMembership, accountId}};
+    catalog: {counts, countsLoading, countQuery, countMembership, accountId}};
 
   return <>
     <Header active="cards" hash={hash} language={criteria.language} />
@@ -243,8 +244,8 @@ export function CardsPage() {
           </div> : <SearchResults key={params + '|' + membership} criteria={criteria} hash={hash} onFacets={receiveFacets} />}
         </div>
       </div>
-      <MobileCardFilters {...filterProps} />
     </main>
-    <BottomNav active="card-catalog" hash={hash} language={criteria.language || undefined} />
+    <MobileCardFilters {...filterProps} placeTrigger={action =>
+      <BottomNav active="card-catalog" hash={hash} language={criteria.language || undefined} action={action} />} />
   </>;
 }

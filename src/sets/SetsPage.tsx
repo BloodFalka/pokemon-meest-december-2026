@@ -8,6 +8,7 @@ import { accountLink } from '../account/navigation';
 import { useAccount } from '../account/store';
 import { BottomNav } from '../app/BottomNav';
 import { Header, Footer, ExternalLink, siteName } from '../app/Shell';
+import { Placeholder } from '../app/Placeholder';
 import { route, useLocationHash } from '../app/navigation';
 import { useInfiniteWindow } from '../app/useInfiniteWindow';
 import { cardPhotos } from '../data/card-photos';
@@ -38,6 +39,7 @@ export function SetsPage() {
   const account = useAccount();
   const layout = useCardLayout();
   const signedIn = account.status === 'ready';
+  const loadingAccount = account.status === 'loading';
   const pageSize = setId ? 36 : 24;
   const skeletonBack = setId && language !== 'zh' ? cardBackStyle(cardBackUrl(language)) : undefined;
   const [scope, setScope] = useState<SetScope>('all');
@@ -119,10 +121,10 @@ export function SetsPage() {
   const description = detail ? (detail.lang === 'ja' && detail.id === 'M6a'
     ? '165 номерних карт, 8 базових енергій і 3 RGB Mew'
     : fold(original) === fold(title) || original === detail.id ? '' : original)
-    : indexed?.inCollection ? 'Сетів у твоїй колекції: ' + indexed.inCollection : '';
+    : '';
   const scopes: [SetScope, string][] = [['all', setId ? 'Усі карти' : 'Усі сети']];
-  if (signedIn) scopes.push(['owned', 'Є в колекції']);
-  if (signedIn && setId && !detail?.incomplete) scopes.push(['missing', 'Бракує']);
+  if (signedIn || loadingAccount) scopes.push(['owned', 'Є в колекції']);
+  if ((signedIn || loadingAccount) && setId && !detail?.incomplete) scopes.push(['missing', 'Бракує']);
   const emptyMessage = detail && !detail.incomplete && entries.length === 0
     ? 'Джерело поки не додало карти до цього сету.' : 'За цими фільтрами нічого не знайдено.';
   const message = data ? [data.notice, total ? '' : emptyMessage].filter(Boolean).join(' ')
@@ -145,7 +147,12 @@ export function SetsPage() {
             </> : 'Pokémon Trading Card Game'}</p>
             <h1 id="sets-title">{title}</h1>
             {description && <p id="sets-description">{description}</p>}
-            {detail && signedIn && <SetProgress entries={entries} hasCard={hasCard} />}
+            {!setId && (signedIn || loadingAccount) && <p id="sets-description" aria-busy={!indexed || loadingAccount}>
+              Сетів у твоїй колекції: <span className="sets-inline-count">
+                {!indexed || loadingAccount ? <Placeholder /> : indexed.inCollection}
+              </span>
+            </p>}
+            {detail && (signedIn || loadingAccount) && <SetProgress entries={entries} hasCard={hasCard} pending={loadingAccount} />}
             {account.status === 'guest' && <a className="sets-collector-link" href={accountLink()}>Увійти, щоб збирати карти</a>}
           </div>
           <div id="sets-hero-art" className={'sets-hero-art' + (!setId ? ' sets-hero-stack' : '')} aria-hidden="true">
@@ -186,13 +193,19 @@ export function SetsPage() {
             <div id="sets-scope" className={'sets-switch sets-switch-subtle' + (setId ? ' set-card-scopes' : '')} role="group" aria-label="Наявність">
               {scopes.map(([key, label]) => {
                 const count = checklist?.counts[key] ?? (indexed && (key === 'all' ? indexed.allCount : indexed.ownedCount));
-                return <button type="button" key={key} data-scope={key} aria-pressed={filters.scope === key} onClick={() => setScope(key)}>
-                  {label}{typeof count === 'number' && <span className="sets-scope-count">{count}</span>}
+                const pending = !data || (key !== 'all' && loadingAccount);
+                return <button type="button" key={key} data-scope={key} aria-pressed={filters.scope === key}
+                  disabled={key !== 'all' && loadingAccount} onClick={() => setScope(key)}>
+                  {label}<span className="sets-scope-count" aria-busy={pending || undefined}>
+                    {pending ? <Placeholder /> : count ?? '—'}
+                  </span>
                 </button>;
               })}
             </div>
             {setId && <CardLayoutPicker />}
-            <p id="sets-result-count" className={setId ? 'visually-hidden' : undefined} role="status">{data && (setId ? 'Карт: ' : 'Сетів: ') + total}</p>
+            <p id="sets-result-count" className={setId ? 'visually-hidden' : undefined} role="status" aria-busy={!data}>
+              {setId ? 'Карт: ' : 'Сетів: '}<span className="sets-inline-count">{data ? total : <Placeholder />}</span>
+            </p>
           </div>
         </div>
         {message && <p id="sets-message" className="sets-message" role="status">{message}</p>}

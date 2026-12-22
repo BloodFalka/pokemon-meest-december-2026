@@ -225,7 +225,9 @@
   font-weight: 780;
   line-height: 1.15;
 }
-.sets-scope-count { margin-inline-start: 5px; }
+.sets-scope-count { display: inline-block; min-width: 4ch; margin-inline-start: 5px; text-align: center; }
+[data-scope="all"] .sets-scope-count { min-width: 5ch; }
+.sets-inline-count { display: inline-block; min-width: 3ch; font-variant-numeric: tabular-nums; }
 .set-card-scopes { min-width: 0; }
 #sets-result-count { margin: 0; color: var(--quiet); font-size: .84rem; }
 .sets-grid { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }

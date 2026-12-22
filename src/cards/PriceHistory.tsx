@@ -80,15 +80,15 @@ export function PriceHistory({printing, variant}: {printing: PricePrinting; vari
           })}
         </dl>
         {!visible.length ? <p className="price-history-status">За цей період немає записів.</p>
-          : together ? <HistoryChart key={months} series={visible} start={start} end={end}
+          : together ? <HistoryChart key={months} series={visible}
             from={visible.length === 1 ? visible[0].currency : currency} />
-          : visible.map(item => <HistoryChart key={months + item.market} series={[item]} start={start} end={end} from={item.currency} />)}
+          : visible.map(item => <HistoryChart key={months + item.market} series={[item]} from={item.currency} />)}
       </>}
   </section>;
 }
 
-function HistoryChart({series, start, end, from}: {
-  series: Series[]; start: number; end: number; from: 'EUR' | 'USD' | 'UAH' | 'JPY';
+function HistoryChart({series, from}: {
+  series: Series[]; from: 'EUR' | 'USD' | 'UAH' | 'JPY';
 }) {
   const {formatPrice, convertPrice} = usePrices();
   const chart = series.map(({market, currency, points}) => ({
@@ -96,6 +96,6 @@ function HistoryChart({series, start, end, from}: {
     label: marketNames[market],
     points: series.length === 1 ? points : points.map(([day, amount]): PricePoint => [day, convertPrice(amount, currency) ?? amount]),
   }));
-  return <PriceChart series={chart} start={start} end={end} label={'Графік цін · ' + chart.map(item => item.label).join(', ')}
+  return <PriceChart series={chart} label={'Графік цін · ' + chart.map(item => item.label).join(', ')}
     format={amount => formatPrice(amount, {from})} />;
 }

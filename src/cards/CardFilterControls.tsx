@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { accountLink } from '../account/navigation';
 import { useAccount } from '../account/store';
+import { Placeholder } from '../app/Placeholder';
 import { RarityBadge, rarityLabel } from '../app/RarityBadge';
 import { languageLabels } from '../sets/models';
 import type { SetScope } from '../sets/models';
@@ -89,14 +90,15 @@ interface FilterProps {
   actions?: ReactNode;
   catalog?: {
     counts?: CardFilterCounts;
+    countsLoading: boolean;
     countQuery: string;
     countMembership: string;
     accountId?: string;
   };
 }
 
-function FilterCount({id, count}: {id: string; count: number}) {
-  return <span id={id} className="sets-scope-count" aria-hidden="true">{formatNumber.format(count)}</span>;
+function FilterCount({id, count}: {id: string; count?: number}) {
+  return <span id={id} className="sets-scope-count" aria-hidden="true">{count === undefined ? <Placeholder /> : formatNumber.format(count)}</span>;
 }
 
 function FilterForm({filters, facets, onApply, catalog, scope, actions, mobile = false}:
@@ -128,7 +130,9 @@ function FilterForm({filters, facets, onApply, catalog, scope, actions, mobile =
   const draftQuery = catalog && mobile && !error ? cardCountQuery(draft, filters.query, signedIn) : undefined;
   const draftRequest = draftQuery !== catalog?.countQuery ? draftQuery : undefined;
   const draftCounts = useCardFilterCounts(draftRequest, catalog?.accountId, catalog?.countMembership ?? '', 220);
-  const displayedCounts = draftRequest ? draftCounts : catalog?.counts;
+  const displayedCounts = draftRequest ? draftCounts.counts : catalog?.counts;
+  const countsLoading = draftRequest ? draftCounts.loading : catalog?.countsLoading;
+  const personalCountsLoading = accountStatus === 'loading' || (signedIn && countsLoading);
   const favoriteCount = displayedCounts?.favorites;
   const favoriteCountId = scopeName + '-favorites';
   const active = activeCardFilterCount(draft);
@@ -184,7 +188,8 @@ function FilterForm({filters, facets, onApply, catalog, scope, actions, mobile =
                   disabled={!signedIn && value !== 'all'} onChange={() => choosePersonal(value, favoritesOnly)}
                   aria-describedby={count === undefined ? undefined : countId} />
                 <span>{label}</span>
-                {count !== undefined && <FilterCount id={countId} count={count} />}
+                {(count !== undefined || (value === 'all' ? countsLoading : personalCountsLoading)) &&
+                  <FilterCount id={countId} count={count} />}
               </label>;
             })}
           </div>}
@@ -193,7 +198,7 @@ function FilterForm({filters, facets, onApply, catalog, scope, actions, mobile =
               onChange={event => choosePersonal(collection, event.currentTarget.checked)}
               aria-describedby={favoriteCount === undefined ? undefined : favoriteCountId} />
             <span>Тільки обране</span>
-            {favoriteCount !== undefined && <FilterCount id={favoriteCountId} count={favoriteCount} />}
+            {(favoriteCount !== undefined || personalCountsLoading) && <FilterCount id={favoriteCountId} count={favoriteCount} />}
           </label>}
           {catalog && accountStatus === 'guest' && <p className="card-filter-note"><a href={accountLink()}>Увійти для особистих фільтрів</a></p>}
         </fieldset>
@@ -245,7 +250,7 @@ export function DesktopCardFilters(props: FilterProps) {
   </aside>;
 }
 
-export function MobileCardFilters(props: FilterProps) {
+export function MobileCardFilters({placeTrigger, ...props}: FilterProps & {placeTrigger?: (trigger: ReactNode) => ReactNode}) {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
@@ -264,11 +269,13 @@ export function MobileCardFilters(props: FilterProps) {
     setOpen(true);
   }
 
+  const trigger = <button type="button" className="card-filter-trigger" data-inline={Boolean(props.scope) || undefined} aria-haspopup="dialog"
+    aria-expanded={open} aria-label={count ? 'Фільтри карт · ' + count : 'Фільтри карт'} onClick={show}>
+    <FilterIcon />{props.scope && 'Фільтри'}{count > 0 && <span aria-hidden="true">{count}</span>}
+  </button>;
+
   return <>
-    <button type="button" className="card-filter-trigger" data-inline={Boolean(props.scope) || undefined} aria-haspopup="dialog" aria-expanded={open}
-      aria-label={count ? 'Фільтри карт · ' + count : 'Фільтри карт'} onClick={show}>
-      <FilterIcon />{props.scope && 'Фільтри'}{count > 0 && <span aria-hidden="true">{count}</span>}
-    </button>
+    {placeTrigger ? placeTrigger(trigger) : trigger}
     <dialog ref={dialog} className="card-filter-drawer" aria-labelledby={title} onClose={event => { if (event.target === event.currentTarget) setOpen(false); }}
       onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }}>
       <div className="card-filter-sheet">

@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react';
+import { readBrowserCurrency } from '../app/currencyPreference';
+import type { Currency } from '../app/currencyPreference';
 import type { CardFilterCounts, CardPage } from '../cards/catalog';
 import { collectorService } from '../data/service';
 import type { WishCard } from '../wishlist/store';
@@ -10,6 +12,7 @@ export interface CollectorUser {
   email: string;
   nickname: string;
   avatar?: AvatarKey;
+  currency?: Currency | null;
 }
 
 export interface SavedCard {
@@ -28,6 +31,7 @@ interface AccountState {
   user?: CollectorUser;
   cards: ReadonlyMap<string, SavedCard>;
   busy: ReadonlySet<string>;
+  currencySaving?: boolean;
   error?: string;
 }
 
@@ -45,6 +49,7 @@ const emptyBusy = new Set<string>();
 let state: AccountState = {status: token ? 'loading' : 'guest', cards: emptyCards, busy: emptyBusy};
 let revision = 0;
 let requestId = 0;
+let initializedCurrencyFor: string | null = null;
 
 function setState(next: AccountState) {
   state = next;
@@ -64,6 +69,7 @@ const messages: Record<string, string> = {
   invalid_email: 'Перевір адресу електронної пошти.',
   invalid_nickname: 'Нікнейм має містити від 2 до 32 символів.',
   invalid_avatar: 'Обери покемона з добірки.',
+  invalid_currency: 'Обери валюту зі списку.',
   invalid_password: 'Введи пароль до 128 символів.',
   weak_password: 'Пароль має містити від 8 символів, малу й велику літеру, цифру та спецсимвол.',
   password_mismatch: 'Паролі не збігаються.',
@@ -104,12 +110,13 @@ async function request<T>(path: string, payload?: unknown, sessionToken?: string
 
 function clearSession() {
   token = null;
+  initializedCurrencyFor = null;
   try { localStorage.removeItem(storageKey); } catch { /* The current page still signs out. */ }
   setState({status: 'guest', cards: emptyCards, busy: emptyBusy});
 }
 
 export async function refreshAccount() {
-  if (!token || state.busy.size) return;
+  if (!token || state.busy.size || state.currencySaving) return;
   const savedToken = token;
   const version = revision;
   const current = ++requestId;
@@ -119,6 +126,11 @@ export async function refreshAccount() {
     if (token !== savedToken || requestId !== current || revision !== version) return;
     const cards = new Map(session.cards.map(entry => [entry.card.key, entry]));
     setState({...state, status: 'ready', user: session.user, cards});
+    const browserCurrency = session.user.currency === null && readBrowserCurrency();
+    if (browserCurrency && initializedCurrencyFor !== savedToken) {
+      initializedCurrencyFor = savedToken;
+      void saveAccountCurrency(browserCurrency, true).catch(() => {});
+    }
   } catch (error) {
     if (token !== savedToken || requestId !== current || revision !== version) return;
     if (error instanceof AccountError && error.status === 401) clearSession();
@@ -147,6 +159,9 @@ export function startAccount() {
     }
   });
   window.addEventListener('focus', () => { void refreshAccount(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void refreshAccount();
+  });
 }
 
 export async function authenticate(mode: 'login' | 'register', fields: Record<string, string>) {
@@ -226,7 +241,20 @@ export async function saveAvatar(avatar: AvatarKey) {
   revision++;
   const {user} = await sessionRequest<{user: CollectorUser}>('/avatar', {avatar});
   revision++;
-  setState({...state, user});
+  if (state.user) setState({...state, user: {...state.user, avatar: user.avatar}});
+}
+
+export async function saveAccountCurrency(currency: Currency, initialize = false) {
+  if (state.currencySaving || state.status !== 'ready') return;
+  const activeToken = token;
+  revision++;
+  setState({...state, currencySaving: true});
+  try {
+    const saved = await sessionRequest<{currency: Currency}>('/currency', {currency, initialize});
+    if (state.user) setState({...state, user: {...state.user, currency: saved.currency}});
+  } finally {
+    if (token === activeToken) setState({...state, currencySaving: false});
+  }
 }
 
 export interface CollectionHistory {

@@ -89,6 +89,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const {label, labelLanguage, originalName, card, face, photoState, position, rarity, variant, variants, wish, defaultVariant, printing} = state;
   const loading = photoState === 'loading';
   const hasHistory = Boolean(!review && printing && variant);
+  const hasControls = hasHistory || Boolean(!review && wish);
   const showPrices = hasHistory && tab === 'prices';
   const showAllScanVariants = review?.showAll;
   const scanVariantLabel = review ? variant?.label : undefined;
@@ -97,7 +98,8 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   return (
     <openContext.Provider value={open}>
       {children}
-      <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption" data-view={showPrices ? 'prices' : 'card'} data-scan-comparing={comparing || undefined}
+      <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption" data-view={showPrices ? 'prices' : 'card'}
+        data-photo-controls={hasControls || undefined} data-scan-comparing={comparing || undefined}
         onClose={closeReview} onKeyDownCapture={event => {
           if (comparing && event.key === 'Escape') {
             event.preventDefault();
@@ -106,9 +108,9 @@ export function PhotoViewer({children}: {children: ReactNode}) {
         }}>
         <div className="photo-header">
           {showPrices && wish && <button className="photo-price-thumb" type="button"
-            aria-label="Повернутися до карти" onClick={event => {
+            aria-label="Повернутися до карти" onClick={() => {
               setTab('card');
-              event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('#photo-tab-card')?.focus();
+              dialog.current?.querySelector<HTMLButtonElement>('#photo-tab-card')?.focus();
             }}>
             <CardThumbnail photo={wish.thumbnail ? {url: wish.thumbnail} : undefined} fallback={cardBackUrl(wish.lang)}
               width={34} height={48} eager />
@@ -122,7 +124,6 @@ export function PhotoViewer({children}: {children: ReactNode}) {
             {!comparing && originalName && <p className="photo-translated" lang={originalName.language}>{originalName.text}</p>}
           </div>
           <div className="photo-header-actions">
-            {!review && wish && <WishButton card={wish} />}
             {review && <button type="button" className="scan-compare-toggle" aria-expanded={comparing} aria-controls="scan-comparison"
               onClick={() => setComparing(value => !value)}>
               {!comparing && <img src={review.photo} alt="" />}
@@ -130,6 +131,8 @@ export function PhotoViewer({children}: {children: ReactNode}) {
             </button>}
             <form ref={form} method="dialog"><button className="close-photo" aria-label="Закрити фото" autoFocus>×</button></form>
           </div>
+        </div>
+        {hasControls && <div className="photo-view-controls">
           {hasHistory && <div className="photo-view-tabs" role="tablist" aria-label="Перегляд карти" onKeyDown={event => {
             const next = event.key === 'Home' ? 'card' : event.key === 'End' ? 'prices'
               : event.key === 'ArrowLeft' || event.key === 'ArrowRight' ? (showPrices ? 'card' : 'prices') : undefined;
@@ -139,11 +142,22 @@ export function PhotoViewer({children}: {children: ReactNode}) {
             event.currentTarget.querySelector<HTMLButtonElement>('#photo-tab-' + next)?.focus();
           }}>
             <button id="photo-tab-card" type="button" role="tab" aria-controls="scan-comparison" aria-selected={!showPrices}
-              tabIndex={showPrices ? -1 : 0} onClick={() => setTab('card')}>Карта</button>
+              tabIndex={showPrices ? -1 : 0} onClick={() => setTab('card')}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7"
+                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="5" y="3" width="14" height="18" rx="2" /><path d="m8 14 3-4 5 6H8" />
+              </svg>
+              Карта
+            </button>
             <button id="photo-tab-prices" type="button" role="tab" aria-controls="photo-price-panel" aria-selected={showPrices}
-              tabIndex={showPrices ? 0 : -1} onClick={() => setTab('prices')}>Ціни</button>
+              tabIndex={showPrices ? 0 : -1} onClick={() => setTab('prices')}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7"
+                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4v16h16M7 15l4-4 3 2 5-6" /></svg>
+              Ціни
+            </button>
           </div>}
-        </div>
+          {!review && wish && <WishButton card={wish} showLabel />}
+        </div>}
         <div className="scan-comparison" id="scan-comparison" inert={showPrices}
           role={hasHistory ? 'tabpanel' : undefined} aria-labelledby={hasHistory ? 'photo-tab-card' : undefined}>
           {review && comparing && <div className="scan-compare-pane">

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { accountLink } from '../account/navigation';
 import { CollectorNotice } from '../account/CollectorControls';
 import { useAccount } from '../account/store';
+import { Placeholder } from '../app/Placeholder';
 import { SavedCardList, useSavedCatalog } from '../cards/SavedCardList';
 import { Heart } from './WishButton';
 
@@ -17,7 +18,9 @@ export function Wishlist({hash}: {hash: string}) {
       sheet.current?.showModal();
       setOpen(true);
     }}>
-      <Heart />Обране <span>{favorites.length}</span>
+      <Heart />Обране <span className="wishlist-launch-count" aria-busy={status === 'loading'}>
+        {status === 'loading' ? <Placeholder /> : status === 'ready' ? favorites.length : '—'}
+      </span>
     </button>
     <dialog ref={sheet} className="wishlist-dialog" aria-labelledby="wishlist-title" onClose={event => { if (event.currentTarget === event.target) setOpen(false); }}
       onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>

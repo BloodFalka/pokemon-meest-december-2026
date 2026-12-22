@@ -9,14 +9,16 @@ export function Heart({filled = false}: {filled?: boolean}) {
   </svg>;
 }
 
-export function WishButton({card}: {card: WishCard}) {
+export function WishButton({card, showLabel = false}: {card: WishCard; showLabel?: boolean}) {
   const {status} = useAccount();
   const wished = useSavedCard(card.key)?.favorite ?? false;
   const busy = useCardBusy(card.key);
   const label = wished ? 'Прибрати з обраного' : 'Додати в обране';
   const name = [label, card.label, card.variant?.label].filter(Boolean).join(' · ');
   if (status === 'guest') return <a className="wish-button" href={accountLink()} title="Увійти, щоб додати в обране"
-    aria-label={'Увійти, щоб додати в обране · ' + card.label}><Heart /></a>;
+    aria-label={'Увійти, щоб додати в обране · ' + card.label}><Heart />{showLabel && <span>В обране</span>}</a>;
   return <button type="button" className="wish-button" aria-label={name} aria-pressed={wished} disabled={status !== 'ready' || busy}
-    title={label} onClick={() => void saveCard(card, {favorite: !wished})}><Heart filled={wished} /></button>;
+    title={label} onClick={() => void saveCard(card, {favorite: !wished})}>
+    <Heart filled={wished} />{showLabel && <span>{wished ? 'В обраному' : 'В обране'}</span>}
+  </button>;
 }

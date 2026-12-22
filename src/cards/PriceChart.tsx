@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { dayLabel, historyPeriods } from '../data/priceHistory';
 import type { HistoryMonths, PricePoint } from '../data/priceHistory';
@@ -7,6 +7,24 @@ interface ChartSeries {
   id: 'cardmarket' | 'tcgplayer' | 'collection';
   label: string;
   points: PricePoint[];
+}
+
+type Trend = 'up' | 'down' | 'flat';
+
+function trendStops(points: PricePoint[], start: number, end: number) {
+  const stops: {offset: number; trend: Trend}[] = [];
+  let previous: Trend | undefined;
+  for (let index = 1; index < points.length; index++) {
+    const [day, amount] = points[index - 1];
+    const next = points[index][1];
+    const trend = next > amount ? 'up' : next < amount ? 'down' : 'flat';
+    if (trend === previous) continue;
+    const offset = (day - start) / (end - start);
+    if (previous) stops.push({offset, trend: previous});
+    stops.push({offset, trend});
+    previous = trend;
+  }
+  return stops;
 }
 
 export function PricePeriods({months, onChange, label}: {
@@ -18,13 +36,16 @@ export function PricePeriods({months, onChange, label}: {
   </div>;
 }
 
-export function PriceChart({series, start, end, label, format, coverage, fitRange = false}: {
-  series: ChartSeries[]; start: number; end: number; label: string; format: (amount: number) => string;
+export function PriceChart({series, label, format, coverage, fitRange = false}: {
+  series: ChartSeries[]; label: string; format: (amount: number) => string;
   coverage?: ReadonlyMap<number, string>; fitRange?: boolean;
 }) {
   const [active, setActive] = useState<number>();
+  const chartId = useId();
   const points = series.flatMap(item => item.points);
   const allDays = [...new Set(points.map(([day]) => day))].sort((a, b) => a - b);
+  const start = allDays[0];
+  const end = allDays[allDays.length - 1];
   const activeIndex = Math.min(active ?? allDays.length - 1, allDays.length - 1);
   const selectedDay = allDays[activeIndex];
   const selected = series.flatMap(item => {
@@ -37,16 +58,19 @@ export function PriceChart({series, start, end, label, format, coverage, fitRang
   const pad = Math.max((max - min) / 6, max * .01, .02);
   const low = fitRange ? Math.max(0, min - pad) : 0;
   const high = fitRange ? max + pad : max || 1;
-  const x = (day: number) => 5 + (day - start) * 350 / (end - start);
+  const x = (day: number) => start === end ? 180 : 5 + (day - start) * 350 / (end - start);
   const y = (amount: number) => 8 + (high - amount) / (high - low) * 108;
   const dot = (day: number, amount: number) => 'M' + x(day) + ',' + y(amount) + 'h.001';
+
+  function selectNearest(day: number) {
+    setActive(allDays.reduce((index, nextDay, next) =>
+      Math.abs(nextDay - day) < Math.abs(allDays[index] - day) ? next : index, 0));
+  }
 
   function scrub(event: PointerEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     const chartX = (event.clientX - rect.left) * 360 / rect.width;
-    const day = start + (end - start) * (chartX - 5) / 350;
-    setActive(allDays.reduce((index, nextDay, next) =>
-      Math.abs(nextDay - day) < Math.abs(allDays[index] - day) ? next : index, 0));
+    selectNearest(start + (end - start) * (chartX - 5) / 350);
   }
 
   return <figure className="price-history-chart" aria-label={label}>
@@ -68,21 +92,39 @@ export function PriceChart({series, start, end, label, format, coverage, fitRang
         <line className="price-history-guide" x1={x(selectedDay)} x2={x(selectedDay)} y1="8" y2="116" />
         {series.map(({id, points}) => {
           const line = points.map(([day, amount]) => x(day) + ',' + y(amount)).join(' ');
+          const gradient = chartId + '-' + id;
           return <g data-market={id} key={id}>
-            {fitRange && points.length > 1 && <polygon className="price-history-area"
-              points={x(points[0][0]) + ',116 ' + line + ' ' + x(points[points.length - 1][0]) + ',116'} />}
-            <polyline className="price-history-line" points={line} />
+            {points.length > 1 && <>
+              <defs><linearGradient id={gradient} gradientUnits="userSpaceOnUse" x1="5" x2="355" y1="0" y2="0">
+                {trendStops(points, start, end).map(({offset, trend}, index) =>
+                  <stop key={index} offset={offset} data-trend={trend} />)}
+              </linearGradient></defs>
+              <polygon className="price-history-area" fill={'url(#' + gradient + ')'}
+                points={x(points[0][0]) + ',116 ' + line + ' ' + x(points[points.length - 1][0]) + ',116'} />
+              <polyline className="price-history-line" points={line} stroke={'url(#' + gradient + ')'} />
+            </>}
             {points.length === 1 && <path className="price-history-dot" d={dot(...points[0])} strokeWidth="6" />}
           </g>;
         })}
         {selected.map(({id, amount}) => <path data-market={id} className="price-history-dot" key={id}
           d={dot(selectedDay, amount)} strokeWidth="8" />)}
       </svg>
+      {allDays.length > 1 && <input className="price-history-range" type="range" min={start} max={end}
+        value={selectedDay} aria-label="Дата на графіку"
+        aria-valuetext={[dayLabel(selectedDay), ...selected.map(({label, amount}) => label + ' ' + format(amount)), details].filter(Boolean).join(' · ')}
+        onChange={event => selectNearest(event.currentTarget.valueAsNumber)} onKeyDown={event => {
+          const forward = event.key === 'ArrowRight' || event.key === 'ArrowUp';
+          if (!forward && event.key !== 'ArrowLeft' && event.key !== 'ArrowDown') return;
+          event.preventDefault();
+          setActive(Math.max(0, Math.min(allDays.length - 1, activeIndex + (forward ? 1 : -1))));
+        }} />}
     </div>
-    {allDays.length > 1 && <input className="price-history-range" type="range" min="0" max={allDays.length - 1}
-      value={activeIndex} aria-label="Дата на графіку"
-      aria-valuetext={[dayLabel(selectedDay), ...selected.map(({label, amount}) => label + ' ' + format(amount)), details].filter(Boolean).join(' · ')}
-      onChange={event => setActive(event.currentTarget.valueAsNumber)} />}
-    <div className="price-history-dates"><span>{dayLabel(start)}</span><span>{dayLabel(end)}</span></div>
+    <div className="price-history-dates">
+      <span>Доступні дані · {dayLabel(start)}{start !== end && ' — ' + dayLabel(end)}</span>
+      {series.some(item => item.points.length > 1) && <span className="price-trend-key">
+        <span data-trend="up"><span aria-hidden="true">↑ </span>Зростання</span>
+        <span data-trend="down"><span aria-hidden="true">↓ </span>Спад</span>
+      </span>}
+    </div>
   </figure>;
 }

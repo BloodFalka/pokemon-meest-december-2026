@@ -110,6 +110,13 @@
   background-size: 245% 100%;
   animation: avatar-skeleton-sweep 1.5s ease-in-out infinite;
 }
+.loading-placeholder {
+  display: inline-block;
+  width: 2ch;
+  height: .7em;
+  border-radius: 5px;
+  vertical-align: .05em;
+}
 .pokemon-avatar-art > .avatar-skeleton {
   position: absolute;
   inset: 0;

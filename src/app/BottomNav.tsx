@@ -1,26 +1,28 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { accountLink } from '../account/navigation';
 import { useOpenScan } from '../account/scan/ScanDialog';
+import { CatalogIcon } from './CatalogIcon';
 import { ScannerEmblem } from './ScannerEmblem';
 import { route } from './navigation';
 import { useNavigationVisibility } from './useNavigationVisibility';
 
 type Destination = 'sets' | 'card-catalog';
 type NavAction = Destination | 'scan';
-const links: {id: NavAction; label: string; path?: string}[] = [
-  {id: 'card-catalog', label: 'Карти', path: 'M7 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10m-4-3h7a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Zm2-8 2-3 2 3-2 3-2-3Z'},
+const links: {id: NavAction; label: string}[] = [
+  {id: 'card-catalog', label: 'Карти'},
   {id: 'scan', label: 'Сканувати карти з ШІ'},
-  {id: 'sets', label: 'Сети', path: 'M4.5 2.75h15l-1.1 3.6v11.3l1.1 3.6h-15l1.1-3.6V6.35l-1.1-3.6Zm1.1 3.6h12.8M5.6 17.65h12.8M8.75 12a3.25 3.25 0 1 0 6.5 0 3.25 3.25 0 0 0-6.5 0Zm0 0h2m2.5 0h2m-3.25-.4v.8'},
+  {id: 'sets', label: 'Сети'},
 ];
 
 interface Props {
   active?: Destination;
   hash: string;
   language?: string;
+  action?: ReactNode;
 }
 
-export function BottomNav({active, hash, language}: Props) {
+export function BottomNav({active, hash, language, action}: Props) {
   const nav = useRef<HTMLElement>(null);
   const openScan = useOpenScan();
   const pressedWhileCompact = useRef(false);
@@ -96,7 +98,7 @@ export function BottomNav({active, hash, language}: Props) {
     <>
       <div className="bottom-nav-spacer" aria-hidden="true" />
       <nav ref={nav} className="bottom-nav" aria-label="Розділи" aria-hidden={hidden || undefined}
-        data-hidden={hidden} data-compact={compact} inert={hidden}
+        data-hidden={hidden} data-compact={compact} data-with-action={Boolean(action) || undefined} inert={hidden}
         onDragStart={event => event.preventDefault()}
         onPointerDownCapture={() => { pressedWhileCompact.current = compact; }}
         onPointerCancel={() => { pressedWhileCompact.current = false; }}
@@ -105,7 +107,7 @@ export function BottomNav({active, hash, language}: Props) {
           {selected && <span className="bottom-nav-selection" aria-hidden="true" data-view={selected}>
             <span />
           </span>}
-          {links.map(({id, label, path}) => {
+          {links.map(({id, label}) => {
             const href = id === 'scan' ? accountLink('scan')
               : id === 'sets' ? route('sets', hash, language ? {lang: language} : {})
               : route('cards', hash);
@@ -116,13 +118,13 @@ export function BottomNav({active, hash, language}: Props) {
                 {id === 'scan'
                   ? <ScannerEmblem />
                   : <span className="bottom-nav-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.65"
-                      strokeLinecap="round" strokeLinejoin="round"><path d={path} /></svg>
+                    <CatalogIcon page={id === 'sets' ? 'sets' : 'cards'} />
                   </span>}
               </a>
             );
           })}
         </div>
+        {action && <div className="bottom-nav-action">{action}</div>}
       </nav>
     </>
   );

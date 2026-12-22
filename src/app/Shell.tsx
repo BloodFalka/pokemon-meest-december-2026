@@ -4,7 +4,9 @@ import { isAvatar } from '../account/avatars';
 import { accountLink } from '../account/navigation';
 import { useAccount } from '../account/store';
 import { publicAsset } from '../data/format';
+import { CatalogIcon } from './CatalogIcon';
 import { route } from './navigation';
+import { HeaderThemeSwitch } from './ThemeModeSwitch';
 
 export const siteName = 'One Last Dep';
 
@@ -27,22 +29,25 @@ export function Header({active, hash = '', language}: {
           </span>
         </a>
         <nav className="masthead-nav" aria-label="Каталог">
-          <a href={route('cards', hash)} aria-current={active === 'cards' ? 'page' : undefined}>Карти</a>
+          <a href={route('cards', hash)} aria-current={active === 'cards' ? 'page' : undefined}><CatalogIcon page="cards" />Карти</a>
           <a href={route('sets', hash, language ? {lang: language} : {})}
-            aria-current={active === 'sets' ? 'page' : undefined}>Сети</a>
+            aria-current={active === 'sets' ? 'page' : undefined}><CatalogIcon page="sets" />Сети</a>
         </nav>
-        <a className="account-link" data-guest={status === 'guest' || undefined} href={profileLink}
-          aria-current={isAccount ? 'page' : undefined} aria-label={loadingAccount ? 'Акаунт' : undefined}
-          title={user?.nickname ?? 'Акаунт'}>
-          {isAvatar(avatar) ? <AvatarImage avatar={avatar} eager />
-            : loadingAccount ? <AvatarImage />
-            : <span className="account-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-              strokeWidth="1.65" strokeLinecap="round" aria-hidden="true">
-              <circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" />
-            </svg></span>}
-          {loadingAccount ? <span className="account-name avatar-skeleton" aria-hidden="true" />
-            : <span className="account-name">{user?.nickname ?? (status === 'guest' ? 'Увійти' : 'Акаунт')}</span>}
-        </a>
+        <div className="masthead-actions">
+          <HeaderThemeSwitch />
+          <a className="account-link" data-guest={status === 'guest' || undefined} href={profileLink}
+            aria-current={isAccount ? 'page' : undefined} aria-label={loadingAccount ? 'Акаунт' : undefined}
+            title={user?.nickname ?? 'Акаунт'}>
+            {isAvatar(avatar) ? <AvatarImage avatar={avatar} eager />
+              : loadingAccount ? <AvatarImage />
+              : <span className="account-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+                strokeWidth="1.65" strokeLinecap="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" />
+              </svg></span>}
+            {loadingAccount ? <span className="account-name avatar-skeleton" aria-hidden="true" />
+              : <span className="account-name">{user?.nickname ?? (status === 'guest' ? 'Увійти' : 'Акаунт')}</span>}
+          </a>
+        </div>
       </div>
     </header>
   );

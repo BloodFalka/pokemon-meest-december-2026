@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { saveAccountCurrency, useAccount } from '../account/store';
 import { collectorService } from '../data/service';
-
-export const currencies = ['USD', 'JPY', 'EUR', 'UAH'] as const;
-export type Currency = typeof currencies[number];
+import { currencies, currencyKey, readBrowserCurrency } from './currencyPreference';
+import type { Currency } from './currencyPreference';
 
 interface ExchangeRates {
   day: string;
@@ -14,7 +14,6 @@ interface PriceOptions {
   from?: Currency;
 }
 
-const currencyKey = 'poki-display-currency';
 const ratesKey = 'poki-nbu-rates';
 const ratesPath = '/catalog/rates';
 const formatters = new Map(currencies.map(currency => [currency, new Intl.NumberFormat('uk-UA', {
@@ -37,11 +36,6 @@ function saveStorage(key: string, value: string) {
   }
 }
 
-function readCurrency(): Currency {
-  const value = readStorage(currencyKey);
-  return currencies.find(currency => currency === value) ?? 'USD';
-}
-
 function parseRates(value: unknown): ExchangeRates | null {
   if (!value || typeof value !== 'object') return null;
   const {day, rates} = value as Partial<ExchangeRates>;
@@ -60,7 +54,8 @@ function readRates() {
 
 interface CurrencyPreferences {
   currency: Currency;
-  selectCurrency: (currency: Currency) => void;
+  selectCurrency: (currency: Currency) => Promise<void>;
+  currencySaving: boolean;
   rateDay?: string;
   convertPrice: (amount: number, from: Currency) => number | undefined;
   ratesUnavailable: boolean;
@@ -76,7 +71,9 @@ export function usePrices() {
 }
 
 export function CurrencyProvider({children}: {children: ReactNode}) {
-  const [currency, setCurrency] = useState(readCurrency);
+  const {status, user, currencySaving = false} = useAccount();
+  const [browserCurrency, setBrowserCurrency] = useState(readBrowserCurrency);
+  const currency = user?.currency ?? browserCurrency ?? 'USD';
   const [snapshot, setSnapshot] = useState(readRates);
   const [failed, setFailed] = useState(false);
 
@@ -101,12 +98,12 @@ export function CurrencyProvider({children}: {children: ReactNode}) {
     }
 
     function syncStorage(event: StorageEvent) {
-      if (event.key === currencyKey || event.key === null) setCurrency(readCurrency());
+      if (event.key === currencyKey || event.key === null) setBrowserCurrency(readBrowserCurrency());
     }
 
     function restorePage(event: PageTransitionEvent) {
       if (!event.persisted) return;
-      setCurrency(readCurrency());
+      setBrowserCurrency(readBrowserCurrency());
       void refreshRates();
     }
 
@@ -120,9 +117,12 @@ export function CurrencyProvider({children}: {children: ReactNode}) {
     };
   }, []);
 
-  function selectCurrency(choice: Currency) {
-    saveStorage(currencyKey, choice);
-    setCurrency(choice);
+  async function selectCurrency(choice: Currency) {
+    if (status === 'ready') await saveAccountCurrency(choice);
+    else {
+      saveStorage(currencyKey, choice);
+      setBrowserCurrency(choice);
+    }
   }
 
   function convertPrice(amount: number, from: Currency) {
@@ -137,6 +137,6 @@ export function CurrencyProvider({children}: {children: ReactNode}) {
   }
 
   return <CurrencyContext value={{
-    currency, selectCurrency, rateDay: snapshot?.day, ratesUnavailable: failed && !snapshot, convertPrice, formatPrice,
+    currency, selectCurrency, currencySaving, rateDay: snapshot?.day, ratesUnavailable: failed && !snapshot, convertPrice, formatPrice,
   }}>{children}</CurrencyContext>;
 }

@@ -123,3 +123,57 @@
   --anton-line: #82639c;
 }
 
+
+:root:is([data-theme='standard-light'], [data-theme='standard-dark']),
+:is([data-theme-preview='standard-light'], [data-theme-preview='standard-dark']) {
+  --ink: light-dark(#20242a, #e9ebef);
+  --quiet: light-dark(#5b626e, #b0b6c0);
+  --paper: light-dark(#f4f5f7, #14161a);
+  --surface: light-dark(#fff, #1e2127);
+  --surface-raised: light-dark(#eef0f3, #2a2e35);
+  --line: light-dark(#d9dde4, #41464f);
+  --indigo: light-dark(#53637a, #adbed6);
+  --indigo-dark: light-dark(#37495f, #c5d4e8);
+  --accent-soft: light-dark(#e5eaf1, #303947);
+  --pending: light-dark(#f7ece1, #3a2d29);
+  --pending-ink: light-dark(#883f27, #e9b29b);
+  --yellow: light-dark(#dde4ed, #bdcadb);
+  --on-accent: #20262e;
+  --strong-fill: light-dark(#394a5f, #bdcadb);
+  --on-strong: light-dark(#fff, #20262e);
+  --welcome-accent: var(--indigo-dark);
+  --success: light-dark(#2b6945, #a1d6b5);
+  --price-decline: light-dark(#a83c49, #ffabb0);
+  --success-soft: light-dark(#e5f2ea, #24392e);
+  --tentative-ink: var(--pending-ink);
+  --chart-leading: var(--indigo);
+  --chart-pending: var(--pending-ink);
+  --canvas: var(--paper);
+  --canvas-prism: transparent;
+  --shine-strength: 0;
+  --catalog-background: var(--paper);
+  --catalog-hero: var(--surface);
+  --brand-surface: var(--surface-raised);
+  --header-surface: var(--surface);
+  --total-surface: var(--surface-raised);
+  --notice-surface: var(--surface-raised);
+  --raised-warm: var(--surface-raised);
+  --cover-gold: var(--surface-raised);
+  --cover-violet: var(--surface-raised);
+  --cover-green: var(--surface-raised);
+  --cover-rose: var(--surface-raised);
+  --foil: linear-gradient(var(--line), var(--line));
+  --photo-backdrop: rgb(16 19 24 / .74);
+  --photo-line: #cdd7e961;
+  --photo-control: #d4e1f41d;
+  --photo-control-hover: #d4e1f438;
+  --photo-focus: #c6d8ef;
+  --on-photo: #f2f5fa;
+  --album-surface: #232730;
+  --album-paper: #2b303a;
+  --album-shadow: #15171b;
+  --album-ink: #eef1f7;
+  --album-line: #505967;
+}
+:root[data-theme='standard-light'], [data-theme-preview='standard-light'] { color-scheme: light; }
+:root[data-theme='standard-dark'], [data-theme-preview='standard-dark'] { color-scheme: dark; }

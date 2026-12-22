@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { BottomNav } from '../app/BottomNav';
+import { CatalogIcon } from '../app/CatalogIcon';
+import { Placeholder } from '../app/Placeholder';
 import { Header } from '../app/Shell';
 import { route, useLocationHash } from '../app/navigation';
 import { cardPhotos } from '../data/card-photos';
@@ -8,10 +10,13 @@ import { CardThumbnail } from '../viewer/CardThumbnail';
 import { usePrices } from '../app/currency';
 import { savedVariant } from '../cards/savedCardFilters';
 import { SavedCardList, useSavedCatalog } from '../cards/SavedCardList';
+import { useCardLayout } from '../cards/libraryView';
 import { preferredMarketPrice } from '../data/cardVariants';
 import { wishKey } from '../wishlist/store';
+import { Heart } from '../wishlist/WishButton';
 import { CollectorNotice } from './CollectorControls';
-import { CollectionPriceHistory } from './CollectionPriceHistory';
+import { AvatarImage } from './AvatarImage';
+import { CollectionMonthlyChange, CollectionPriceHistory, useCollectionHistory } from './CollectionPriceHistory';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfilePreferences } from './ProfilePreferences';
 import { accountReturn, scanReturn, setsHome } from './navigation';
@@ -24,6 +29,13 @@ const profileLinks = [
   {view: 'binder', label: 'Альбом', path: 'M12 6C9.5 4.5 7.5 4 3 4v14c4 0 6.5.5 9 2m0-14c2.5-1.5 4.5-2 9-2v14c-4 0-6.5.5-9 2m0-14v14M6 9h3m6 0h3'},
   {view: 'lots', label: 'Лоти Mercari', path: 'M5 8h14l2 12H3L5 8Zm4 0V6a3 3 0 1 1 6 0v2'},
 ];
+const statLabels = ['Різних карт', 'Усього копій', 'Сетів', 'В обраному'];
+const profileTabs = [
+  {id: 'collection', label: 'Колекція'},
+  {id: 'favorites', label: 'Обране'},
+  {id: 'value', label: 'Вартість'},
+] as const;
+type ProfileTab = typeof profileTabs[number]['id'];
 type Mode = 'login' | 'register';
 
 function AccountArt() {
@@ -128,9 +140,7 @@ function ProfileLinks({returnPath}: {returnPath: string}) {
   </nav>;
 }
 
-function CollectionValue({owned, copies, catalog}: {
-  owned: SavedCard[]; copies: number; catalog: ReturnType<typeof useSavedCatalog>;
-}) {
+function useCollectionValue(owned: SavedCard[], catalog: ReturnType<typeof useSavedCatalog>, loading: boolean) {
   const {currency, convertPrice, formatPrice} = usePrices();
   let priced = 0;
   const sums = {USD: 0, EUR: 0};
@@ -147,34 +157,26 @@ function CollectionValue({owned, copies, catalog}: {
   const total = parts.every(({converted}) => converted !== undefined)
     ? [formatPrice(parts.reduce((sum, part) => sum + (part.converted ?? 0), 0), {from: currency})]
     : parts.map(({from, value}) => formatPrice(value, {from}));
-  const pending = owned.length > 0 && catalog.loading;
+  const pending = loading || (owned.length > 0 && catalog.loading);
 
-  return <section className="collection-value" aria-labelledby="collection-value-title" aria-busy={pending}>
-    <h2 id="collection-value-title">Ринкова вартість колекції</h2>
-    <div className="collection-value-amount" aria-live="polite">
-      {pending ? <span>Рахую…</span> : priced || !copies ? total.map(value => <strong key={value}>{value}</strong>)
-        : <span>{catalog.failed ? 'Оцінка недоступна' : 'Цін поки немає'}</span>}
-    </div>
-    {copies > 0 && !pending && <div className="collection-value-coverage">
-      <progress value={priced} max={copies} aria-label="Покриття ринкової оцінки" />
-      <span>Оцінено {priced} з {copies} копій</span>
-      {catalog.failed && <button type="button" onClick={catalog.retry}>Повторити завантаження цін</button>}
-    </div>}
-    {copies > 0 && <CollectionPriceHistory owned={owned} copies={copies} />}
-  </section>;
+  return {priced, total, pending};
 }
 
-function Profile({user, cards, returnPath}: {user: CollectorUser; cards: ReadonlyMap<string, SavedCard>; returnPath: string}) {
-  const [view, setView] = useState<'collection' | 'favorites'>('collection');
+function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: ReadonlyMap<string, SavedCard>; returnPath: string}) {
+  const [view, setView] = useState<ProfileTab>('collection');
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState('');
+  const loading = !user;
+  const layout = useCardLayout();
   const entries = [...cards.values()];
   const owned = entries.filter(entry => entry.quantity > 0);
   const favorites = entries.filter(entry => entry.favorite);
   const distinct = new Set(owned.map(({card}) => wishKey(card.lang, card.set, card.cardId))).size;
   const copies = owned.reduce((sum, entry) => sum + entry.quantity, 0);
-  const list = view === 'collection' ? owned : favorites;
+  const stats = [distinct, copies, new Set(owned.map(({card}) => card.lang + '/' + card.set)).size, favorites.length];
   const catalog = useSavedCatalog(entries);
+  const {priced, total, pending} = useCollectionValue(owned, catalog, loading);
+  const timeline = useCollectionHistory(owned, loading);
 
   async function logout() {
     setLeaving(true);
@@ -185,37 +187,97 @@ function Profile({user, cards, returnPath}: {user: CollectorUser; cards: Readonl
   }
 
   return <div className="profile">
-    <section className="profile-hero" aria-labelledby="profile-title">
-      <ProfileAvatar user={user} />
-      <div className="profile-identity"><h1 id="profile-title">{user.nickname}</h1><p>{user.email}</p></div>
-      <button type="button" className="profile-logout" disabled={leaving} onClick={() => void logout()}>Вийти</button>
+    <section className="profile-hero" aria-labelledby="profile-title" aria-busy={loading}>
+      {user ? <ProfileAvatar user={user} /> : <div className="profile-avatar"><AvatarImage /></div>}
+      <div className="profile-identity">
+        <h1 id="profile-title" title={user?.nickname}>{user ? user.nickname : <>
+          <span className="visually-hidden">Завантажую профіль</span><Placeholder className="profile-name-placeholder" />
+        </>}</h1>
+        <p title={user?.email}>{user ? user.email : <Placeholder className="profile-email-placeholder" />}</p>
+      </div>
+      <button type="button" className="profile-logout" disabled={loading || leaving} aria-hidden={loading || undefined}
+        onClick={() => void logout()}>{loading ? <Placeholder className="profile-logout-placeholder" /> : 'Вийти'}</button>
       <dl className="profile-stats">
-        <div><dt>Різних карт</dt><dd>{distinct}</dd></div>
-        <div><dt>Усього копій</dt><dd>{copies}</dd></div>
-        <div><dt>Сетів</dt><dd>{new Set(owned.map(({card}) => card.lang + '/' + card.set)).size}</dd></div>
-        <div><dt>В обраному</dt><dd>{favorites.length}</dd></div>
+        {statLabels.map((label, index) => <div key={label}><dt>{label}</dt>
+          <dd>{loading ? <Placeholder /> : stats[index]}</dd>
+        </div>)}
+        <div className="profile-value-kpi" aria-busy={pending}>
+          <dt>Вартість колекції</dt>
+          <dd>
+            <span className="profile-value-amount" aria-live="polite">
+              {pending ? <Placeholder className="collection-value-placeholder" />
+                : priced || !copies ? total.map(value => <span key={value}>{value}</span>)
+                : <span className="profile-value-unavailable">{catalog.failed ? 'Оцінка недоступна' : 'Цін поки немає'}</span>}
+            </span>
+            <span className="profile-value-change"><CollectionMonthlyChange timeline={timeline} /></span>
+          </dd>
+        </div>
       </dl>
     </section>
     {error && <p className="account-error" role="alert">{error}</p>}
-    <CollectionValue owned={owned} copies={copies} catalog={catalog} />
+    <details className="profile-settings">
+      <summary>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7"
+          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 7h16M4 17h16M9 4v6m6 4v6" />
+        </svg>
+        Налаштування
+        <svg className="profile-settings-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none"
+          stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m4 6 4 4 4-4" />
+        </svg>
+      </summary>
+      <ProfilePreferences loadingAccount={loading} />
+    </details>
     <ProfileLinks returnPath={returnPath} />
+    <div className="profile-tabs" role="tablist" aria-label="Огляд колекції" onKeyDown={event => {
+      const index = profileTabs.findIndex(tab => tab.id === view);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? profileTabs.length - 1
+        : event.key === 'ArrowRight' ? (index + 1) % profileTabs.length
+          : event.key === 'ArrowLeft' ? (index + profileTabs.length - 1) % profileTabs.length : undefined;
+      if (next === undefined) return;
+      event.preventDefault();
+      const id = profileTabs[next].id;
+      setView(id);
+      event.currentTarget.querySelector<HTMLButtonElement>('#profile-tab-' + id)?.focus();
+    }}>
+      {profileTabs.map(({id, label}) => <button className="profile-tab" type="button" role="tab" key={id}
+        id={'profile-tab-' + id} aria-controls={'profile-panel-' + id} aria-selected={view === id}
+        tabIndex={view === id ? 0 : -1} onClick={() => setView(id)}>
+        {id === 'collection' ? <CatalogIcon page="cards" /> : id === 'favorites' ? <Heart filled={view === id} />
+          : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"
+            strokeLinejoin="round" aria-hidden="true"><path d="M4 4v16h16M7 15l4-4 3 2 5-6" /></svg>}
+        <span className="profile-tab-label">{label}</span>{id !== 'value' && <span className="profile-list-count">
+          {loading ? <Placeholder /> : id === 'collection' ? distinct : favorites.length}
+        </span>}
+      </button>)}
+    </div>
     <CollectorNotice />
-    <ProfilePreferences />
-    <section className="profile-library" aria-label="Твої карти">
-      <div className="profile-library-header">
-        <div className="account-switch" role="group" aria-label="Список карт">
-          <button type="button" aria-pressed={view === 'collection'} onClick={() => setView('collection')}>Колекція</button>
-          <button type="button" aria-pressed={view === 'favorites'} onClick={() => setView('favorites')}>Обране</button>
-        </div>
-        <a href={setsHome()}>Переглянути сети</a>
-      </div>
-      {list.length ? <SavedCardList key={view} entries={list} catalog={catalog} scope={view}
-        label={view === 'collection' ? 'Зібрані карти' : 'Обрані карти'} /> : <div className="profile-empty">
-        <h2>{view === 'collection' ? 'Колекція поки порожня' : 'Обране поки порожнє'}</h2>
-        <p>{view === 'collection' ? 'Відкрий сет і натисни «+» під картою, яку вже маєш.' : 'Натисни на серце біля карти, яку хочеш зберегти.'}</p>
-        <a className="account-primary" href={setsHome()}>Відкрити сети</a>
-      </div>}
-    </section>
+    {profileTabs.map(({id}) => {
+      const list = id === 'collection' ? owned : favorites;
+      return <section key={id} className="profile-library" id={'profile-panel-' + id} role="tabpanel"
+        aria-labelledby={'profile-tab-' + id} hidden={view !== id} aria-busy={loading || undefined}>
+        {view === id && (id === 'value' ? <>
+          <div className="collection-value-coverage" aria-busy={pending}>
+            <progress value={priced} max={Math.max(1, copies)} aria-label="Покриття ринкової оцінки" aria-hidden={pending || !copies} />
+            {pending ? <span><Placeholder className="collection-coverage-placeholder" /></span>
+              : <span>{copies ? 'Оцінено ' + priced + ' з ' + copies + ' копій' : 'У колекції поки немає карт'}</span>}
+            {!pending && catalog.failed && <button type="button" onClick={catalog.retry}>Повторити завантаження цін</button>}
+          </div>
+          <CollectionPriceHistory timeline={timeline} copies={copies} />
+        </> : <>
+          <div className="profile-library-header"><a href={setsHome()}>Переглянути сети</a></div>
+          {loading ? <ul className="card-library profile-library-placeholder" data-layout={layout} aria-hidden="true">
+            {Array.from({length: 4}, (_, index) => <li className="set-card-skeleton" key={index}><div /><span /></li>)}
+          </ul> : list.length ? <SavedCardList entries={list} catalog={catalog} scope={id}
+            label={id === 'collection' ? 'Зібрані карти' : 'Обрані карти'} /> : <div className="profile-empty">
+            <h2>{id === 'collection' ? 'Колекція поки порожня' : 'Обране поки порожнє'}</h2>
+            <p>{id === 'collection' ? 'Відкрий сет і натисни «+» під картою, яку вже маєш.' : 'Натисни на серце біля карти, яку хочеш зберегти.'}</p>
+            <a className="account-primary" href={setsHome()}>Відкрити сети</a>
+          </div>}
+        </>)}
+      </section>;
+    })}
   </div>;
 }
 
@@ -231,9 +293,8 @@ export function AccountPage() {
     <Header active="account" hash={hash} />
     <main className="shell account-main">
       {status === 'guest' ? <div className="account-guest-layout"><AccessForm returnPath={returnPath} scan={scan} /><ProfilePreferences /></div>
-        : status === 'ready' && user ? <Profile user={user} cards={cards} returnPath={returnPath} />
+        : status === 'ready' || status === 'loading' ? <Profile user={user} cards={cards} returnPath={returnPath} />
           : <section className="account-loading" aria-label="Акаунт">
-            {status === 'loading' && <p role="status">Завантажую акаунт…</p>}
             <CollectorNotice />
           </section>}
     </main>

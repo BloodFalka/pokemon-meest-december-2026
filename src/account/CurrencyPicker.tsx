@@ -4,8 +4,10 @@ import usFlag from 'flag-icons/flags/4x3/us.svg?url';
 import jpFlag from 'flag-icons/flags/4x3/jp.svg?url';
 import euFlag from 'flag-icons/flags/4x3/eu.svg?url';
 import uaFlag from 'flag-icons/flags/4x3/ua.svg?url';
-import { currencies, usePrices } from '../app/currency';
-import type { Currency } from '../app/currency';
+import { usePrices } from '../app/currency';
+import { Placeholder } from '../app/Placeholder';
+import { currencies } from '../app/currencyPreference';
+import type { Currency } from '../app/currencyPreference';
 
 const choices = {
   USD: {name: 'Долар США', flag: usFlag},
@@ -23,14 +25,16 @@ function CurrencyLabel({code}: {code: Currency}) {
   </>;
 }
 
-export function CurrencyPicker() {
-  const {currency, selectCurrency, rateDay, ratesUnavailable} = usePrices();
+export function CurrencyPicker({loadingAccount = false}: {loadingAccount?: boolean}) {
+  const {currency, selectCurrency, currencySaving, rateDay, ratesUnavailable} = usePrices();
+  const unavailable = loadingAccount || currencySaving;
   const rateHint = rateDay ? 'Курс НБУ на ' + rateDay.split('-').reverse().join('.')
     : ratesUnavailable ? 'Курс НБУ недоступний' : undefined;
   const id = useId();
   const picker = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLUListElement>(null);
   const [highlighted, setHighlighted] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
   const open = highlighted !== null;
   const current = currencies.indexOf(currency);
 
@@ -57,11 +61,14 @@ export function CurrencyPicker() {
   }, [open]);
 
   function choose(code: Currency) {
-    selectCurrency(code);
     setHighlighted(null);
+    if (unavailable) return;
+    setFailed(false);
+    void selectCurrency(code).catch(() => setFailed(true));
   }
 
   function navigate(event: KeyboardEvent<HTMLButtonElement>) {
+    if (unavailable) return;
     switch (event.key) {
       case 'ArrowDown':
       case 'ArrowUp': {
@@ -94,16 +101,22 @@ export function CurrencyPicker() {
   return <div className="profile-currency">
     <div>
       <h2 id={id + '-label'}>Валюта цін</h2>
-      {rateHint && <p id={id + '-rate'} className="currency-rate">{rateHint}</p>}
+      {(rateHint || currencySaving) && <p id={id + '-rate'} className="currency-rate" role="status">
+        {currencySaving ? 'Зберігаю валюту…' : rateHint}
+      </p>}
+      {failed && <p className="currency-rate currency-error" role="alert">Не вдалося зберегти валюту. Спробуй ще раз.</p>}
     </div>
     <div ref={picker} className="currency-picker" onBlur={event => {
       if (!event.currentTarget.contains(event.relatedTarget)) setHighlighted(null);
     }}>
       <button className="currency-trigger" type="button" role="combobox" aria-expanded={open}
-        aria-labelledby={id + '-label ' + id + '-value'} aria-describedby={rateHint ? id + '-rate' : undefined}
+        aria-labelledby={id + '-label ' + id + '-value'} aria-describedby={rateHint || currencySaving ? id + '-rate' : undefined}
+        aria-disabled={unavailable || undefined} aria-busy={loadingAccount || undefined}
         aria-controls={id + '-options'} aria-activedescendant={open ? id + '-' + currencies[highlighted] : undefined}
-        onClick={() => setHighlighted(open ? null : current)} onKeyDown={navigate}>
-        <span id={id + '-value'} className="currency-label"><CurrencyLabel code={currency} /></span>
+        onClick={() => { if (!unavailable) setHighlighted(open ? null : current); }} onKeyDown={navigate}>
+        <span id={id + '-value'} className="currency-label">{loadingAccount ? <>
+          <Placeholder className="currency-flag-placeholder" /><Placeholder className="currency-name-placeholder" /><Placeholder />
+        </> : <CurrencyLabel code={currency} />}</span>
         <svg className="currency-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none"
           stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="m4 6 4 4 4-4" />

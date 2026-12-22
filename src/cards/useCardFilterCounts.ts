@@ -3,7 +3,7 @@ import { loadCardFilterCounts } from './catalog';
 import type { CardFilterCounts } from './catalog';
 
 export function useCardFilterCounts(request: string | undefined, owner: string | undefined, membership: string, delay = 0) {
-  const [result, setResult] = useState<{request: string; owner?: string; membership: string; counts: CardFilterCounts}>();
+  const [result, setResult] = useState<{request: string; owner?: string; membership: string; counts?: CardFilterCounts}>();
 
   useEffect(() => {
     if (!request) return;
@@ -11,7 +11,9 @@ export function useCardFilterCounts(request: string | undefined, owner: string |
     const timer = window.setTimeout(() => {
       void loadCardFilterCounts(request, Boolean(owner), controller.signal).then(counts => {
         if (!controller.signal.aborted) setResult({request, owner, membership, counts});
-      }).catch(() => { /* The filters and results remain available if counts fail to load. */ });
+      }).catch(() => {
+        if (!controller.signal.aborted) setResult({request, owner, membership});
+      });
     }, delay);
     return () => {
       window.clearTimeout(timer);
@@ -19,6 +21,6 @@ export function useCardFilterCounts(request: string | undefined, owner: string |
     };
   }, [request, owner, membership, delay]);
 
-  return result && result.request === request && result.owner === owner && result.membership === membership
-    ? result.counts : undefined;
+  const settled = result && result.request === request && result.owner === owner && result.membership === membership;
+  return {counts: settled ? result.counts : undefined, loading: Boolean(request && !settled)};
 }

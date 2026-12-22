@@ -154,21 +154,22 @@
 .card-filter-apply:hover:not(:disabled) { border-color: var(--indigo); }
 .card-filter-wishlist { margin-top: 12px; }
 .card-filter-trigger {
-  position: fixed;
-  z-index: 40;
-  right: max(15px, env(safe-area-inset-right, 0px));
-  bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+  position: relative;
   display: grid;
   place-items: center;
-  width: 51px;
-  height: 51px;
+  width: var(--nav-action-size, 48px);
+  height: var(--nav-action-size, 48px);
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 50%;
+  border-radius: 18px;
   background: var(--paper);
   color: var(--indigo-dark);
   box-shadow: 0 3px 12px color-mix(in srgb, var(--ink) 12%, transparent);
 }
+.bottom-nav-action .card-filter-trigger {
+  transition: width var(--nav-motion-duration) var(--nav-motion-easing), height var(--nav-motion-duration) var(--nav-motion-easing);
+}
+.card-filter-trigger:has(> span) { background: var(--accent-soft); border-color: var(--indigo); }
 .card-filter-trigger svg { width: 24px; height: 24px; }
 .card-filter-trigger span {
   position: absolute;
@@ -264,6 +265,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .card-filter-drawer[open] .card-filter-sheet { animation: none; }
+  .bottom-nav-action .card-filter-trigger { transition: none; }
 }
 
 .card-filter-collection { display: grid; gap: 2px; }

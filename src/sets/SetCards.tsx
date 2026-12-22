@@ -1,4 +1,5 @@
 import { route } from '../app/navigation';
+import { Placeholder } from '../app/Placeholder';
 import { firstPhotoThumbnail, photoPreviews } from '../data/photoPreviews';
 import { catalogMirrorUrls } from '../data/service';
 import { useImagePreview } from '../viewer/useImagePreview';
@@ -50,15 +51,19 @@ export function SetTile({set, owned, chinese, hash}: {set: CatalogSet; owned: nu
   );
 }
 
-export function SetProgress({entries, hasCard}: {entries: ChecklistEntry[]; hasCard: (entry: ChecklistEntry) => boolean}) {
+export function SetProgress({entries, hasCard, pending}: {
+  entries: ChecklistEntry[]; hasCard: (entry: ChecklistEntry) => boolean; pending: boolean;
+}) {
   const checklist = entries.filter(({unlisted}) => !unlisted);
   const owned = checklist.filter(hasCard).length;
   return (
-    <div id="sets-progress" className="sets-progress">
+    <div id="sets-progress" className="sets-progress" aria-busy={pending}>
       {checklist.length ? <>
-        <div className="sets-progress-label"><span>Зібрано в сеті</span><strong>{owned} / {checklist.length}</strong></div>
-        <progress value={owned} max={checklist.length} aria-label="Прогрес колекції" />
-      </> : <div className="sets-progress-label"><strong>Зібрано {entries.filter(hasCard).length}</strong></div>}
+        <div className="sets-progress-label"><span>Зібрано в сеті</span><strong>
+          <span className="sets-inline-count">{pending ? <Placeholder /> : owned}</span> / {checklist.length}
+        </strong></div>
+        <progress value={owned} max={checklist.length} aria-label="Прогрес колекції" aria-hidden={pending} />
+      </> : <div className="sets-progress-label"><strong>Зібрано {pending ? <Placeholder /> : entries.filter(hasCard).length}</strong></div>}
     </div>
   );
 }

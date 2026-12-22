@@ -5,6 +5,7 @@
 .bottom-nav {
   --nav-rail-width: 234px;
   --nav-scan-width: 56px;
+  --nav-action-size: 48px;
   --nav-motion-duration: 320ms;
   --nav-motion-easing: cubic-bezier(.22, 1, .36, 1);
   position: fixed;
@@ -23,6 +24,18 @@
 .bottom-nav[data-compact="true"] {
   --nav-rail-width: 196px;
   --nav-scan-width: 50px;
+  --nav-action-size: 44px;
+}
+.bottom-nav-action { display: none; }
+@media (max-width: 959px) {
+  .bottom-nav[data-with-action] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: min(calc(var(--nav-rail-width) + var(--nav-action-size) + 8px), calc(100% - 32px));
+  }
+  .bottom-nav[data-with-action] .bottom-nav-links { flex: 1; min-width: 0; }
+  .bottom-nav-action { display: block; flex: none; }
 }
 
 .bottom-nav[data-hidden="true"] {

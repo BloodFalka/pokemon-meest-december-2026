@@ -65,6 +65,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   min-width: 76px;
   min-height: 36px;
   padding: 4px 12px;
@@ -75,6 +76,7 @@
   font-weight: 710;
   text-decoration: none;
 }
+.masthead-nav a svg { flex: none; width: 17px; height: 17px; }
 .masthead-nav a:hover { color: var(--ink); }
 .masthead-nav a[aria-current="page"] {
   color: var(--indigo-dark);
@@ -82,6 +84,63 @@
   background: var(--accent-soft);
 }
 
+.masthead-actions { display: flex; align-items: center; justify-self: end; gap: 6px; }
+.theme-mode-options {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-raised);
+}
+.theme-mode-options button, .theme-mode-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--quiet);
+  font-size: .81rem;
+  font-weight: 720;
+  white-space: nowrap;
+}
+.theme-mode-options button[aria-pressed="true"], .theme-mode-trigger[aria-expanded="true"] {
+  border-color: var(--line);
+  background: var(--accent-soft);
+  color: var(--indigo-dark);
+}
+.theme-mode-options button:hover, .theme-mode-trigger:hover { color: var(--ink); }
+.theme-mode-options button svg { flex: none; }
+.masthead-theme-inline .theme-mode-options button span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.masthead-theme-popup { display: none; position: relative; z-index: 10; }
+.theme-mode-trigger {
+  width: 44px;
+  height: 44px;
+  border-color: var(--line);
+  border-radius: 11px;
+  background: var(--surface-raised);
+  color: var(--indigo-dark);
+  -webkit-tap-highlight-color: transparent;
+}
+.theme-mode-popover { position: absolute; inset: calc(100% + 6px) 0 auto auto; }
+.theme-mode-popover .theme-mode-options {
+  display: grid;
+  min-width: 126px;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px var(--shadow-color);
+}
+.theme-mode-popover .theme-mode-options button { justify-content: start; min-height: 42px; padding-inline: 10px; }
 .account-link {
   display: inline-flex;
   justify-self: end;
@@ -120,7 +179,20 @@
   .masthead-nav, .brand-tagline { display: none; }
   .brand { gap: 7px; }
   .brand-emblem { width: 40px; border-radius: 10px; }
+  .masthead-theme-inline { display: none; }
+  .masthead-theme-popup { display: block; }
   .account-link { width: clamp(5.75rem, 25vw, 7rem); padding-inline-end: 7px; }
+}
+@media (max-width: 375px) {
+  .account-link { justify-content: center; width: 44px; padding: 4px; }
+  .account-link .account-name:not(.avatar-skeleton) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .account-link .account-name.avatar-skeleton { display: none; }
 }
 @media (forced-colors: active) {
   .masthead { border-color: CanvasText; }
