@@ -3,6 +3,7 @@ import { cardPhotos } from '../data/card-photos';
 import { catalogSetDestination, omittedCatalogSet } from '../data/catalog-set-aliases';
 import { photoKey, publicAsset } from '../data/format';
 import { setNamesJa } from '../data/set-names-ja';
+import productArt from '../data/set-product-art.json';
 import { setReleases } from '../data/set-releases';
 import { languageLabels } from './models';
 import type { CatalogSet, ChecklistEntry, Language, LocalCard, SetCard, SetDetail, SetScope, SetSort } from './models';
@@ -65,16 +66,20 @@ export function setName(set: CatalogSet) {
   return releaseFor(set)?.name ?? newSetNames[key] ?? setNamesJa[key] ?? set.englishName ?? set.name;
 }
 
-// Product art from https://www.pokemon-card.com/products/sv/svo.html
-const setProductArt: Readonly<Record<string, string>> = {'ja:SVOD': './photos/set-covers/ja-svod.webp'};
+const setProductArt: Readonly<Record<string, {file: string}>> = productArt;
 
 export function setLogos(set: CatalogSet) {
-  const supplemental = releaseFor(set)?.logo ?? setProductArt[set.lang + ':' + set.id.toUpperCase()];
-  const sources = [set.referenceLogo, set.logo, set.referenceSymbol, set.symbol];
-  const logos = sources.map(source => source?.startsWith('https://img.cardcorpus.com/') ||
+  const supplemental = releaseFor(set)?.logo;
+  const product = setProductArt[set.lang + ':' + set.id.toLowerCase()];
+  const officialImage = (source?: string | null) => source?.startsWith('https://img.cardcorpus.com/') ||
     source?.startsWith('https://raw.githubusercontent.com/Vociferix/ptcgp-images/')
-    ? source : imageVariant(source, '.webp'));
-  return [...new Set([supplemental ? publicAsset(supplemental) : '', ...logos].filter(Boolean))];
+    ? source : imageVariant(source, '.webp');
+  return [...new Set([
+    supplemental ? publicAsset(supplemental) : '',
+    officialImage(set.referenceLogo), officialImage(set.logo),
+    product ? publicAsset('./photos/set-covers/' + product.file) : '',
+    officialImage(set.referenceSymbol), officialImage(set.symbol),
+  ].filter(Boolean))];
 }
 
 function groupPurchases() {

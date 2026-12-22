@@ -3,28 +3,33 @@ import { Placeholder } from '../app/Placeholder';
 import { usePrices } from '../app/currency';
 import type { MarketPrice } from '../data/cardVariants';
 import { firstPhotoThumbnail, photoPreviews } from '../data/photoPreviews';
-import { cardCorpusImage, cardCorpusImageUrls, catalogMirrorUrls } from '../data/service';
+import type { ImagePreview } from '../data/photoPreviews';
+import { cardCorpusImage, cardCorpusImageUrls, catalogMirrorUrls, collectionMediaPath, collectionMediaUrls } from '../data/service';
 import { useImagePreview } from '../viewer/useImagePreview';
 import { dateLabel, fold, localCards, setLogos, setName } from './catalog';
 import { editionCodes } from './models';
 import type { CatalogSet, ChecklistEntry } from './models';
 
+type SetImage = ImagePreview & {logo: boolean; product?: boolean};
+
 export function SetArt({logos, preview, fallback, imageClass, previewClass, codeClass, lazy = true}: {
   logos: string[]; preview?: string; fallback: string;
   imageClass?: string; previewClass?: string; codeClass: string; lazy?: boolean;
 }) {
-  const logoCandidates = logos.flatMap(source => {
+  const logoCandidates = logos.flatMap<SetImage>(source => {
     const corpus = cardCorpusImage(source);
     if (corpus) return cardCorpusImageUrls(corpus.hash, corpus.size).map(src => ({src, logo: true}));
+    const path = collectionMediaPath(source);
+    if (path?.startsWith('photos/set-covers/')) return collectionMediaUrls(path).map(src => ({src, logo: true, product: true}));
     const mirrors = catalogMirrorUrls(source);
     return [...mirrors, source].map(src => ({src, logo: true}));
   });
   const cardCandidates = preview ? photoPreviews({url: preview}).map(source => ({...source, logo: false})) : [];
-  const {candidate, props, key, ready} = useImagePreview([...logoCandidates, ...cardCandidates]);
+  const {candidate, props, key, ready} = useImagePreview<SetImage>([...logoCandidates, ...cardCandidates]);
   return <>
     <span className={codeClass} style={ready ? {visibility: 'hidden'} : undefined}>{fallback}</span>
     {props && <img key={key} {...props} sizes={lazy ? '112px' : '(max-width: 640px) 132px, 220px'}
-      className={[candidate?.logo ? imageClass : previewClass ?? imageClass, 'set-art-image', ready && 'image-ready'].filter(Boolean).join(' ')}
+      className={[candidate?.logo ? imageClass : previewClass ?? imageClass, 'set-art-image', candidate?.product && 'set-product-image', ready && 'image-ready'].filter(Boolean).join(' ')}
       alt="" decoding="async" loading={lazy ? 'lazy' : 'eager'} referrerPolicy="no-referrer" />}
   </>;
 }

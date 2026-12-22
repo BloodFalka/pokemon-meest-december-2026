@@ -313,6 +313,7 @@
 .set-art-image { opacity: 0; transition: opacity 260ms ease; }
 .set-art-image.image-ready { opacity: 1; }
 .set-tile-cover img { position: absolute; z-index: 1; object-fit: contain; width: 71%; max-height: 66px; }
+.set-tile-cover img.set-product-image { width: 88%; max-height: 84px; }
 .set-tile-cover img.set-tile-artwork { width: auto; max-height: 80px; transform: rotate(7deg); border-radius: 5% / 4%; }
 .set-tile-body { display: grid; align-content: start; gap: 5px; padding: 12px 13px 13px; }
 .set-tile-body h2 { margin: 0; font-size: 1.02rem; line-height: 1.23; overflow-wrap: anywhere; letter-spacing: -.015em; }
@@ -358,6 +359,7 @@
   .sets-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .set-tile-cover { min-height: 78px; }
   .set-tile-cover img { max-height: 52px; }
+  .set-tile-cover img.set-product-image { max-height: 68px; }
   .set-tile-cover img.set-tile-artwork { max-height: 65px; }
   .set-tile-body { padding: 9px; }
   .set-tile-body h2 { font-size: .9rem; }

@@ -12,6 +12,7 @@ on:
       - 'scripts/catalog-vintage-identities.json'
       - 'scripts/catalog-repairs.mjs'
       - 'src/data/set-releases.ts'
+      - 'src/data/set-product-art.json'
       - 'src/data/catalog-set-aliases.ts'
       - 'public/photos/**'
   schedule:
