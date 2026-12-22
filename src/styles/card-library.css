@@ -18,9 +18,9 @@ button.set-card-visual:disabled { cursor: default; }
 .set-card-skeleton div {
   background: var(--photo-panel) var(--card-back, none) center / cover no-repeat;
 }
-.set-card-visual img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 320ms ease; }
+.set-card-visual img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .set-card-visual img { z-index: 1; object-fit: cover; opacity: 0; }
-.set-card-visual.image-ready img { opacity: 1; }
+.set-card-visual.image-ready img, .set-card-visual img.set-card-retained { opacity: 1; }
 .set-card-visual span {
   align-self: end;
   margin-bottom: 10px;
@@ -31,7 +31,7 @@ button.set-card-visual:disabled { cursor: default; }
   font-weight: 780;
   transition: opacity 230ms ease;
 }
-.set-card-visual.image-ready span, .set-card-visual.image-pending span { opacity: 0; }
+.set-card-visual.image-ready span, .set-card-visual.image-pending span, .set-card-visual.image-retained span { opacity: 0; }
 
 .card-result-set {
   display: flex;
@@ -192,7 +192,7 @@ a.card-result-set:hover span:last-child { text-decoration-color: currentColor; }
   [data-layout="list"] .set-card-skeleton div { width: 63px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .set-card-visual img, .set-card-visual span { transition: none; }
+  .set-card-visual span { transition: none; }
 }
 
 .collector-add {

@@ -162,8 +162,9 @@ export function connectPhotoMotion(
   }
 
   function loadThumbPreview(thumbnail: HTMLElement | null) {
-    const thumbImage = thumbnail?.classList.contains("image-ready") && thumbnail.querySelector("img");
-    if (!thumbImage) return false;
+    const thumbImage = thumbnail?.querySelector<HTMLImageElement>("img.set-card-retained")
+      ?? (thumbnail?.classList.contains("image-ready") ? thumbnail.querySelector("img") : null);
+    if (!thumbImage?.naturalWidth) return false;
     orientCardScan(preview, isLandscapeScan(thumbImage));
     preview.src = thumbImage.currentSrc || thumbImage.src;
     return true;

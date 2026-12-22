@@ -53,7 +53,7 @@ export function CardTile({title, number, note, owned, gallery, layout, eager, se
   const [photo, ...fallback] = item.fixedWish ? item.photos : imagesForVariant(item, variant);
   return <article className="library-card" data-owned={owned}>
     <div className="set-card-artwork">
-      <PhotoTrigger photo={photo} label={label} placeholder={number || 'Pokémon'} fallback={fallback}
+      <PhotoTrigger key={variant?.id} photo={photo} label={label} placeholder={number || 'Pokémon'} fallback={fallback}
         gallery={gallery} eager={eager} sizes={layout === 'list' ? '(max-width: 640px) 54px, 64px'
           : gridImageSizes} />
     </div>
