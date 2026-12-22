@@ -4,10 +4,14 @@ import type { Currency } from '../app/currencyPreference';
 import { Placeholder } from '../app/Placeholder';
 import { PriceChart, PricePeriods } from '../cards/PriceChart';
 import { PriceChange } from '../cards/PriceChange';
-import { currentPriceDay, dayLabel, historyStart } from '../data/priceHistory';
-import type { HistoryMonths, PricePoint } from '../data/priceHistory';
+import { currentPriceDay, dayLabel, historyPeriods, historyStart } from '../data/priceHistory';
+import type { PricePoint } from '../data/priceHistory';
 import { loadCollectionHistory } from './store';
 import type { CollectionHistory, SavedCard } from './store';
+
+const collectionPeriods = [['week', '1 тиж.'], ...historyPeriods] as const;
+type CollectionPeriod = typeof collectionPeriods[number][0];
+const weekStart = (end: number) => end - 7;
 
 export function useCollectionHistory(owned: SavedCard[], loading: boolean) {
   const membership = JSON.stringify(owned.map(({card, quantity}) => [card.key, quantity]).sort());
@@ -51,7 +55,7 @@ export function CollectionWeeklyChange({timeline}: {timeline: ReturnType<typeof 
   if (timeline.pending) return <Placeholder className="profile-change-placeholder" />;
   const rows = timeline.history?.points ?? [];
   const last = rows.at(-1);
-  const baseline = last && rows.find(([day]) => day === last[0] - 7);
+  const baseline = last && rows.find(([day]) => day === weekStart(last[0]));
   if (baseline && last && baseline[3] === last[3]) {
     const {points, canChart} = collectionPoints([baseline, last], currency, convertPrice);
     if (canChart && points[0][1] > 0) {
@@ -65,22 +69,24 @@ export function CollectionWeeklyChange({timeline}: {timeline: ReturnType<typeof 
 
 export function CollectionPriceHistory({timeline, copies}: {timeline: ReturnType<typeof useCollectionHistory>; copies: number}) {
   const {currency, convertPrice, formatPrice} = usePrices();
-  const [months, setMonths] = useState<HistoryMonths>(1);
+  const [period, setPeriod] = useState<CollectionPeriod>(1);
   const {pending, history, membership, retry} = timeline;
-  const end = currentPriceDay();
-  const start = historyStart(months, end);
+  const today = currentPriceDay();
+  const end = period === 'week' ? history?.points.at(-1)?.[0] ?? today : today;
+  const start = period === 'week' ? weekStart(end) : historyStart(period, end);
   const rows = history?.points.filter(([day]) => day >= start && day <= end) ?? [];
   const {points, from, canChart} = collectionPoints(rows, currency, convertPrice);
   const coverage = new Map(rows.map(([day, , , count]) => [day, 'Оцінено ' + count + ' з ' + copies + ' копій']));
   const first = points[0];
   const last = points.at(-1);
   const comparable = Boolean(first && last && first[1] > 0 && first[0] < last[0]
+    && (period !== 'week' || first[0] === start)
     && rows[0][3] === rows.at(-1)?.[3]);
 
   return <div className="collection-history" aria-busy={pending}>
     <header className="collection-history-heading">
       <div><h3>Історія вартості</h3><p>За нинішнім складом колекції</p></div>
-      <PricePeriods months={months} onChange={setMonths} label="Період вартості колекції" />
+      <PricePeriods period={period} options={collectionPeriods} onChange={setPeriod} label="Період вартості колекції" />
     </header>
     {pending ? <div className="collection-chart-placeholder" role="status">
       <span className="visually-hidden">Завантажую історію вартості</span>
@@ -104,9 +110,9 @@ export function CollectionPriceHistory({timeline, copies}: {timeline: ReturnType
       : !canChart ? <p>Для оцінки в єдиній валюті потрібен курс обміну.</p>
       : <>
         {comparable && first && last && <div className="collection-history-change">
-          <PriceChange ratio={(last[1] - first[1]) / first[1]} label={'від ' + dayLabel(first[0])} />
+          <PriceChange ratio={(last[1] - first[1]) / first[1]} label={period === 'week' ? 'за тиждень' : 'від ' + dayLabel(first[0])} />
         </div>}
-        <PriceChart key={months + ':' + membership} series={[{id: 'collection', label: 'Вартість колекції', points}]}
+        <PriceChart key={period + ':' + membership} series={[{id: 'collection', label: 'Вартість колекції', points}]}
           label="Графік вартості колекції" format={value => formatPrice(value, {from})}
           coverage={coverage} fitRange />
       </>}

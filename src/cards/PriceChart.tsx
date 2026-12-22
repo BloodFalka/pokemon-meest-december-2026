@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { PointerEvent } from 'react';
-import { dayLabel, historyPeriods } from '../data/priceHistory';
-import type { HistoryMonths, PricePoint } from '../data/priceHistory';
+import { dayLabel } from '../data/priceHistory';
+import type { PricePoint } from '../data/priceHistory';
 
 interface ChartSeries {
   id: 'cardmarket' | 'tcgplayer' | 'collection';
@@ -27,11 +27,11 @@ function trendStops(points: PricePoint[], start: number, end: number) {
   return stops;
 }
 
-export function PricePeriods({months, onChange, label}: {
-  months: HistoryMonths; onChange: (value: HistoryMonths) => void; label: string;
+export function PricePeriods<Period extends string | number>({period, options, onChange, label}: {
+  period: Period; options: readonly (readonly [Period, string])[]; onChange: (value: Period) => void; label: string;
 }) {
   return <div className="price-periods" role="group" aria-label={label}>
-    {historyPeriods.map(([value, text]) => <button key={value} type="button" aria-pressed={months === value}
+    {options.map(([value, text]) => <button key={value} type="button" aria-pressed={period === value}
       onClick={() => onChange(value)}>{text}</button>)}
   </div>;
 }

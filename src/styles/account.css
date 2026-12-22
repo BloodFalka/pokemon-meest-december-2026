@@ -598,6 +598,7 @@ progress.collection-coverage-meter { background: var(--coverage-track); }
 }
 @media (max-width: 460px) {
   .collection-history .price-periods { flex-basis: 100%; }
+  .collection-history .price-periods button { min-height: 42px; padding-inline: 2px; font-size: .78rem; }
 }
 
 .profile-avatar:hover { border-color: var(--indigo); }

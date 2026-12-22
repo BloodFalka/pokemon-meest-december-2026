@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { usePrices } from '../app/currency';
 import { marketNames, marketProductUrl } from '../data/cardVariants';
 import type { CardVariant, Marketplace, PricePrinting } from '../data/cardVariants';
-import { currentPriceDay, dayLabel, historyStart } from '../data/priceHistory';
+import { currentPriceDay, dayLabel, historyPeriods, historyStart } from '../data/priceHistory';
 import type { HistoryMonths, PricePoint } from '../data/priceHistory';
 import { collectorService } from '../data/service';
 import { PriceChart, PricePeriods } from './PriceChart';
@@ -52,7 +52,7 @@ export function PriceHistory({printing, variant}: {printing: PricePrinting; vari
   return <section className="price-history">
     <header className="price-history-heading">
       <div><h3>Історія цін</h3><span>{variant.label}</span></div>
-      <PricePeriods months={months} onChange={setMonths} label="Період історії цін" />
+      <PricePeriods period={months} options={historyPeriods} onChange={setMonths} label="Період історії цін" />
     </header>
     {failed ? <div className="price-history-status">
       <p role="status">Не вдалося завантажити історію цін.</p>
