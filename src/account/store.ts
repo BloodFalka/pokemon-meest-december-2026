@@ -219,6 +219,13 @@ async function sessionRequest<T>(path: string, payload?: unknown, signal?: Abort
   }
 }
 
+export interface CollectionHistory {
+  points: [day: number, usd: number, eur: number, copies: number][];
+}
+
+export const loadCollectionHistory = (signal: AbortSignal) =>
+  sessionRequest<CollectionHistory>('/collection/history', undefined, AbortSignal.any([signal, AbortSignal.timeout(12_000)]));
+
 export const loadPersonalCardPage = (query: string, signal: AbortSignal) =>
   sessionRequest<CardPage>('/cards?' + query, undefined, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
 

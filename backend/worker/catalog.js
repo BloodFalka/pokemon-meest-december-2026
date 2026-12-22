@@ -44,6 +44,7 @@ async function saveCatalog(db, body) {
 async function publicCatalog(request, url, db) {
   if (request.method !== 'GET') return catalogPublic('{"error":"method_not_allowed"}', 405);
   if (url.pathname === '/catalog/rates') return publicExchangeRates(db);
+  if (url.pathname === '/catalog/quotes/baselines') return publicPriceBaselines(url, db);
   if (url.pathname === '/catalog/quotes/history') return publicPriceHistory(url, db);
   if (url.pathname === '/catalog/cards/lookup') return lookupCatalogCards(url, db);
   if (url.pathname === '/catalog/cards') {

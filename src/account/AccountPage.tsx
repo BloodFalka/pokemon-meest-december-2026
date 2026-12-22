@@ -5,11 +5,12 @@ import { route, useLocationHash } from '../app/navigation';
 import { cardPhotos } from '../data/card-photos';
 import { CardThumbnail } from '../viewer/CardThumbnail';
 import { usePrices } from '../app/currency';
-import { CardLayoutPicker } from '../cards/libraryView';
-import { SavedCardList, savedVariant, useSavedCatalog } from '../cards/SavedCardList';
+import { savedVariant } from '../cards/savedCardFilters';
+import { SavedCardList, useSavedCatalog } from '../cards/SavedCardList';
 import { preferredMarketPrice } from '../data/cardVariants';
 import { wishKey } from '../wishlist/store';
 import { CollectorNotice } from './CollectorControls';
+import { CollectionPriceHistory } from './CollectionPriceHistory';
 import { ThemePicker } from './ThemePicker';
 import { accountReturn, scanReturn, setsHome } from './navigation';
 import { authenticate, signOut, useAccount } from './store';
@@ -158,6 +159,7 @@ function CollectionValue({owned, copies, catalog}: {
       <span>Оцінено {priced} з {copies} копій</span>
       {catalog.failed && <button type="button" onClick={catalog.retry}>Повторити завантаження цін</button>}
     </div>}
+    {copies > 0 && <CollectionPriceHistory owned={owned} copies={copies} />}
   </section>;
 }
 
@@ -206,10 +208,8 @@ function Profile({user, cards, returnPath}: {user: CollectorUser; cards: Readonl
         </div>
         <a href={setsHome()}>Переглянути сети</a>
       </div>
-      {list.length ? <>
-        <div className="profile-library-layout"><CardLayoutPicker /></div>
-        <SavedCardList entries={list} catalog={catalog} label={view === 'collection' ? 'Зібрані карти' : 'Обрані карти'} />
-      </> : <div className="profile-empty">
+      {list.length ? <SavedCardList key={view} entries={list} catalog={catalog} scope={view}
+        label={view === 'collection' ? 'Зібрані карти' : 'Обрані карти'} /> : <div className="profile-empty">
         <h2>{view === 'collection' ? 'Колекція поки порожня' : 'Обране поки порожнє'}</h2>
         <p>{view === 'collection' ? 'Відкрий сет і натисни «+» під картою, яку вже маєш.' : 'Натисни на серце біля карти, яку хочеш зберегти.'}</p>
         <a className="account-primary" href={setsHome()}>Відкрити сети</a>

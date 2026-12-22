@@ -114,3 +114,21 @@
 @media (max-width: 640px) {
   .variant-picker select, .photo-toolbar .variant-picker select { font-size: 16px; }
 }
+
+.variant-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 6px; }
+.price-change {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 4px;
+  color: var(--quiet);
+  font-size: .75rem;
+  font-weight: 690;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.price-change[data-direction="up"] { color: var(--success); }
+.price-change[data-direction="down"] { color: var(--price-decline); }
+.price-change > span[aria-hidden] { font-size: .65em; }
+.price-change-period { font-weight: 550; }
+.photo-toolbar .price-change-period { color: inherit; }

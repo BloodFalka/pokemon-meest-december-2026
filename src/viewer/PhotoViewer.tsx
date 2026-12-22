@@ -4,6 +4,8 @@ import { CollectorNotice, CollectorQuantity } from '../account/CollectorControls
 import { RarityBadge } from '../app/RarityBadge';
 import { VariantPicker, VariantPrice } from '../app/VariantPicker';
 import { WishButton } from '../wishlist/WishButton';
+import { CardThumbnail } from './CardThumbnail';
+import { cardBackUrl } from './cardBack';
 import { PriceHistory } from '../cards/PriceHistory';
 import type { PhotoRequest, PhotoReview, ViewerState } from './models';
 import { connectPhotoMotion } from './photoMotion';
@@ -103,6 +105,14 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           }
         }}>
         <div className="photo-header">
+          {showPrices && wish && <button className="photo-price-thumb" type="button"
+            aria-label="Повернутися до карти" onClick={event => {
+              setTab('card');
+              event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('#photo-tab-card')?.focus();
+            }}>
+            <CardThumbnail photo={wish.thumbnail ? {url: wish.thumbnail} : undefined} fallback={cardBackUrl(wish.lang)}
+              width={34} height={48} eager />
+          </button>}
           <div className="photo-heading">
             {review && <p className="scan-compare-progress">{review.progress}</p>}
             <div className="photo-title">
@@ -193,7 +203,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
         </div>
         <div className="photo-toolbar" inert={showPrices}>
           {!review && wish && <div className="photo-collector"><span>У колекції</span><CollectorQuantity card={wish} /><CollectorNotice /></div>}
-          {!review && variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти" language={wish?.lang}
+          {!review && variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти" language={wish?.lang} printing={printing}
             onSelect={id => motionRef.current?.selectVariant(id)} />}
           {position && (!review || position.length > 1) && <div className={scanVariantLabel ? "photo-gallery-nav scan-variant-nav" : "photo-gallery-nav"}
             role="group" aria-label={review ? "Варіанти карти" : "Навігація між картами"}>

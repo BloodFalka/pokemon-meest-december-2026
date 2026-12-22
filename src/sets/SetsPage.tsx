@@ -204,7 +204,7 @@ export function SetsPage() {
           {!data && Array.from({length: setId ? 8 : 6}, (_, index) => <li key={index} aria-hidden="true"
             className={setId ? 'set-card-skeleton' : 'set-tile-skeleton'}><div /><span /></li>)}
           {detail && checked.slice(0, limit).map((entry, index) => <li key={entry.card.id} tabIndex={-1} data-set-result>
-            <CardTile title={cardName(entry)} number={cardNumber(entry, detail)} layout={layout} owned={hasCard(entry)}
+            <CardTile title={cardName(entry)} number={cardNumber(entry, detail)} layout={layout} owned={hasCard(entry)} set={detail} hash={hash}
               note={entry.unlisted && !detail.incomplete ? 'Поза чеклістом' : undefined}
               selected={selectedVariants[gallery[index].wish?.key ?? '']} gallery={{items: gallery, index, readVariant, writeVariant}} eager={index < 4} />
           </li>)}

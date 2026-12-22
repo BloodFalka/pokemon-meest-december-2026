@@ -334,7 +334,7 @@ async function lookupCatalogCards(url, db) {
   }
 
   const {results} = await db.prepare(`
-    SELECT indexed.language, indexed.set_id, indexed.card_id,
+    SELECT indexed.language, indexed.set_id, indexed.card_id, indexed.release_date,
       json_extract(catalog.payload, '$.name') AS set_name,
       json_extract(catalog.payload, '$.englishName') AS set_english_name,
       json_extract(catalog.payload, '$.cards[' || indexed.position || ']') AS card
@@ -346,7 +346,7 @@ async function lookupCatalogCards(url, db) {
   const items = results.flatMap(row => {
     const card = JSON.parse(row.card);
     return card?.id === row.card_id ? [{
-      set: {id: row.set_id, lang: row.language, name: row.set_name, englishName: row.set_english_name},
+      set: {id: row.set_id, lang: row.language, name: row.set_name, englishName: row.set_english_name, releaseDate: row.release_date},
       card,
     }] : [];
   });

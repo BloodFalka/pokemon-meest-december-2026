@@ -1,22 +1,23 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { SavedCard } from '../account/store';
-import { savedCardLink } from '../account/navigation';
 import { useInfiniteWindow } from '../app/useInfiniteWindow';
 import { imagesForVariant } from '../data/cardVariants';
 import { collectorService } from '../data/service';
-import { cardName, cardNumber, checklistEntry, setName } from '../sets/catalog';
-import { editionCodes } from '../sets/models';
+import { cardName, cardNumber, checklistEntry } from '../sets/catalog';
 import { cardBackUrl } from '../viewer/cardBack';
 import type { GalleryPhoto } from '../viewer/models';
 import { wishKey } from '../wishlist/store';
 import type { WishCard } from '../wishlist/store';
 import { CardTile, setCardPhoto } from './CardTile';
-import { useCardLayout } from './libraryView';
+import { CardLayoutPicker, useCardLayout } from './libraryView';
+import { MobileCardFilters } from './CardFilterControls';
+import { cardCriteriaParams, cardSortLabels, emptyCardFilters } from './catalog';
+import type { CardCriteria, CardSort } from './catalog';
+import { filterSavedCards, savedCardBaseKey as baseKey, savedVariant } from './savedCardFilters';
 import type { CardHit } from './catalog';
 
 const lookupPath = '/catalog/cards/lookup';
 const endpoint = import.meta.env.DEV ? lookupPath : collectorService + lookupPath;
-const baseKey = (card: WishCard) => wishKey(card.lang, card.set, card.cardId);
 
 export function useSavedCatalog(entries: SavedCard[]) {
   const ids = JSON.stringify([...new Set(entries.map(({card}) => baseKey(card)))].sort());
@@ -76,12 +77,6 @@ export function useSavedCatalog(entries: SavedCard[]) {
     retry: () => setAttempt(attempt + 1)};
 }
 
-export function savedVariant(hit: CardHit | null | undefined, card: WishCard) {
-  const variants = hit?.card.variants;
-  return card.variant ? variants?.find(variant => variant.id === card.variant?.id)
-    : variants?.find(variant => variant.id === hit?.card.defaultVariant) ?? variants?.[0];
-}
-
 function savedCardItem(card: WishCard, hit?: CardHit | null) {
   const entry = hit && checklistEntry(hit.card, hit.set);
   const item = hit && entry && setCardPhoto(entry, hit.set);
@@ -104,16 +99,20 @@ function savedCardItem(card: WishCard, hit?: CardHit | null) {
     photo,
     title: entry ? cardName(entry) : card.label,
     number: entry && hit ? cardNumber(entry, hit.set) : undefined,
-    set: {label: hit ? setName(hit.set) : card.set.toUpperCase(), edition: editionCodes[card.lang]},
+    set: hit?.set ?? {id: card.set, name: card.set.toUpperCase(), lang: card.lang},
   };
 }
 
-export function SavedCardList({entries, catalog, label, hash}: {
-  entries: SavedCard[]; catalog: ReturnType<typeof useSavedCatalog>; label: string; hash?: string;
+export function SavedCardList({entries, catalog, label, scope, hash = ''}: {
+  entries: SavedCard[]; catalog: ReturnType<typeof useSavedCatalog>; label: string;
+  scope: 'collection' | 'favorites'; hash?: string;
 }) {
   const layout = useCardLayout();
-  const {limit, hasMore, loadMore, marker} = useInfiniteWindow(label, entries.length, 24, !catalog.loading && !catalog.failed);
-  const visible = entries.slice(0, limit);
+  const [criteria, setCriteria] = useState<CardCriteria>({...emptyCardFilters, query: '', sort: 'best'});
+  const filtered = useMemo(() => filterSavedCards(entries, catalog.cards, criteria), [entries, catalog.cards, criteria]);
+  const {limit, hasMore, loadMore, marker} = useInfiniteWindow(cardCriteriaParams(criteria).toString(), filtered.entries.length,
+    24, !catalog.loading && !catalog.failed);
+  const visible = filtered.entries.slice(0, limit);
   const rows = visible.map(({card}) => savedCardItem(card, catalog.cards?.get(baseKey(card))));
   const items = rows.map(row => row.photo);
   const list = useRef<HTMLUListElement>(null);
@@ -128,11 +127,30 @@ export function SavedCardList({entries, catalog, label, hash}: {
     {catalog.failed && <div className="saved-catalog-issue" role="status">
       <span>Частина даних каталогу недоступна.</span><button type="button" onClick={catalog.retry}>Повторити</button>
     </div>}
+    <div className="saved-card-tools">
+      <label className="search">
+        <span className="visually-hidden">Знайти серед збережених карт</span>
+        <span className="search-mark" aria-hidden="true" />
+        <input type="search" maxLength={100} value={criteria.query} placeholder="Назва, номер або сет"
+          onChange={event => setCriteria({...criteria, query: event.currentTarget.value})} />
+      </label>
+      <MobileCardFilters filters={criteria} facets={filtered.facets} scope={scope}
+        onApply={filters => setCriteria(previous => ({...previous, ...filters}))} />
+      <label className="sets-select saved-card-sort">
+        <span className="visually-hidden">Сортування</span>
+        <select value={criteria.sort} onChange={event => setCriteria({...criteria, sort: event.currentTarget.value as CardSort})}>
+          {Object.entries(cardSortLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+        </select>
+      </label>
+      <CardLayoutPicker />
+      <p className="saved-card-count" role="status">{filtered.entries.length} з {entries.length} карт</p>
+    </div>
+    {!visible.length && <p className="saved-card-empty" role="status">За цими фільтрами карт немає.</p>}
     <ul ref={list} className="card-library" data-layout={layout} aria-label={label} aria-busy={catalog.loading}>
       {rows.map(({title, number, set}, index) => {
         const {card, quantity} = visible[index];
         return <li key={card.key}>
-          <CardTile title={title} number={number} set={set} setLink={savedCardLink(card, hash)} layout={layout}
+          <CardTile title={title} number={number} set={set} hash={hash} layout={layout}
             owned={quantity > 0} gallery={{items, index}} eager={index < 4} />
         </li>;
       })}

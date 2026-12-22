@@ -9,7 +9,7 @@ export default defineConfig(({mode}) => ({
       target: loadEnv(mode, process.cwd()).VITE_ACCOUNT_PROXY_TARGET || 'https://pokemon-meest-shared.abiboblf.chatgpt.site',
       changeOrigin: true,
       configure(proxy) { proxy.on('proxyReq', request => request.removeHeader('origin')); },
-    }, '^/catalog/(cards(?:/lookup)?|rates|quotes/history)(?:[?]|$)': {
+    }, '^/catalog/(cards(?:/lookup)?|rates|quotes/(?:history|baselines))(?:[?]|$)': {
       target: loadEnv(mode, process.cwd()).VITE_CARDS_PROXY_TARGET || 'https://pokemon-meest-shared.abiboblf.chatgpt.site',
       changeOrigin: true,
     }},

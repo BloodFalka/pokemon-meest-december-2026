@@ -1,5 +1,6 @@
 import type { Photo } from '../data/models';
 import { photoPreviews } from '../data/photoPreviews';
+import { orientCardScan } from './cardScan';
 import { useImagePreview } from './useImagePreview';
 
 export function CardThumbnail({photo, fallback, width, height, eager, className}: {
@@ -9,5 +10,8 @@ export function CardThumbnail({photo, fallback, width, height, eager, className}
   const src = props?.src ?? fallback;
   if (!src) return null;
   return <img key={key} {...props} src={src} className={className} sizes={width ? width + 'px' : undefined}
-    width={width} height={height} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" referrerPolicy="no-referrer" />;
+    onLoad={event => {
+      orientCardScan(event.currentTarget);
+      props?.onLoad();
+    }} width={width} height={height} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" referrerPolicy="no-referrer" />;
 }

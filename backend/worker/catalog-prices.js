@@ -65,3 +65,48 @@ async function publicPriceHistory(url, db) {
   }
   return catalogPublic(JSON.stringify(history), 200, 300);
 }
+
+async function publicPriceBaselines(url, db) {
+  let keys;
+  try {
+    keys = url.searchParams.getAll('id').map(key => JSON.parse(key));
+    if (!keys.length || keys.length > 24 || keys.some(key => !Array.isArray(key) || key.length !== 4
+      || key.slice(0, 3).some(value => typeof value !== 'string' || !value || value.length > 240 || /[\p{Cc}]/u.test(value))
+      || !['cardmarket', 'tcgplayer'].includes(key[3]))) {
+      throw new Error('Invalid printing key');
+    }
+  } catch {
+    return catalogPublic('{"error":"invalid_printings"}', 400);
+  }
+
+  const cutoff = new Date();
+  cutoff.setUTCHours(0, 0, 0, 0);
+  const day = cutoff.getUTCDate();
+  cutoff.setUTCDate(1);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - 1);
+  const lastDay = new Date(Date.UTC(cutoff.getUTCFullYear(), cutoff.getUTCMonth() + 1, 0)).getUTCDate();
+  cutoff.setUTCDate(Math.min(day, lastDay));
+  const baseline = cutoff.getTime() / 86_400_000;
+  const {results} = await db.prepare(`
+    WITH baselines AS MATERIALIZED (
+      SELECT ids.value AS id, printing.id AS printing, ids.value ->> 3 AS market, (
+        SELECT amount FROM price_history
+        WHERE printing_id = printing.id AND market = ids.value ->> 3 AND day <= ?
+        ORDER BY day DESC LIMIT 1
+      ) AS previous
+      FROM json_each(?) AS ids
+      JOIN price_printings AS printing ON (source_set, source_card, variant) =
+        (ids.value ->> 0, ids.value ->> 1, ids.value ->> 2)
+    )
+    SELECT id, previous, CASE WHEN previous IS NULL OR previous <= 0 THEN (
+      SELECT MAX(amount) FROM price_history
+      WHERE printing_id = baselines.printing AND market = baselines.market
+      HAVING COUNT(*) >= 2
+    ) END AS peak
+    FROM baselines
+  `).bind(baseline, JSON.stringify(keys)).all();
+
+  return catalogPublic(JSON.stringify({baseline, amounts: Object.fromEntries(results.map(
+    ({id, previous, peak}) => [id, {previous, peak}],
+  ))}), 200, 300);
+}

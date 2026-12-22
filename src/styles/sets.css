@@ -155,19 +155,6 @@
 }
 .sets-filters { display: flex; gap: 8px; margin-top: 12px; }
 .sets-filters .search { background: var(--surface); }
-.sets-select select {
-  min-height: 47px;
-  width: 100%;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-size: .86rem;
-  font-weight: 680;
-}
-.sets-select select:focus-visible { outline: 3px solid var(--indigo); outline-offset: 2px; }
 .sets-rarity-filter { min-width: 138px; }
 .sets-rarity-summary {
   gap: 7px;

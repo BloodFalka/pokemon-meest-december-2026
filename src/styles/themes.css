@@ -37,6 +37,7 @@
   --notice-surface: linear-gradient(105deg, #fff4be, #ffec9b);
   --raised-warm: #fff9e4;
   --success: #345435;
+  --price-decline: #a2383d;
   --success-soft: #e9f0d9;
   --tentative-ink: #75480f;
   --shine-strength: 1;
@@ -99,6 +100,7 @@
   --notice-surface: linear-gradient(105deg, #32293a, #433329);
   --raised-warm: #2f2733;
   --success: #b1ddb6;
+  --price-decline: #ffb0aa;
   --success-soft: #2d3b37;
   --tentative-ink: #ffcf9b;
   --shine-strength: .28;

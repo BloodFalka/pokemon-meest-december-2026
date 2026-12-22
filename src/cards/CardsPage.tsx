@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CollectorNotice } from '../account/CollectorControls';
-import { accountLink, savedCardLink } from '../account/navigation';
+import { accountLink } from '../account/navigation';
 import { useAccount } from '../account/store';
 import { BottomNav } from '../app/BottomNav';
 import { Header } from '../app/Shell';
@@ -11,8 +11,8 @@ import { cardPhotos } from '../data/card-photos';
 import { publicAsset } from '../data/format';
 import { CardTile, setCardPhoto } from './CardTile';
 import { CardLayoutPicker, useCardLayout } from './libraryView';
-import { editionCodes } from '../sets/models';
-import { cardName, cardNumber, checklistEntry, setName } from '../sets/catalog';
+import { cardName, cardNumber, checklistEntry } from '../sets/catalog';
+import { Wishlist } from '../wishlist/Wishlist';
 import { wishKey } from '../wishlist/store';
 import { DesktopCardFilters, MobileCardFilters } from './CardFilterControls';
 import { cardCountQuery, cardCriteriaParams, cardSortLabels, hasPersonalCardFilters, loadCards, readCardCriteria } from './catalog';
@@ -121,7 +121,7 @@ function SearchResults({criteria, hash, onFacets}: {
         if (!wish) return null;
         return <li key={wish.key}>
           <CardTile title={cardName(entry)} number={cardNumber(entry, set)} layout={layout} owned={owned.has(wish.key)}
-            set={{label: setName(set), edition: editionCodes[set.lang]}} setLink={savedCardLink(wish, hash)}
+            set={set} hash={hash}
             gallery={{items, index, readVariant: key => selection.current[key], writeVariant}}
             selected={variants[wish.key]} eager={index < 4} />
         </li>;
@@ -186,7 +186,8 @@ export function CardsPage() {
     setCriteria(previous => previous.query === query ? previous : {...previous, query});
   }
 
-  const filterProps = {filters: criteria, facets, hash, onApply: apply, counts, countQuery, countMembership, accountId};
+  const filterProps = {filters: criteria, facets, onApply: apply, actions: <Wishlist hash={hash} />,
+    catalog: {counts, countQuery, countMembership, accountId}};
 
   return <>
     <Header />

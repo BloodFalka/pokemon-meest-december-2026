@@ -333,3 +333,38 @@
   background: var(--surface-raised);
   color: var(--ink);
 }
+
+.collection-history {
+  display: grid;
+  gap: 9px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.collection-history-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 7px 12px; }
+.collection-history h3 { margin: 0; font-size: 1rem; }
+.collection-history p { margin: 3px 0 0; color: var(--quiet); font-size: .81rem; }
+.collection-history .price-periods { border-color: var(--line); }
+.collection-history .price-periods button { color: var(--quiet); min-height: 37px; }
+.collection-history .price-periods button[aria-pressed="true"] { color: var(--ink); background: var(--accent-soft); border-color: var(--line); }
+.collection-history .price-history-chart { color: var(--ink); }
+.collection-history .price-history-grid { stroke: var(--line); }
+.collection-history .price-history-guide { stroke: var(--quiet); }
+.collection-history .price-history-dates, .price-history-coverage { color: var(--quiet); }
+.collection-history .price-history-range { accent-color: var(--strong-fill); }
+.collection-history [data-market="collection"] { --price-series-color: var(--strong-fill); }
+.collection-history .price-history-area { fill: color-mix(in srgb, var(--strong-fill), transparent 89%); }
+.collection-history .price-history-plot { height: clamp(112px, 27vw, 185px); }
+.price-history-coverage { flex-basis: 100%; }
+.collection-history-error { display: flex; flex-wrap: wrap; gap: 5px 9px; align-items: center; color: var(--quiet); font-size: .85rem; }
+.collection-history-error button {
+  min-height: 36px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--ink);
+}
+@media (max-width: 460px) {
+  .collection-history .price-periods { flex-basis: 100%; }
+}

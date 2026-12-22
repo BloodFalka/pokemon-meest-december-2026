@@ -14,6 +14,7 @@ import '../styles/rarity.css';
 import '../styles/bottom-nav.css';
 import '../styles/collector.css';
 import '../styles/card-library.css';
+import '../styles/card-filters.css';
 import '../styles/collection-scan.css';
 
 export function mount(page: ReactNode) {
