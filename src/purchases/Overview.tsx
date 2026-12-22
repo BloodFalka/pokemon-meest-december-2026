@@ -46,7 +46,7 @@ export function Overview({lots, rarity, onRarity}: {
         <div>
           <p className="overline">Грудень 2026</p>
           <h1 id="heading">Покупки карт</h1>
-          <p className="as-of">За даними Meest на 9 грудня 2026 року</p>
+          <p className="as-of">За даними Meest на 22 грудня 2026 року</p>
         </div>
         <dl className="totals">
           {totals.map(({id, label, rows}) => <div key={id} className={id === 'bought' ? undefined : id + '-total'}>
