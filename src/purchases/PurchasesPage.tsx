@@ -86,7 +86,7 @@ export function PurchasesPage() {
 
   return (
     <>
-      <Header />
+      <Header hash={hash} />
       <main className="shell">
         <Overview lots={projected} rarity={rarity} onRarity={next => {
           setFilters({...filters, rarity: next === rarity ? '' : next});

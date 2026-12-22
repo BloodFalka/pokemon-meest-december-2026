@@ -131,7 +131,7 @@ export function SetsPage() {
 
   return (
     <>
-      <Header />
+      <Header active="sets" hash={hash} language={languageGroup} />
       <main className="shell sets-main">
         <section className={'sets-hero' + (setId ? ' sets-hero-detail' : '')} aria-labelledby="sets-title">
           <div className="sets-hero-copy">

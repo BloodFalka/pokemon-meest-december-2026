@@ -175,7 +175,6 @@
 #set-dialog button[value="assign"] { color: var(--on-accent); background: var(--yellow); border-color: var(--line); }
 
 /* Catalogue controls and collectible rows share the same quiet surface. */
-.masthead { gap: 10px; }
 .header-actions { display: flex; flex-shrink: 0; align-items: center; gap: 14px; }
 .catalog-jump {
   display: inline-flex;
@@ -367,10 +366,6 @@
 }
 @media (max-width: 690px) {
   .intro { padding-block: 21px 14px; gap: 12px; }
-  .masthead { min-height: 70px; }
-  .brand { padding: 4px 8px 4px 4px; gap: 7px; }
-  .brand-emblem { width: 56px; height: 41px; }
-  .brand-emblem img { width: 48px; height: 35px; }
   .header-actions { gap: 4px; flex-direction: column; }
   .catalog-jump { padding-inline: 9px; }
   .rarity-panel { padding: 11px; }

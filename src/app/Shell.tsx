@@ -5,6 +5,7 @@ import { accountLink } from '../account/navigation';
 import { useAccount } from '../account/store';
 import { publicAsset } from '../data/format';
 import { currencies, usePrices } from './currency';
+import { route } from './navigation';
 
 export const siteName = 'One Last Dep';
 
@@ -28,27 +29,34 @@ function CurrencyPicker() {
   </div>;
 }
 
-export function Header({account = true}: {account?: boolean}) {
+export function Header({account = true, active, hash = '', language}: {
+  account?: boolean; active?: 'cards' | 'sets'; hash?: string; language?: string;
+}) {
   const {user, status} = useAccount();
   const avatar = user?.avatar;
   return (
     <header className="site-header">
-      <div className="shell masthead flex items-center justify-between">
-        <div className="brand flex min-w-0 items-center">
-          <span className="brand-emblem">
-            <img src={publicAsset('./pokemon-30.svg')} alt="Pokémon TCG 30 років" />
+      <div className="shell masthead">
+        <a className="brand" href={import.meta.env.BASE_URL} aria-label={siteName + ' · Головна'}>
+          <span className="brand-emblem"><img src={publicAsset('./pokemon-30.svg')} alt="" width="38" height="38" /></span>
+          <span className="brand-text" lang="en">
+            <span className="brand-name">{siteName}</span>
+            <span className="brand-tagline">Just one more box.</span>
           </span>
-          <span lang="en" className="min-w-0">
-            <span className="block leading-tight">{siteName}</span>
-            <span className="mt-0.5 block text-[.72rem] leading-tight font-semibold tracking-normal text-muted">Just one more box.</span>
-          </span>
-        </div>
+        </a>
+        <nav className="masthead-nav" aria-label="Каталог">
+          <a href={route('cards', hash)} aria-current={active === 'cards' ? 'page' : undefined}>Карти</a>
+          <a href={route('sets', hash, language ? {lang: language} : {})}
+            aria-current={active === 'sets' ? 'page' : undefined}>Сети</a>
+        </nav>
         <div className="masthead-actions">
           <CurrencyPicker />
-          {account && <a className="account-link" href={accountLink()} title={user?.nickname ?? 'Акаунт'}>
+          {account && <a className="account-link" data-guest={status === 'guest' || undefined} href={accountLink()} title={user?.nickname ?? 'Акаунт'}>
             {isAvatar(avatar) ? <AvatarImage avatar={avatar} eager />
-              : <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8"
-                strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" /></svg>}
+              : <span className="account-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+                strokeWidth="1.65" strokeLinecap="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" />
+              </svg></span>}
             <span className="account-name">{user?.nickname ?? (status === 'guest' ? 'Увійти' : 'Акаунт')}</span>
           </a>}
         </div>

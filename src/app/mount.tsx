@@ -10,6 +10,7 @@ import '../styles/themes.css';
 import '../styles/tailwind.css';
 import '../styles/style.css';
 import '../styles/pikachu.css';
+import '../styles/header.css';
 import '../styles/rarity.css';
 import '../styles/bottom-nav.css';
 import '../styles/collector.css';

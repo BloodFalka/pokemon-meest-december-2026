@@ -193,7 +193,7 @@ export function CardsPage() {
     catalog: {counts, countQuery, countMembership, accountId}};
 
   return <>
-    <Header />
+    <Header active="cards" hash={hash} language={criteria.language} />
     <main className="shell sets-main card-search-main">
       <section className="card-search-hero" aria-labelledby="cards-title">
         <div className="card-search-content">

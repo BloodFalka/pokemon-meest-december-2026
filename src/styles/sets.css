@@ -1,6 +1,4 @@
 .sets-page { background: var(--catalog-background); }
-.sets-page .masthead { gap: 16px; }
-.sets-page .brand { text-decoration: none; color: var(--ink); }
 .sets-nav { display: flex; align-items: center; gap: 5px; }
 .sets-nav a, .sets-switch a, .sets-switch button {
   display: inline-flex;
@@ -321,10 +319,6 @@
 .set-tile-skeleton span { display: block; margin: 10px 4px 5px; height: .8rem; width: 58%; border-radius: 6px; background: var(--line); }
 @media (max-width: 640px) {
   .sets-page .shell { width: calc(100% - 28px); }
-  .sets-page .brand { gap: 6px; font-size: .79rem; line-height: 1.15; }
-  .sets-page .brand-emblem { width: 51px; height: 39px; }
-  .sets-page .brand-emblem img { width: 43px; height: 31px; }
-  .sets-page .masthead { gap: 8px; min-height: 64px; }
   .sets-nav { gap: 1px; }
   .sets-nav a, .sets-switch a { padding-inline: 8px; }
   .sets-main { padding-top: 15px; }

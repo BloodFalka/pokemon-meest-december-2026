@@ -1,0 +1,145 @@
+.site-header { padding-top: clamp(8px, 1.4vw, 15px); }
+
+.masthead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+  padding: 8px 11px;
+  border: 1px solid transparent;
+  border-radius: 19px;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--indigo) 14%, transparent), transparent 48%) padding-box,
+    linear-gradient(112deg, var(--surface-raised), var(--surface) 38%, var(--surface) 74%, var(--surface-raised)) padding-box,
+    linear-gradient(115deg, color-mix(in srgb, var(--indigo) 45%, var(--line)), var(--line) 44%, var(--line)) border-box;
+  box-shadow: 0 7px 21px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 12px;
+  color: var(--ink);
+  line-height: 1.12;
+  text-decoration: none;
+}
+.brand-emblem {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--indigo) 33%, var(--line));
+  border-radius: 12px;
+  background: var(--brand-surface);
+}
+.brand-emblem img { display: block; width: 82%; height: 82%; object-fit: contain; }
+.brand-text { min-width: 0; }
+.brand-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(1rem, 2vw, 1.16rem);
+  font-weight: 830;
+  letter-spacing: -.025em;
+}
+.brand:hover .brand-name { color: var(--indigo-dark); }
+.brand-tagline { display: block; margin-top: 3px; color: var(--quiet); font-size: .74rem; font-weight: 580; }
+
+.masthead-nav {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+}
+.masthead-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 76px;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--quiet);
+  font-size: .88rem;
+  font-weight: 710;
+  text-decoration: none;
+}
+.masthead-nav a:hover { color: var(--ink); }
+.masthead-nav a[aria-current="page"] {
+  color: var(--indigo-dark);
+  border-color: color-mix(in srgb, var(--indigo) 24%, var(--line));
+  background: var(--accent-soft);
+}
+
+.masthead-actions { display: flex; justify-self: end; align-items: center; gap: 7px; }
+.currency-select { position: relative; display: flex; flex: none; }
+.currency-select select, .account-link {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: .86rem;
+  font-weight: 740;
+}
+.currency-select select {
+  appearance: none;
+  width: 67px;
+  padding: 0 21px 0 9px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.currency-select svg { position: absolute; top: 50%; right: 7px; translate: 0 -50%; color: var(--quiet); pointer-events: none; }
+.currency-select select:focus-visible { outline: 3px solid var(--indigo); outline-offset: 2px; }
+.currency-select select:hover, .account-link:hover { border-color: var(--indigo); }
+.account-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 44px;
+  max-width: 10rem;
+  padding: 4px 9px 4px 5px;
+  text-decoration: none;
+}
+.account-link[data-guest] { background: var(--accent-soft); }
+.account-link .account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-link .pokemon-avatar-art, .account-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+}
+.account-icon { display: grid; place-items: center; color: var(--indigo-dark); }
+
+@media (max-width: 759px) {
+  .masthead { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; min-height: 60px; padding: 6px 7px; border-radius: 14px; }
+  .masthead-nav, .brand-tagline { display: none; }
+  .brand { gap: 7px; }
+  .brand-emblem { width: 40px; border-radius: 10px; }
+  .masthead-actions { gap: 5px; }
+  .account-link { max-width: clamp(5.75rem, 25vw, 7rem); padding-inline-end: 7px; }
+  .currency-select select { font-size: 1rem; }
+}
+@media (max-width: 375px) {
+  .account-link { justify-content: center; padding: 4px; }
+  .account-link .account-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+@media (forced-colors: active) {
+  .masthead { border-color: CanvasText; }
+}
