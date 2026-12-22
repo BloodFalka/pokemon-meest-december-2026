@@ -78,6 +78,7 @@ const messages: Record<string, string> = {
   invalid_credentials: 'Неправильний імейл або пароль.',
   email_in_use: 'На цей імейл уже є акаунт. Спробуй увійти.',
   rate_limited: 'Забагато спроб. Спробуй ще раз через 15 хвилин.',
+  collection_unavailable: 'Посилання на колекцію недоступне або відкликане.',
   unauthorized: 'Сесія завершилася. Увійди знову.',
   scan_unavailable: 'Сканування зараз недоступне. Спробуй пізніше.',
   scan_failed: 'Не вдалося розпізнати фото. Спробуй ще раз.',
@@ -253,6 +254,36 @@ async function sessionRequest<T>(path: string, payload?: unknown, signal?: Abort
     return result;
   } catch (error) {
     if (activeToken === token && error instanceof AccountError && error.status === 401) clearSession();
+    throw error;
+  }
+}
+
+export interface CollectionEntry {
+  card: Omit<WishCard, 'query' | 'thumbnail'>;
+  quantity: number;
+}
+
+interface PublicCollectionPage {
+  nickname: string;
+  cards: CollectionEntry[];
+  next: string | null;
+}
+
+export const readCollectionShare = () =>
+  sessionRequest<{token: string | null}>('/collection/share');
+
+export const setCollectionShare = (enabled: boolean) =>
+  sessionRequest<{token: string | null}>('/collection/share/update', {enabled});
+
+export const readCollectionExport = () =>
+  sessionRequest<{cards: CollectionEntry[]}>('/collection/export');
+
+export async function readPublicCollection(shareToken: string, after: string, signal: AbortSignal) {
+  const query = after ? '?' + new URLSearchParams({after}) : '';
+  try {
+    return await request<PublicCollectionPage>('/collection/public' + query, undefined, shareToken, signal, 12_000);
+  } catch (error) {
+    if (error instanceof AccountError && error.status === 404) return null;
     throw error;
   }
 }

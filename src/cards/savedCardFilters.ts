@@ -5,9 +5,9 @@ import { wishKey } from '../wishlist/store';
 import type { WishCard } from '../wishlist/store';
 import type { CardCriteria, CardFacets, CardHit, PriceMarket } from './catalog';
 
-export const savedCardBaseKey = ({lang, set, cardId}: WishCard) => wishKey(lang, set, cardId);
+export const savedCardBaseKey = ({lang, set, cardId}: Pick<WishCard, 'lang' | 'set' | 'cardId'>) => wishKey(lang, set, cardId);
 
-export function savedVariant(hit: CardHit | null | undefined, card: WishCard) {
+export function savedVariant(hit: CardHit | null | undefined, card: Pick<WishCard, 'variant'>) {
   const variants = hit?.card.variants;
   return card.variant ? variants?.find(variant => variant.id === card.variant?.id)
     : variants?.find(variant => variant.id === hit?.card.defaultVariant) ?? variants?.[0];

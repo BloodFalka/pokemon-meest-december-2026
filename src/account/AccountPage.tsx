@@ -14,6 +14,7 @@ import { useCardLayout } from '../cards/libraryView';
 import { preferredMarketPrice } from '../data/cardVariants';
 import { wishKey } from '../wishlist/store';
 import { Heart } from '../wishlist/WishButton';
+import { CollectionActions } from './CollectionActions';
 import { CollectorNotice } from './CollectorControls';
 import { AvatarImage } from './AvatarImage';
 import { CollectionPriceHistory, CollectionWeeklyChange, useCollectionHistory } from './CollectionPriceHistory';
@@ -235,6 +236,7 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
       </summary>
       <ProfilePreferences loadingAccount={loading} />
     </details>
+    {user && <CollectionActions />}
     <ProfileLinks returnPath={returnPath} />
     <div className="profile-tabs" data-view={view} role="tablist" aria-label="Огляд колекції" onKeyDown={event => {
       const index = profileTabs.findIndex(tab => tab.id === view);

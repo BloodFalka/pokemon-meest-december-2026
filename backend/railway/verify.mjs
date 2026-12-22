@@ -113,3 +113,5 @@ async function verifyExistingCollections(legacyFilename, compactFilename) {
 verifyQuoteCorrections();
 console.log('Verified consecutive prices, gaps, repeated quotes, historical corrections, and independent marketplaces.');
 if (process.argv.length === 4) await verifyExistingCollections(process.argv[2], process.argv[3]);
+
+await import('./verify-collection-shares.mjs');

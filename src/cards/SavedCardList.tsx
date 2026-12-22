@@ -20,7 +20,7 @@ import type { CardHit } from './catalog';
 const lookupPath = '/catalog/cards/lookup';
 const endpoint = import.meta.env.DEV ? lookupPath : collectorService + lookupPath;
 
-export function useSavedCatalog(entries: SavedCard[]) {
+export function useSavedCatalog(entries: readonly {card: Pick<WishCard, 'lang' | 'set' | 'cardId'>}[]) {
   const ids = JSON.stringify([...new Set(entries.map(({card}) => baseKey(card)))].sort());
   const cache = useRef(new Map<string, CardHit | null>());
   const [result, setResult] = useState<{ids: string; cards: ReadonlyMap<string, CardHit | null>; failed: boolean}>();

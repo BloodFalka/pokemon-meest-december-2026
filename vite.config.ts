@@ -33,6 +33,7 @@ export default defineConfig(({mode, command}) => {
           purchases: fileURLToPath(new URL('./purchases.html', import.meta.url)),
           cards: fileURLToPath(new URL('./cards.html', import.meta.url)),
           sets: fileURLToPath(new URL('./sets.html', import.meta.url)),
+          collection: fileURLToPath(new URL('./collection.html', import.meta.url)),
           account: fileURLToPath(new URL('./account.html', import.meta.url)),
         },
       },

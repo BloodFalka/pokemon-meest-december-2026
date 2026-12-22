@@ -11,6 +11,8 @@ const accountRoutes = new Map([
   ['/account/register', 'POST'], ['/account/login', 'POST'], ['/account/logout', 'POST'],
   ['/account/session', 'GET'], ['/account/avatar', 'POST'], ['/account/currency', 'POST'],
   ['/account/cards', 'GET'], ['/account/collection/history', 'GET'], ['/account/collection', 'POST'], ['/account/favorites', 'POST'],
+  ['/account/collection/share', 'GET'], ['/account/collection/share/update', 'POST'],
+  ['/account/collection/public', 'GET'], ['/account/collection/export', 'GET'],
   ['/account/scan/detect', 'POST'], ['/account/scan/read', 'POST'], ['/account/scan/compare', 'POST'], ['/account/scan/collection', 'POST'],
 ]);
 
@@ -159,6 +161,58 @@ async function accountWriteCard(db, id, path, body, reply) {
   return reply(200, editingFavorite ? {card, favorite: body.favorite} : {card, quantity: result.results[0].quantity});
 }
 
+function collectionEntry(row) {
+  const {lang, set, cardId, label, variant} = JSON.parse(row.card);
+  const card = {key: row.card_key, lang, set, cardId, label};
+  if (variant) card.variant = {id: variant.id, label: variant.label};
+  return {card, quantity: row.quantity};
+}
+
+async function collectionExport(db, userId, reply) {
+  const {results} = await db.prepare(`
+    SELECT card_key, card, quantity FROM collector_cards
+    WHERE user_id = ? AND quantity > 0 ORDER BY card_key
+  `).bind(userId).all();
+  return reply(200, {cards: results.map(collectionEntry)});
+}
+
+async function collectionShare(db, userId, enabled, reply) {
+  if (enabled === false) {
+    await db.prepare('DELETE FROM collector_collection_shares WHERE user_id = ?').bind(userId).run();
+    return reply(200, {token: null});
+  }
+  if (enabled === true) {
+    const [_, {results}] = await db.batch([
+      db.prepare(`
+        INSERT INTO collector_collection_shares (user_id, token) VALUES (?, ?)
+        ON CONFLICT (user_id) DO NOTHING
+      `).bind(userId, accountRandom(32)),
+      db.prepare('SELECT token FROM collector_collection_shares WHERE user_id = ?').bind(userId),
+    ]);
+    return reply(200, results[0]);
+  }
+  const share = await db.prepare('SELECT token FROM collector_collection_shares WHERE user_id = ?').bind(userId).first();
+  return reply(200, share ?? {token: null});
+}
+
+async function publicCollection(db, token, after, reply) {
+  if (!token) return reply(404, {error: 'collection_unavailable'});
+  if (after.length > 1024) return reply(400, {error: 'invalid_cursor'});
+  const limit = 36;
+  const {results} = await db.prepare(`
+    SELECT u.nickname, c.card_key, c.card, c.quantity FROM collector_collection_shares s
+    JOIN collector_users u ON u.id = s.user_id
+    LEFT JOIN collector_cards c ON c.user_id = u.id AND c.quantity > 0 AND c.card_key > ?
+    WHERE s.token = ? ORDER BY c.card_key LIMIT ?
+  `).bind(after, token, limit + 1).all();
+  if (!results.length) return reply(404, {error: 'collection_unavailable'});
+  return reply(200, {
+    nickname: results[0].nickname,
+    cards: results[0].card_key === null ? [] : results.slice(0, limit).map(collectionEntry),
+    next: results.length > limit ? results[limit - 1].card_key : null,
+  });
+}
+
 async function accountRequest(request, url, env) {
   const origin = request.headers.get('origin');
   const headers = {
@@ -185,6 +239,9 @@ async function accountRequest(request, url, env) {
       return await accountAuth(request, env, body, url.pathname === '/account/register', reply);
     }
     const token = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('authorization') ?? '')?.[1];
+    if (url.pathname === '/account/collection/public') {
+      return await publicCollection(db, token, url.searchParams.get('after') ?? '', reply);
+    }
     if (!token) return reply(401, {error: 'unauthorized'});
     const hash = await accountTokenHash(token);
     if (url.pathname === '/account/logout') {
@@ -213,6 +270,13 @@ async function accountRequest(request, url, env) {
       `).bind(body.initialize ? 1 : 0, body.currency, body.currency, user.id).first();
       return reply(200, updated);
     }
+    if (url.pathname === '/account/collection/share') return await collectionShare(db, user.id, undefined, reply);
+    if (url.pathname === '/account/collection/share/update') {
+      const body = await readBody(request);
+      if (typeof body?.enabled !== 'boolean') return reply(400, {error: 'invalid_share_setting'});
+      return await collectionShare(db, user.id, body.enabled, reply);
+    }
+    if (url.pathname === '/account/collection/export') return await collectionExport(db, user.id, reply);
     if (url.pathname === '/account/collection/history') return reply(200, await accountCollectionHistory(db, user.id));
     if (url.pathname === '/account/cards') return await searchCatalogCards(url, db, reply, user.id);
     if (url.pathname === '/account/scan/collection') return await scanBatchCollection(db, user.id, await readBody(request), reply);

@@ -6,6 +6,7 @@ import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {createGzip} from 'node:zlib';
 import worker from '../dist/server/index.js';
+import {migrateCollectionShares} from './collection-shares.mjs';
 import {openCollectorDatabase} from './database.mjs';
 
 const filename = process.env.COLLECTOR_DB_PATH || join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'collector.sqlite');
@@ -14,11 +15,13 @@ const origin = railwayDomain ? 'https://' + railwayDomain : 'http://localhost';
 const mediaOrigin = 'https://one-last-dep-media.poki-collector.workers.dev';
 const cardCorpusOrigin = 'https://img.cardcorpus.com';
 const cardCorpusImage = /^\/s1\/(?:240|480|960)\/[a-f\d]{32}\.avif$/;
-let database;
+let databasePromise;
 
 function currentDatabase() {
-  if (!database && existsSync(filename)) database = openCollectorDatabase(filename);
-  return database;
+  if (!databasePromise && existsSync(filename)) {
+    databasePromise = migrateCollectionShares(filename).then(() => openCollectorDatabase(filename));
+  }
+  return databasePromise;
 }
 
 async function proxyCardCorpusImage(request, path) {
@@ -55,7 +58,7 @@ async function proxyCardCorpusImage(request, path) {
 async function respond(request) {
   const {pathname, search} = new URL(request.url);
   if (pathname === '/healthz') {
-    const ready = Boolean(currentDatabase() && process.env.COLLECTOR_AUTH_PEPPER);
+    const ready = Boolean(await currentDatabase() && process.env.COLLECTOR_AUTH_PEPPER);
     return Response.json({ready}, {status: ready ? 200 : 503, headers: {'Cache-Control': 'no-store'}});
   }
   if (pathname.startsWith('/media/') && ['GET', 'HEAD'].includes(request.method)) {
@@ -66,7 +69,7 @@ async function respond(request) {
       method: request.method, signal: request.signal, redirect: 'manual',
     });
   }
-  return worker.fetch(request, {...process.env, DB: currentDatabase()});
+  return worker.fetch(request, {...process.env, DB: await currentDatabase()});
 }
 
 const server = createServer(async (incoming, outgoing) => {
@@ -115,5 +118,6 @@ const server = createServer(async (incoming, outgoing) => {
   }
 });
 
+await currentDatabase();
 server.listen(Number(process.env.PORT || 8080), '0.0.0.0');
-process.on('SIGTERM', () => server.close(() => database?.close()));
+process.on('SIGTERM', () => server.close(() => { void databasePromise?.then(database => database.close(), () => {}); }));

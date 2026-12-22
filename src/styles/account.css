@@ -697,3 +697,58 @@ progress.collection-coverage-meter { background: var(--coverage-track); }
   .avatar-option .pokemon-avatar-art { width: min(100%, 55px); }
   .avatar-form footer .account-primary { width: 100%; }
 }
+
+.collection-actions, .collection-export, .collection-share-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.collection-actions { gap: 12px 18px; }
+.collection-actions > .account-error { flex-basis: 100%; }
+.collection-export > span { color: var(--quiet); }
+.collection-secondary {
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--surface);
+}
+.collection-secondary:disabled { opacity: .6; }
+.collection-share-dialog { padding: clamp(14px, 4vw, 22px); }
+.collection-share-dialog label { display: grid; gap: 6px; }
+.collection-share-dialog input {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--surface);
+}
+.collection-share-dialog p, .collection-share-buttons { margin: 12px 0; }
+
+.shared-collection { display: grid; gap: 18px; }
+.shared-collection > h1 { overflow-wrap: anywhere; font-size: clamp(1.5rem, 5vw, 2.5rem); }
+.shared-card-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shared-card {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.shared-card > img { width: 100%; height: auto; aspect-ratio: 152 / 213; object-fit: contain; border-radius: 8px; }
+.shared-card h2 { margin: 0; font-size: 1rem; }
+.shared-card p { margin: 4px 0; color: var(--quiet); font-size: .875rem; }
+.shared-card strong { font-size: .875rem; }
