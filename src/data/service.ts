@@ -7,6 +7,21 @@ const relayMedia = collectorService + '/media';
 const r2Media = 'https://one-last-dep-media.poki-collector.workers.dev/media';
 const mediaBase = (import.meta.env.VITE_CATALOG_MEDIA_BASE_URL || relayMedia).replace(/\/$/, '');
 const mediaMirrors = [...new Set([mediaBase, relayMedia, r2Media, sitesMedia])];
+const cardCorpusImages = 'https://img.cardcorpus.com';
+const cardCorpusRelay = relayMedia + '/cardcorpus';
+type CardCorpusSize = '240' | '480' | '960';
+
+export function cardCorpusImage(source: string) {
+  const prefix = [cardCorpusImages, cardCorpusRelay].find(base => source.startsWith(base + '/'));
+  if (!prefix) return;
+  const match = /^\/s1\/(240|480|960)\/([a-f\d]{32})\.avif$/i.exec(source.slice(prefix.length));
+  if (match) return {size: match[1] as CardCorpusSize, hash: match[2]};
+}
+
+export function cardCorpusImageUrls(hash: string, size: CardCorpusSize) {
+  const path = '/s1/' + size + '/' + hash + '.avif';
+  return [cardCorpusRelay + path, cardCorpusImages + path];
+}
 
 export function catalogMirrorUrls(source: string) {
   if (!source.startsWith('https://assets.tcgdex.net/')) return [];

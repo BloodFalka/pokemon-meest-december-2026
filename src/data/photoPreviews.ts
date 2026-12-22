@@ -1,6 +1,6 @@
 import { publicAsset } from './format';
 import type { Photo } from './models';
-import { catalogMirrorUrls, collectionMediaPath, collectionMediaUrls, originalCatalogImage } from './service';
+import { cardCorpusImage, cardCorpusImageUrls, catalogMirrorUrls, collectionMediaPath, collectionMediaUrls, originalCatalogImage } from './service';
 
 export interface ImagePreview {
   src: string;
@@ -20,10 +20,10 @@ function sourcePreviews(source: string): ImagePreview[] {
     const medium = catalogMirrorUrls(tcgdex + '/medium.webp');
     return catalogMirrorUrls(small).flatMap((src, index) => [responsive(src, medium[index], 245), {src}]);
   }
-  const corpus = /^https:\/\/img\.cardcorpus\.com\/s1\/(?:240|480|960)\/([a-f\d]{32})\.avif$/i.exec(source)?.[1];
+  const corpus = cardCorpusImage(source);
   if (corpus) {
-    const small = `https://img.cardcorpus.com/s1/240/${corpus}.avif`;
-    return [responsive(small, `https://img.cardcorpus.com/s1/480/${corpus}.avif`, 240), {src: small}];
+    const medium = cardCorpusImageUrls(corpus.hash, '480');
+    return cardCorpusImageUrls(corpus.hash, '240').flatMap((src, index) => [responsive(src, medium[index], 240), {src}]);
   }
   const path = collectionMediaPath(source);
   if (path?.startsWith('photos/thumbs/')) return collectionMediaUrls(path).map(src => ({src}));

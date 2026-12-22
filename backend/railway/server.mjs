@@ -12,11 +12,36 @@ const filename = process.env.COLLECTOR_DB_PATH || join(process.env.RAILWAY_VOLUM
 const railwayDomain = process.env.RAILWAY_PUBLIC_DOMAIN;
 const origin = railwayDomain ? 'https://' + railwayDomain : 'http://localhost';
 const mediaOrigin = 'https://one-last-dep-media.poki-collector.workers.dev';
+const cardCorpusOrigin = 'https://img.cardcorpus.com';
+const cardCorpusImage = /^\/s1\/(?:240|480|960)\/[a-f\d]{32}\.avif$/i;
 let database;
 
 function currentDatabase() {
   if (!database && existsSync(filename)) database = openCollectorDatabase(filename);
   return database;
+}
+
+async function proxyCardCorpusImage(request, path) {
+  if (!cardCorpusImage.test(path)) return new Response(null, {status: 404});
+  const headers = new Headers();
+  for (const name of ['if-none-match', 'if-modified-since']) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  const upstream = await fetch(cardCorpusOrigin + path, {
+    method: request.method, headers, redirect: 'error',
+    signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
+  });
+  const responseHeaders = new Headers({'X-Content-Type-Options': 'nosniff'});
+  if (upstream.status === 304 || (upstream.ok && upstream.headers.get('content-type') === 'image/avif')) {
+    for (const name of ['cache-control', 'content-type', 'etag', 'last-modified']) {
+      const value = upstream.headers.get(name);
+      if (value) responseHeaders.set(name, value);
+    }
+    return new Response(upstream.body, {status: upstream.status, headers: responseHeaders});
+  }
+  await upstream.body?.cancel();
+  return new Response(null, {status: upstream.status === 404 ? 404 : 502});
 }
 
 async function respond(request) {
@@ -26,6 +51,9 @@ async function respond(request) {
     return Response.json({ready}, {status: ready ? 200 : 503, headers: {'Cache-Control': 'no-store'}});
   }
   if (pathname.startsWith('/media/') && ['GET', 'HEAD'].includes(request.method)) {
+    if (pathname.startsWith('/media/cardcorpus/')) {
+      return proxyCardCorpusImage(request, pathname.slice('/media/cardcorpus'.length));
+    }
     return fetch(mediaOrigin + pathname + search, {
       method: request.method, signal: request.signal, redirect: 'manual',
     });

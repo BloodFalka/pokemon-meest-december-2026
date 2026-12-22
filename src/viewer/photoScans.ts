@@ -1,6 +1,6 @@
 import { publicAsset } from '../data/format';
 import type { Photo } from '../data/models';
-import { collectionMediaPath, collectionMediaUrls } from '../data/service';
+import { cardCorpusImage, cardCorpusImageUrls, collectionMediaPath, collectionMediaUrls } from '../data/service';
 import type { PhotoGallery } from './models';
 import { galleryImages } from './models';
 import { isLandscapeScan } from './cardScan';
@@ -12,6 +12,8 @@ interface CardScan {
 
 export function fullScanUrls(photos: Photo[]) {
   return [...new Set(photos.flatMap(({url}) => {
+    const corpus = cardCorpusImage(url);
+    if (corpus) return cardCorpusImageUrls(corpus.hash, corpus.size);
     const path = collectionMediaPath(url);
     return path ? collectionMediaUrls(path) : [publicAsset(url)];
   }))];
