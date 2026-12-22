@@ -502,7 +502,7 @@ main button[data-photo-returned]:focus-visible { outline: none; }
 .price-history-grid { stroke: var(--photo-line); }
 .price-history-guide { stroke: color-mix(in srgb, var(--on-photo) 45%, transparent); stroke-dasharray: 3 4; }
 .price-history-line { stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.price-history-area { fill-opacity: .08; }
+.price-history-area { fill: currentColor; fill-opacity: .07; }
 [data-market="tcgplayer"] .price-history-line { stroke-dasharray: 5 3; }
 .price-history-dot { stroke: var(--price-series-color); stroke-linecap: round; }
 .price-history-range { grid-column: 2; width: 100%; margin: 0; min-height: 28px; accent-color: var(--photo-focus); }

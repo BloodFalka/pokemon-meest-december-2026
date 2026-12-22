@@ -16,7 +16,7 @@ import { wishKey } from '../wishlist/store';
 import { Heart } from '../wishlist/WishButton';
 import { CollectorNotice } from './CollectorControls';
 import { AvatarImage } from './AvatarImage';
-import { CollectionMonthlyChange, CollectionPriceHistory, useCollectionHistory } from './CollectionPriceHistory';
+import { CollectionPriceHistory, CollectionWeeklyChange, useCollectionHistory } from './CollectionPriceHistory';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfilePreferences } from './ProfilePreferences';
 import { accountReturn, scanReturn, setsHome } from './navigation';
@@ -176,6 +176,7 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
   const stats = [distinct, copies, new Set(owned.map(({card}) => card.lang + '/' + card.set)).size, favorites.length];
   const catalog = useSavedCatalog(entries);
   const {priced, total, pending} = useCollectionValue(owned, catalog, loading);
+  const coverage = copies ? 'Оцінено ' + priced + ' з ' + copies + ' копій' : 'У колекції поки немає карт';
   const timeline = useCollectionHistory(owned, loading);
 
   async function logout() {
@@ -209,7 +210,7 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
                 : priced || !copies ? total.map(value => <span key={value}>{value}</span>)
                 : <span className="profile-value-unavailable">{catalog.failed ? 'Оцінка недоступна' : 'Цін поки немає'}</span>}
             </span>
-            <span className="profile-value-change"><CollectionMonthlyChange timeline={timeline} /></span>
+            <span className="profile-value-change"><CollectionWeeklyChange timeline={timeline} /></span>
           </dd>
         </div>
       </dl>
@@ -217,11 +218,16 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
     {error && <p className="account-error" role="alert">{error}</p>}
     <details className="profile-settings">
       <summary>
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4 7h16M4 17h16M9 4v6m6 4v6" />
-        </svg>
-        Налаштування
+        <span className="profile-link-icon">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 7h16M4 17h16M9 4v6m6 4v6" />
+          </svg>
+        </span>
+        <span className="profile-settings-label">
+          <strong>Налаштування</strong>
+          <span>Валюта й оформлення</span>
+        </span>
         <svg className="profile-settings-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none"
           stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="m4 6 4 4 4-4" />
@@ -230,7 +236,7 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
       <ProfilePreferences loadingAccount={loading} />
     </details>
     <ProfileLinks returnPath={returnPath} />
-    <div className="profile-tabs" role="tablist" aria-label="Огляд колекції" onKeyDown={event => {
+    <div className="profile-tabs" data-view={view} role="tablist" aria-label="Огляд колекції" onKeyDown={event => {
       const index = profileTabs.findIndex(tab => tab.id === view);
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? profileTabs.length - 1
         : event.key === 'ArrowRight' ? (index + 1) % profileTabs.length
@@ -259,9 +265,15 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
         aria-labelledby={'profile-tab-' + id} hidden={view !== id} aria-busy={loading || undefined}>
         {view === id && (id === 'value' ? <>
           <div className="collection-value-coverage" aria-busy={pending}>
-            <progress value={priced} max={Math.max(1, copies)} aria-label="Покриття ринкової оцінки" aria-hidden={pending || !copies} />
-            {pending ? <span><Placeholder className="collection-coverage-placeholder" /></span>
-              : <span>{copies ? 'Оцінено ' + priced + ' з ' + copies + ' копій' : 'У колекції поки немає карт'}</span>}
+            <div className="collection-coverage-summary">
+              <span>{pending ? <Placeholder className="collection-coverage-placeholder" /> : coverage}</span>
+              {(pending || copies > 0) && <strong className="collection-coverage-percent" aria-hidden="true">
+                {pending ? <Placeholder /> : Math.floor(priced / copies * 100) + '%'}
+              </strong>}
+            </div>
+            {pending ? <span className="collection-coverage-meter avatar-skeleton" aria-hidden="true" />
+              : <progress className="collection-coverage-meter" value={priced} max={Math.max(1, copies)}
+                aria-label="Покриття ринкової оцінки" aria-valuetext={coverage} aria-hidden={!copies} />}
             {!pending && catalog.failed && <button type="button" onClick={catalog.retry}>Повторити завантаження цін</button>}
           </div>
           <CollectionPriceHistory timeline={timeline} copies={copies} />

@@ -46,22 +46,21 @@ function collectionPoints(rows: CollectionHistory['points'], currency: Currency,
   return {points, from, canChart};
 }
 
-export function CollectionMonthlyChange({timeline}: {timeline: ReturnType<typeof useCollectionHistory>}) {
+export function CollectionWeeklyChange({timeline}: {timeline: ReturnType<typeof useCollectionHistory>}) {
   const {currency, convertPrice} = usePrices();
   if (timeline.pending) return <Placeholder className="profile-change-placeholder" />;
   const rows = timeline.history?.points ?? [];
   const last = rows.at(-1);
-  const cutoff = last && historyStart(1, last[0]);
-  const baseline = cutoff === undefined ? undefined : rows.filter(([day]) => day <= cutoff).at(-1);
+  const baseline = last && rows.find(([day]) => day === last[0] - 7);
   if (baseline && last && baseline[3] === last[3]) {
     const {points, canChart} = collectionPoints([baseline, last], currency, convertPrice);
     if (canChart && points[0][1] > 0) {
       return <span title={dayLabel(baseline[0]) + ' — ' + dayLabel(last[0])}>
-        <PriceChange ratio={(points[1][1] - points[0][1]) / points[0][1]} label="за місяць" />
+        <PriceChange ratio={(points[1][1] - points[0][1]) / points[0][1]} label="за тиждень" />
       </span>;
     }
   }
-  return <span>Місячних даних бракує</span>;
+  return <span>Даних за тиждень бракує</span>;
 }
 
 export function CollectionPriceHistory({timeline, copies}: {timeline: ReturnType<typeof useCollectionHistory>; copies: number}) {

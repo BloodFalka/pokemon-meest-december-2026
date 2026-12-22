@@ -99,7 +99,7 @@ export function PriceChart({series, label, format, coverage, fitRange = false}: 
                 {trendStops(points, start, end).map(({offset, trend}, index) =>
                   <stop key={index} offset={offset} data-trend={trend} />)}
               </linearGradient></defs>
-              <polygon className="price-history-area" fill={'url(#' + gradient + ')'}
+              <polygon className="price-history-area"
                 points={x(points[0][0]) + ',116 ' + line + ' ' + x(points[points.length - 1][0]) + ',116'} />
               <polyline className="price-history-line" points={line} stroke={'url(#' + gradient + ')'} />
             </>}
