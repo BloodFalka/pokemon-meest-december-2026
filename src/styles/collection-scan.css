@@ -223,7 +223,6 @@
   padding: 3px;
   overflow-x: auto;
   scroll-snap-type: x proximity;
-  scrollbar-width: thin;
 }
 .scan-photo-tab {
   flex: none;

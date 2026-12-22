@@ -1,5 +1,7 @@
 import { route } from '../app/navigation';
 import { Placeholder } from '../app/Placeholder';
+import { usePrices } from '../app/currency';
+import type { MarketPrice } from '../data/cardVariants';
 import { firstPhotoThumbnail, photoPreviews } from '../data/photoPreviews';
 import { catalogMirrorUrls } from '../data/service';
 import { useImagePreview } from '../viewer/useImagePreview';
@@ -51,11 +53,22 @@ export function SetTile({set, owned, chinese, hash}: {set: CatalogSet; owned: nu
   );
 }
 
-export function SetProgress({entries, hasCard, pending}: {
+export function SetProgress({entries, hasCard, pending, estimate}: {
   entries: ChecklistEntry[]; hasCard: (entry: ChecklistEntry) => boolean; pending: boolean;
+  estimate?: ReadonlyMap<string, MarketPrice>;
 }) {
+  const {currency, convertPrice, formatPrice} = usePrices();
   const checklist = entries.filter(({unlisted}) => !unlisted);
   const owned = checklist.filter(hasCard).length;
+  const missing = checklist.length - owned;
+  const amounts = new Map<MarketPrice['currency'], number>();
+  for (const {amount, currency: from} of estimate?.values() ?? []) {
+    amounts.set(from, (amounts.get(from) ?? 0) + amount);
+  }
+  const parts = [...amounts].map(([from, amount]) => ({from, amount, converted: convertPrice(amount, from)}));
+  const sum = parts.every(part => part.converted !== undefined)
+    ? formatPrice(parts.reduce((total, part) => total + (part.converted ?? 0), 0), {from: currency})
+    : parts.map(({from, amount}) => formatPrice(amount, {from})).join(' + ');
   return (
     <div id="sets-progress" className="sets-progress" aria-busy={pending}>
       {checklist.length ? <>
@@ -63,6 +76,13 @@ export function SetProgress({entries, hasCard, pending}: {
           <span className="sets-inline-count">{pending ? <Placeholder /> : owned}</span> / {checklist.length}
         </strong></div>
         <progress value={owned} max={checklist.length} aria-label="Прогрес колекції" aria-hidden={pending} />
+        {estimate && <div className="sets-completion-cost">
+          <span>{pending ? <>Бракує <Placeholder /></> : missing ? <>Бракує <strong>{missing}</strong></> : 'Сет зібрано'}</span>
+          {pending ? <Placeholder className="sets-estimate-placeholder" /> : missing > 0 &&
+            <strong>{estimate.size ? '≈ ' + sum : 'Цін поки немає'}</strong>}
+          {!pending && missing > 0 && estimate.size > 0 && estimate.size < missing &&
+            <small>Є ціни для {estimate.size} з {missing} карт</small>}
+        </div>}
       </> : <div className="sets-progress-label"><strong>Зібрано {pending ? <Placeholder /> : entries.filter(hasCard).length}</strong></div>}
     </div>
   );

@@ -177,7 +177,7 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
   const catalog = useSavedCatalog(entries);
   const {priced, total, pending} = useCollectionValue(owned, catalog, loading);
   const coverage = copies ? 'Оцінено ' + priced + ' з ' + copies + ' копій' : 'У колекції поки немає карт';
-  const timeline = useCollectionHistory(owned, loading);
+  const timeline = useCollectionHistory(owned, user?.id);
 
   async function logout() {
     setLeaving(true);

@@ -258,7 +258,15 @@ export async function saveAccountCurrency(currency: Currency, initialize = false
 }
 
 export interface CollectionHistory {
-  points: [day: number, usd: number, eur: number, copies: number][];
+  points: [day: number, usd: number, eur: number, pricedCopies: number, copies?: number][];
+  trackedFrom?: number | null;
+  events?: {day: number; added: number; removed: number}[];
+  effects?: {
+    day: number;
+    inventory: [usd: number, eur: number];
+    market: [usd: number, eur: number];
+    newQuotes: [usd: number, eur: number];
+  }[];
 }
 
 export const loadCollectionHistory = (signal: AbortSignal) =>

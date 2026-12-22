@@ -6,12 +6,15 @@ import koreanFlag from 'flag-icons/flags/4x3/kr.svg?url';
 import { CollectorNotice } from '../account/CollectorControls';
 import { accountLink } from '../account/navigation';
 import { useAccount } from '../account/store';
+import { usePrices } from '../app/currency';
 import { BottomNav } from '../app/BottomNav';
 import { Header, Footer, ExternalLink, siteName } from '../app/Shell';
 import { Placeholder } from '../app/Placeholder';
 import { route, useLocationHash } from '../app/navigation';
 import { useInfiniteWindow } from '../app/useInfiniteWindow';
 import { cardPhotos } from '../data/card-photos';
+import { preferredMarketPrice, selectedCardVariant } from '../data/cardVariants';
+import type { MarketPrice } from '../data/cardVariants';
 import { cardBackStyle, cardBackUrl } from '../viewer/cardBack';
 import { CardThumbnail } from '../viewer/CardThumbnail';
 import { Wishlist } from '../wishlist/Wishlist';
@@ -30,13 +33,14 @@ const languages: [Language, string, string][] = [
   ['zh', 'Китайські', chineseFlag], ['ko', 'Корейські', koreanFlag],
 ];
 const indexSort: [SetSort, string][] = [['new', 'Спочатку нові'], ['old', 'Спочатку давні'], ['name', 'За назвою'], ['owned', 'Найбільше зібрано']];
-const detailSort: [SetSort, string][] = [['number', 'За номером'], ['name', 'За назвою']];
+const detailSort: [SetSort, string][] = [['number', 'За номером'], ['name', 'За назвою'], ['price', 'За ціною ↑']];
 
 export function SetsPage() {
   const [{language, setId, languageGroup}] = useState(() => readSetRoute(location.search));
   const [params] = useState(() => new URLSearchParams(location.search));
   const hash = useLocationHash();
   const account = useAccount();
+  const {convertPrice} = usePrices();
   const layout = useCardLayout();
   const signedIn = account.status === 'ready';
   const loadingAccount = account.status === 'loading';
@@ -102,10 +106,30 @@ export function SetsPage() {
   }, [account.cards]);
   const ownedHere = detail && ownedBySet.get(wishKey(detail.lang, detail.id, ''));
   const hasCard = (entry: ChecklistEntry) => ownedHere?.has(entry.card.id) ?? false;
-  const filters = {scope: signedIn ? scope : 'all' as const, query, sort, rarities};
+  const effectiveScope = signedIn ? scope : 'all';
+  const effectiveSort = sort === 'price' && effectiveScope !== 'missing' ? 'number' : sort;
+  const filters = {scope: effectiveScope, query, sort: effectiveSort, rarities};
+  const missingPrices = new Map<string, MarketPrice>();
+  if (detail && signedIn && !detail.incomplete) {
+    for (const entry of entries) {
+      if (entry.unlisted || hasCard(entry)) continue;
+      const {card} = entry;
+      const selected = selectedVariants[wishKey(detail.lang, detail.id, card.id)];
+      const price = preferredMarketPrice(selectedCardVariant(card, selected), detail.lang);
+      if (price) missingPrices.set(card.id, price);
+    }
+  }
+  const sortPrices = new Map<string, number>();
+  if (effectiveSort === 'price') {
+    const singleCurrency = new Set([...missingPrices.values()].map(price => price.currency)).size === 1;
+    for (const [id, price] of missingPrices) {
+      const amount = singleCurrency ? price.amount : convertPrice(price.amount, price.currency);
+      if (amount !== undefined) sortPrices.set(id, amount);
+    }
+  }
   const indexed = data?.kind === 'index' ? filterSetIndex(data.sets, {...filters,
     owned: set => ownedBySet.get(wishKey(set.lang, set.id, ''))?.size ?? 0}) : null;
-  const checklist = detail ? filterChecklist(entries, detail, {...filters, owned: hasCard}) : null;
+  const checklist = detail ? filterChecklist(entries, detail, {...filters, owned: hasCard, prices: sortPrices}) : null;
   const checked = checklist?.items ?? [];
   const total = indexed?.items.length ?? checked.length;
   const {limit, hasMore, loadMore, marker} = useInfiniteWindow(JSON.stringify([filters.scope, query, sort, attempt, rarities && [...rarities].sort()]), total, pageSize, !!data && !data.notice);
@@ -152,7 +176,8 @@ export function SetsPage() {
                 {!indexed || loadingAccount ? <Placeholder /> : indexed.inCollection}
               </span>
             </p>}
-            {detail && (signedIn || loadingAccount) && <SetProgress entries={entries} hasCard={hasCard} pending={loadingAccount} />}
+            {detail && (signedIn || loadingAccount) && <SetProgress entries={entries} hasCard={hasCard}
+              pending={loadingAccount} estimate={detail.incomplete ? undefined : missingPrices} />}
             {account.status === 'guest' && <a className="sets-collector-link" href={accountLink()}>Увійти, щоб збирати карти</a>}
           </div>
           <div id="sets-hero-art" className={'sets-hero-art' + (!setId ? ' sets-hero-stack' : '')} aria-hidden="true">
@@ -183,8 +208,9 @@ export function SetsPage() {
             </label>
             <label className="sets-select">
               <span className="visually-hidden">Сортування</span>
-              <select id="sets-sort" value={sort} onChange={event => setSort(event.currentTarget.value as SetSort)}>
-                {(setId ? detailSort : indexSort.filter(([key]) => signedIn || key !== 'owned')).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              <select id="sets-sort" value={effectiveSort} onChange={event => setSort(event.currentTarget.value as SetSort)}>
+                {(setId ? detailSort.filter(([key]) => key !== 'price' || effectiveScope === 'missing')
+                  : indexSort.filter(([key]) => signedIn || key !== 'owned')).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select>
             </label>
             {!!rarityOptions.length && <RarityFilter options={rarityOptions} selected={rarities} onChange={setRarities} />}

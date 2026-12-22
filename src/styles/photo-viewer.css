@@ -13,6 +13,7 @@ html.modal-open body {
 dialog { overscroll-behavior: contain; }
 
 #photo-dialog {
+  --scrollbar-thumb: color-mix(in srgb, var(--photo-focus) 70%, var(--photo-panel));
   position: fixed;
   inset: 0;
   width: auto;

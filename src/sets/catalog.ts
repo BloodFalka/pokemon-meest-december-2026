@@ -140,7 +140,9 @@ export function mergeRelease(set: SetDetail): SetDetail {
   return {...set, cards: [...cards, ...alternate.values()]};
 }
 
-export function filterChecklist(entries: ChecklistEntry[], set: CatalogSet, options: SetFilters & {owned: (entry: ChecklistEntry) => boolean}) {
+export function filterChecklist(entries: ChecklistEntry[], set: CatalogSet, options: SetFilters & {
+  owned: (entry: ChecklistEntry) => boolean; prices?: ReadonlyMap<string, number>;
+}) {
   const query = tokens(options.query);
   const counts = {all: 0, owned: 0, missing: 0};
   const items = entries.filter(entry => {
@@ -155,8 +157,15 @@ export function filterChecklist(entries: ChecklistEntry[], set: CatalogSet, opti
     if (owned) counts.owned++;
     if (missing) counts.missing++;
     return options.scope === 'all' || (options.scope === 'owned' ? owned : missing);
-  }).sort((a, b) => options.sort === 'name' ? collator.compare(cardName(a), cardName(b))
-    : collator.compare(a.card.localId ?? '', b.card.localId ?? ''));
+  }).sort((a, b) => {
+    if (options.sort === 'name') return collator.compare(cardName(a), cardName(b));
+    if (options.sort === 'price') {
+      const first = options.prices?.get(a.card.id) ?? Infinity;
+      const second = options.prices?.get(b.card.id) ?? Infinity;
+      if (first !== second) return first - second;
+    }
+    return collator.compare(a.card.localId ?? '', b.card.localId ?? '');
+  });
   return {items, counts};
 }
 

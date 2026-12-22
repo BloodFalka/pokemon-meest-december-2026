@@ -128,6 +128,20 @@
 .sets-progress progress::-webkit-progress-bar { background: var(--line); }
 .sets-progress progress::-webkit-progress-value { background: var(--indigo); }
 .sets-progress progress::-moz-progress-bar { background: var(--indigo); }
+.sets-completion-cost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin-top: 6px;
+  color: var(--quiet);
+  font-size: .83rem;
+  font-variant-numeric: tabular-nums;
+}
+.sets-completion-cost strong { color: var(--ink); }
+.sets-completion-cost > strong { margin-inline-start: auto; }
+.sets-completion-cost small { flex-basis: 100%; font-size: .75rem; }
+.sets-completion-cost .sets-estimate-placeholder { width: 9ch; margin-inline-start: auto; }
 .sets-tools { margin-top: 22px; }
 .sets-tools-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .sets-tools-heading .wishlist-launch { margin-inline-start: auto; }

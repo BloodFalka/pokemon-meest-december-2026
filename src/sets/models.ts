@@ -71,7 +71,7 @@ export interface ChecklistEntry {
 }
 
 export type SetScope = 'all' | 'owned' | 'missing';
-export type SetSort = 'new' | 'old' | 'name' | 'owned' | 'number';
+export type SetSort = 'new' | 'old' | 'name' | 'owned' | 'number' | 'price';
 
 export type SetResults =
   | { kind: 'index'; sets: CatalogSet[]; notice: string }

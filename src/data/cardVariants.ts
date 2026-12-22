@@ -37,7 +37,7 @@ export interface VariantImages {
   defaultVariant?: string;
 }
 
-export function selectedCardVariant(card: VariantImages, selected?: string) {
+export function selectedCardVariant(card: Pick<VariantImages, 'variants' | 'defaultVariant'>, selected?: string) {
   return card.variants?.find(variant => variant.id === selected)
     ?? card.variants?.find(variant => variant.id === card.defaultVariant) ?? card.variants?.[0];
 }

@@ -36,9 +36,9 @@ export function PricePeriods<Period extends string | number>({period, options, o
   </div>;
 }
 
-export function PriceChart({series, label, format, coverage, fitRange = false}: {
+export function PriceChart({series, label, format, coverage, events, fitRange = false}: {
   series: ChartSeries[]; label: string; format: (amount: number) => string;
-  coverage?: ReadonlyMap<number, string>; fitRange?: boolean;
+  coverage?: ReadonlyMap<number, string>; events?: ReadonlyMap<number, string>; fitRange?: boolean;
 }) {
   const [active, setActive] = useState<number>();
   const chartId = useId();
@@ -53,6 +53,7 @@ export function PriceChart({series, label, format, coverage, fitRange = false}: 
     return point ? [{id: item.id, label: item.label, amount: point[1]}] : [];
   });
   const details = coverage?.get(selectedDay);
+  const selectedEvent = events?.get(selectedDay);
   const max = points.reduce((highest, [, value]) => Math.max(highest, value), 0);
   const min = points.reduce((lowest, [, value]) => Math.min(lowest, value), max);
   const pad = Math.max((max - min) / 6, max * .01, .02);
@@ -81,6 +82,7 @@ export function PriceChart({series, label, format, coverage, fitRange = false}: 
         <span className="visually-hidden">{label} </span>{format(amount)}
       </strong>)}
       {details && <span className="price-history-coverage">{details}</span>}
+      {events?.size ? <span className="price-history-event-detail" aria-hidden={!selectedEvent}>{selectedEvent}</span> : null}
     </figcaption>
     <div className="price-history-graph">
       <div className="price-history-axis" aria-hidden="true">
@@ -108,10 +110,12 @@ export function PriceChart({series, label, format, coverage, fitRange = false}: 
         })}
         {selected.map(({id, amount}) => <path data-market={id} className="price-history-dot" key={id}
           d={dot(selectedDay, amount)} strokeWidth="8" />)}
+        {[...events?.keys() ?? []].map(day => <line className="price-history-event" key={day}
+          data-selected={day === selectedDay || undefined} x1={x(day)} x2={x(day)} y1="8" y2="17" />)}
       </svg>
       {allDays.length > 1 && <input className="price-history-range" type="range" min={start} max={end}
         value={selectedDay} aria-label="Дата на графіку"
-        aria-valuetext={[dayLabel(selectedDay), ...selected.map(({label, amount}) => label + ' ' + format(amount)), details].filter(Boolean).join(' · ')}
+        aria-valuetext={[dayLabel(selectedDay), ...selected.map(({label, amount}) => label + ' ' + format(amount)), details, selectedEvent].filter(Boolean).join(' · ')}
         onChange={event => selectNearest(event.currentTarget.valueAsNumber)} onKeyDown={event => {
           const forward = event.key === 'ArrowRight' || event.key === 'ArrowUp';
           if (!forward && event.key !== 'ArrowLeft' && event.key !== 'ArrowDown') return;
@@ -125,6 +129,7 @@ export function PriceChart({series, label, format, coverage, fitRange = false}: 
         <span data-trend="up"><span aria-hidden="true">↑ </span>Зростання</span>
         <span data-trend="down"><span aria-hidden="true">↓ </span>Спад</span>
       </span>}
+      {events?.size ? <span className="price-history-event-key">Зміна складу</span> : null}
     </div>
   </figure>;
 }

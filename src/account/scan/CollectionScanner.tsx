@@ -64,7 +64,7 @@ function selection({card, set}: CardHit, variantId?: string): ScanSelection {
 function scanVariant(hit: ScanCandidate) {
   const preferred = hit.matchingVariantIds?.find(id => id === hit.suggestedVariantId)
     ?? hit.matchingVariantIds?.[0] ?? hit.suggestedVariantId;
-  return selectedCardVariant({photos: [], ...hit.card}, preferred);
+  return selectedCardVariant(hit.card, preferred);
 }
 
 function entryMatch(entry: Entry) {
