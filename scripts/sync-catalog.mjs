@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { setTimeout as pause } from 'node:timers/promises';
-import { applyCardCorpusPrices, cardCorpusCatalog, cardCorpusMarketProducts, cardCorpusPrices } from './cardcorpus.mjs';
+import { applyCardCorpusPrices, cardCorpusCatalog, cardCorpusLegacyIds, cardCorpusMarketProducts, cardCorpusPrices } from './cardcorpus.mjs';
 import { extraReferenceSetIds, normalReferenceName, referenceAliases, referenceCardKey, referenceSubsets } from './catalog-reference.mjs';
-import { recoverReferenceCards, vintageReference } from './catalog-card-matching.mjs';
+import { appendReferenceCards, cardCorpusKey, legacyCardOwners, recoverReferenceCards, vintageReference } from './catalog-card-matching.mjs';
 import { catalogChecklistStats, matchingSourceSummary } from './catalog-repairs.mjs';
 import { omittedCatalogSet, retiredCatalogSetIds } from '../src/data/catalog-set-aliases.ts';
 import { setReleases } from '../src/data/set-releases.ts';
@@ -176,11 +176,9 @@ function catalogSources(language, previous, corpus) {
   return index;
 }
 
-function enrichReference(set, reference, language, append) {
+function enrichReference(set, reference, language, legacy, owners) {
   if (!reference?.cards?.length || !Array.isArray(set?.cards)) return set;
-  if (set.cards.length === 0) return {...set, cards: reference.cards};
-  const sourceKey = card => card.cardCorpus && card.cardCorpus.set + '/' + card.cardCorpus.card;
-  const bySource = new Map(reference.cards.map(card => [sourceKey(card), card]));
+  const bySource = new Map(reference.cards.map(card => [cardCorpusKey(card.cardCorpus), card]));
   const byNumberAndName = new Map();
   const ambiguous = new Set();
   const keys = (card, reference) => {
@@ -194,7 +192,7 @@ function enrichReference(set, reference, language, append) {
     }
   }
   const exactMatches = new Map(set.cards.flatMap(card => {
-    const match = bySource.get(sourceKey(card));
+    const match = bySource.get(cardCorpusKey(card.cardCorpus ?? legacy[card.id]));
     return match ? [[card, match]] : [];
   }));
   const linked = new Set(exactMatches.values());
@@ -231,14 +229,7 @@ function enrichReference(set, reference, language, append) {
       cardCorpus: match.cardCorpus, defaultVariant: match.defaultVariant ?? card.defaultVariant,
       variants: [...variants, ...savedVariants.values()]};
   });
-  const matched = new Set(cards.map(sourceKey));
-  // Append upstream entries once every saved printing is accounted for.
-  const complete = append && !matched.has(undefined) && matched.size === cards.length
-    && cards.every(card => card.cardCorpus.set === reference.sourceId);
-  const ids = new Set(cards.map(card => card.id));
-  const extra = complete ? reference.cards.filter(card => card.cardCorpus.set === reference.sourceId
-    && !matched.has(sourceKey(card)) && !ids.has(card.id)) : [];
-  return {...set, cards: [...cards, ...extra]};
+  return {...set, cards: referenceSubsets[language]?.has(set.id) ? cards : appendReferenceCards(set, cards, reference, language, owners)};
 }
 
 async function reindexCards() {
@@ -277,7 +268,7 @@ async function exchangeRates() {
 
 async function metadata() {
   await reindexCards();
-  const addMarketProducts = await cardCorpusMarketProducts(json);
+  const [addMarketProducts, legacyIds] = await Promise.all([cardCorpusMarketProducts(json), cardCorpusLegacyIds(json)]);
   const measure = () => write('/catalog/import', {language: 'ja', sets: []});
   const before = await measure();
   if (Number.isSafeInteger(before.databaseBytes)) console.log('D1 before catalog import: ' + before.databaseBytes + ' bytes');
@@ -289,6 +280,8 @@ async function metadata() {
     ]);
     const index = catalogSources(language, previous ?? [], corpus);
     const old = new Map((previous ?? []).map(set => [set.id, set]));
+    const legacy = legacyIds[language];
+    const owners = legacyCardOwners((previous ?? []).filter(set => !omittedCatalogSet(language, set.id)), legacy);
     const newest = [...index].sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '')).slice(0, 8);
     const recent = new Set(newest.map(({id}) => id));
     const full = !previous || ['push', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME) || new Date().getUTCDay() === 0;
@@ -300,6 +293,7 @@ async function metadata() {
     const priceSources = set => [set.sourceId, ...(extraIds[set.id] ?? []).map(id => corpusById.get(id)?.sourceId)];
     const prices = await cardCorpusPrices(json, index.flatMap(priceSources));
     let written = 0;
+    let cardsAdded = 0;
     let priceWrites = 0;
     const withoutChecklist = [];
     let withReferenceArt = 0;
@@ -332,9 +326,13 @@ async function metadata() {
         if (primary?.cards?.length === 0) throw new Error('Empty CardCorpus checklist for ' + language + '/' + id);
         if (old.get(id)?.hasChecklist && !saved?.cards?.length) throw new Error('Saved checklist unavailable for ' + language + '/' + id);
         const corpusOwned = saved?.corpusOwned ?? !saved;
-        const append = !release && (corpusOwned || language === 'ja' && id === 'PCG3');
-        let detail = saved && reference ? enrichReference(saved, reference, language, append) : saved ?? reference;
+        let detail = saved ?? reference;
         if (release && (!saved || saved.cards.length < release.cards.length)) detail = mergeSupplement(detail, release);
+        if (saved && reference) {
+          const previousCount = detail.cards.length;
+          detail = enrichReference(detail, reference, language, legacy, owners);
+          cardsAdded += detail.cards.length - previousCount;
+        }
         if (detail && primary) detail = {...detail, corpusOwned, name: summary.name, englishName: summary.englishName,
           releaseDate: summary.releaseDate, sourceId: summary.sourceId, cardCount: {...detail.cardCount, ...summary.cardCount}};
         withReferenceArt += detail?.cards?.filter(card => card.photo?.startsWith('https://img.cardcorpus.com/')).length ?? 0;
@@ -366,7 +364,8 @@ async function metadata() {
     await archiveRetiredSets(language);
     totalPriceWrites += priceWrites;
     console.log(language + ': ' + index.length + ' sets, ' + written + ' checklists updated, ' + withoutChecklist.length + ' unavailable, '
-      + withReferenceArt + ' cards with CardCorpus scans, ' + withRarity + ' with rarity data, ' + priceWrites + ' historical prices inserted or corrected');
+      + cardsAdded + ' CardCorpus cards added to existing checklists, ' + withReferenceArt + ' cards with CardCorpus scans, '
+      + withRarity + ' with rarity data, ' + priceWrites + ' historical prices inserted or corrected');
     if (withoutChecklist.length) console.log(language + ' unavailable checklists: ' + withoutChecklist.join(', '));
   }
   const after = await measure();
