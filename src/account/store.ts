@@ -50,6 +50,7 @@ let state: AccountState = {status: token ? 'loading' : 'guest', cards: emptyCard
 let revision = 0;
 let requestId = 0;
 let initializedCurrencyFor: string | null = null;
+let activeRefresh: {token: string; revision: number; promise: Promise<void>} | undefined;
 
 function setState(next: AccountState) {
   state = next;
@@ -110,6 +111,7 @@ async function request<T>(path: string, payload?: unknown, sessionToken?: string
 
 function clearSession() {
   token = null;
+  activeRefresh = undefined;
   initializedCurrencyFor = null;
   try { localStorage.removeItem(storageKey); } catch { /* The current page still signs out. */ }
   setState({status: 'guest', cards: emptyCards, busy: emptyBusy});
@@ -119,7 +121,18 @@ export async function refreshAccount() {
   if (!token || state.busy.size || state.currencySaving) return;
   const savedToken = token;
   const version = revision;
-  const current = ++requestId;
+  if (activeRefresh?.token === savedToken && activeRefresh.revision === version) return activeRefresh.promise;
+
+  const promise = loadAccount(savedToken, version, ++requestId);
+  activeRefresh = {token: savedToken, revision: version, promise};
+  try {
+    await promise;
+  } finally {
+    if (activeRefresh?.promise === promise) activeRefresh = undefined;
+  }
+}
+
+async function loadAccount(savedToken: string, version: number, current: number) {
   if (state.status === 'error') setState({...state, status: 'loading', error: undefined});
   try {
     const session = await request<Session>('/session', undefined, savedToken);
@@ -138,27 +151,29 @@ export async function refreshAccount() {
   }
 }
 
+function restoreAccountToken() {
+  const next = readToken();
+  if (next === token) return false;
+  token = next;
+  activeRefresh = undefined;
+  setState({status: token ? 'loading' : 'guest', cards: emptyCards, busy: emptyBusy});
+  return true;
+}
+
 export function startAccount() {
   void refreshAccount();
   window.addEventListener('storage', event => {
     if (event.key !== storageKey && event.key !== null) return;
-    const next = readToken();
-    if (next === token) return;
-    token = next;
-    setState({status: token ? 'loading' : 'guest', cards: emptyCards, busy: emptyBusy});
-    void refreshAccount();
+    if (restoreAccountToken()) void refreshAccount();
   });
   window.addEventListener('pageshow', event => {
     if (event.persisted) {
-      const next = readToken();
-      if (next !== token) {
-        token = next;
-        setState({status: token ? 'loading' : 'guest', cards: emptyCards, busy: emptyBusy});
-      }
+      restoreAccountToken();
       void refreshAccount();
     }
   });
   window.addEventListener('focus', () => { void refreshAccount(); });
+  window.addEventListener('online', () => { void refreshAccount(); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void refreshAccount();
   });
