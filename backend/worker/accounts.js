@@ -1,6 +1,7 @@
 const accountEncoder = new TextEncoder();
 const accountSessionLifetime = 30 * 86_400_000;
 const accountRateWindow = 15 * 60_000;
+const accountCurrencies = ['USD', 'JPY', 'EUR', 'UAH'];
 // Keep this order fixed so accounts with no choice retain their assigned Pokémon.
 const accountAvatars = [
   'pikachu', 'eevee', 'umbreon', 'gengar', 'charizard', 'mewtwo',
@@ -8,7 +9,8 @@ const accountAvatars = [
 ];
 const accountRoutes = new Map([
   ['/account/register', 'POST'], ['/account/login', 'POST'], ['/account/logout', 'POST'],
-  ['/account/session', 'GET'], ['/account/avatar', 'POST'], ['/account/cards', 'GET'], ['/account/collection/history', 'GET'], ['/account/collection', 'POST'], ['/account/favorites', 'POST'],
+  ['/account/session', 'GET'], ['/account/avatar', 'POST'], ['/account/currency', 'POST'],
+  ['/account/cards', 'GET'], ['/account/collection/history', 'GET'], ['/account/collection', 'POST'], ['/account/favorites', 'POST'],
   ['/account/scan/detect', 'POST'], ['/account/scan/read', 'POST'], ['/account/scan/compare', 'POST'], ['/account/scan/collection', 'POST'],
 ]);
 
@@ -37,11 +39,11 @@ function accountEqual(left, right) {
   return difference === 0;
 }
 
-function accountProfile({id, email, nickname, avatar}) {
+function accountProfile({id, email, nickname, avatar, currency = null}) {
   // Account IDs are random UUIDs. A stable choice covers both existing and new accounts.
   let seed = 0;
   for (const char of id) seed = (31 * seed + char.charCodeAt(0)) >>> 0;
-  return {id, email, nickname, avatar: accountAvatars.includes(avatar) ? avatar : accountAvatars[seed % accountAvatars.length]};
+  return {id, email, nickname, currency, avatar: accountAvatars.includes(avatar) ? avatar : accountAvatars[seed % accountAvatars.length]};
 }
 
 async function accountAllowed(db, bucket, now, maximum) {
@@ -101,7 +103,7 @@ async function accountAuth(request, env, body, registering, reply) {
     user = created.results[0];
     if (!user) return reply(409, {error: 'email_in_use'});
   } else {
-    user = await db.prepare('SELECT id, nickname, email, avatar, password_salt, password_hash FROM collector_users WHERE email = ?').bind(email).first();
+    user = await db.prepare('SELECT id, nickname, email, avatar, currency, password_salt, password_hash FROM collector_users WHERE email = ?').bind(email).first();
     const hash = await accountPasswordHash(password, user?.password_salt ?? '0'.repeat(32), pepper);
     if (!accountEqual(hash, user?.password_hash ?? '0'.repeat(64)) || !user) return reply(401, {error: 'invalid_credentials'});
     await db.prepare('INSERT INTO collector_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
@@ -181,7 +183,7 @@ async function accountRequest(request, url, env) {
       return reply(200, {});
     }
     const user = await db.prepare(`
-      SELECT u.id, u.nickname, u.email, u.avatar FROM collector_sessions s
+      SELECT u.id, u.nickname, u.email, u.avatar, u.currency FROM collector_sessions s
       JOIN collector_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?
     `).bind(hash, Date.now()).first();
     if (!user) return reply(401, {error: 'unauthorized'});
@@ -191,6 +193,16 @@ async function accountRequest(request, url, env) {
       const updated = await db.prepare('UPDATE collector_users SET avatar = ? WHERE id = ? RETURNING avatar')
         .bind(body.avatar, user.id).first();
       return reply(200, {user: accountProfile({...user, avatar: updated.avatar})});
+    }
+    if (url.pathname === '/account/currency') {
+      const body = await readBody(request);
+      if (!accountCurrencies.includes(body?.currency)
+        || (body.initialize !== undefined && typeof body.initialize !== 'boolean')) return reply(400, {error: 'invalid_currency'});
+      const updated = await db.prepare(`
+        UPDATE collector_users SET currency = CASE WHEN ? THEN COALESCE(currency, ?) ELSE ? END
+        WHERE id = ? RETURNING currency
+      `).bind(body.initialize ? 1 : 0, body.currency, body.currency, user.id).first();
+      return reply(200, updated);
     }
     if (url.pathname === '/account/collection/history') return reply(200, await accountCollectionHistory(db, user.id));
     if (url.pathname === '/account/cards') return await searchCatalogCards(url, db, reply, user.id);

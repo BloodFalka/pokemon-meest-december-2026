@@ -64,6 +64,13 @@
       "when": 1797948723514,
       "tag": "0007_collector_avatars",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797951852255,
+      "tag": "0008_collector_currency",
+      "breakpoints": true
     }
   ]
 }
