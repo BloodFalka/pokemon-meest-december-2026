@@ -5,6 +5,15 @@ const headers = {'user-agent': 'PokiCollectorCatalogMirror/1.0 (+https://bloodfa
 const safeId = /^[\da-z][\da-z_+.-]{0,63}$/i;
 const marketCurrencies = {cardmarket: 'EUR', tcgplayer: 'USD'};
 
+export async function cardCorpusLegacyIds(load) {
+  const {cards} = await load(corpus + 'ids/tcgdex.json', {headers});
+  if (['ja', 'en', 'zh-cn', 'zh-tw', 'ko'].some(language => {
+    const edition = cards?.[language];
+    return !edition || typeof edition !== 'object' || Array.isArray(edition);
+  })) throw new Error('Invalid CardCorpus TCGdex IDs');
+  return cards;
+}
+
 function describeFinish(finish) {
   if (!finish) return 'Стандартна';
   const labels = {non_holo: 'Non-Holo', poke_ball: 'Poké Ball', master_ball: 'Master Ball'};

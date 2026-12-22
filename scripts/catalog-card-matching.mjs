@@ -29,6 +29,62 @@ function uniqueKeys(cards, keys) {
 
 const cardNames = card => [card.name, card.englishName].map(normalReferenceName);
 
+export function cardCorpusKey(reference) {
+  return reference && reference.set + '/' + (reference.card ?? reference.id);
+}
+
+export function legacyCardOwners(index, references) {
+  const setIds = new Set(index.filter(set => set.hasChecklist).map(set => set.id));
+  const owners = new Map();
+  for (const [id, reference] of Object.entries(references)) {
+    let end = id.lastIndexOf('-');
+    // Set codes and card numbers can both contain hyphens.
+    while (end > 0 && !setIds.has(id.slice(0, end))) end = id.lastIndexOf('-', end - 1);
+    if (end <= 0) continue;
+    const key = cardCorpusKey(reference);
+    const sets = owners.get(key) ?? new Set();
+    sets.add(id.slice(0, end));
+    owners.set(key, sets);
+  }
+  return owners;
+}
+
+// CardCorpus combines these numbered galleries with the main checklist.
+const separateGalleryNumbers = new Map([
+  ['sm115', /^SV\d+$/i], ['swsh4.5', /^SV\d+$/i],
+  ['swsh9', /^TG\d+$/i], ['swsh10', /^TG\d+$/i], ['swsh11', /^TG\d+$/i], ['swsh12', /^TG\d+$/i],
+  ['swsh12.5', /^GG\d+$/i],
+]);
+
+function additionNames(card) {
+  return [card.name, card.englishName].map(name => normalReferenceName(name?.replace(/[（(].*$/u, ''))).filter(Boolean);
+}
+
+export function appendReferenceCards(set, cards, reference, language, owners) {
+  const matched = new Set(cards.map(card => cardCorpusKey(card.cardCorpus)));
+  const ids = new Set(cards.map(card => card.id));
+  const unresolved = cards.filter(card => !card.cardCorpus);
+  const unresolvedNames = new Set(unresolved.flatMap(additionNames));
+  const unresolvedNumbers = new Set(unresolved.map(card => collectorNumber(card.localId)).filter(Boolean));
+  const galleryNumbers = language === 'en' ? separateGalleryNumbers.get(set.id) : undefined;
+  const additions = [];
+  for (const card of reference.cards) {
+    const key = cardCorpusKey(card.cardCorpus);
+    if (card.cardCorpus.set !== reference.sourceId || matched.has(key)
+      || galleryNumbers?.test(String(card.localId)) || [...(owners.get(key) ?? [])].some(id => id !== set.id)) continue;
+    // An unlinked legacy printing can still represent this CardCorpus card.
+    const number = collectorNumber(card.localId);
+    if (unresolved.length && (!number || unresolvedNumbers.has(number)
+      || additionNames(card).some(name => unresolvedNames.has(name)))) continue;
+    const id = ids.has(card.id) ? card.id + '-cardcorpus' : card.id;
+    if (ids.has(id)) continue;
+    matched.add(key);
+    ids.add(id);
+    additions.push(id === card.id ? card : {...card, id});
+  }
+  return [...cards, ...additions];
+}
+
 export function recoverReferenceCards(set, reference, language, exact) {
   const vintage = vintageReference(language, set.id);
   const verifiedVintage = Boolean(vintage && vintage.source === reference.sourceId);
