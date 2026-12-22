@@ -44,7 +44,7 @@
   white-space: nowrap;
 }
 .card-search-scan:hover { border-color: var(--indigo); background: var(--accent-soft); }
-.card-search-scan .scan-mark { --scan-mark-size: 30px; --scan-mark-ring: 3px; }
+.card-search-scan .scanner-emblem { --scanner-emblem-size: 30px; --scanner-emblem-ring: 3px; }
 
 .card-search-art { display: grid; place-items: center; padding-right: 16px; pointer-events: none; }
 .card-search-art img {

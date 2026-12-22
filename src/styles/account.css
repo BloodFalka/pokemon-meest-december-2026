@@ -1,5 +1,5 @@
 .account-page { min-height: 100vh; background: var(--catalog-background); }
-.account-main { padding-block: clamp(20px, 5vw, 58px) 50px; }
+.account-main { padding-block: clamp(15px, 2.2vw, 26px) 0; }
 .account-guest-layout { display: grid; gap: 16px; }
 .account-guest-layout > .profile-appearance { width: min(100%, 860px); justify-self: center; }
 .account-access {
@@ -123,10 +123,8 @@
 .account-form .account-primary { width: 100%; margin-top: 3px; }
 .account-primary:disabled { opacity: .7; cursor: wait; }
 .account-error { margin: 0; padding: 8px 10px; border-radius: 9px; color: var(--pending-ink); background: var(--pending); font-size: .87rem; }
-.account-guest, .account-back { display: inline-block; margin-top: 13px; color: var(--quiet); font-size: .87rem; font-weight: 700; }
-.account-back { margin: 0 0 12px; }
 .account-loading { padding: 28px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
-.profile { display: grid; gap: 16px; max-width: 860px; margin-inline: auto; }
+.profile { display: grid; gap: 16px; }
 .profile-hero, .profile-library, .profile-appearance { padding: clamp(15px, 3.6vw, 32px); border: 1px solid var(--line); border-radius: 21px; }
 .profile-hero {
   display: grid;

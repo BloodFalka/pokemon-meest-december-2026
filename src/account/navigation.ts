@@ -5,7 +5,8 @@ export const setsHome = () => route('sets', '');
 
 export function accountLink(view?: 'scan') {
   const base = import.meta.env.BASE_URL;
-  const returnPath = location.pathname + location.search + location.hash;
+  const returnPath = view === 'scan' && location.pathname === base + 'account.html'
+    ? accountReturn(location.hash) : location.pathname + location.search + location.hash;
   const query = view === 'scan' ? '?scan=1' : '';
   return base + 'account.html' + query + '#' + new URLSearchParams({return: returnPath});
 }

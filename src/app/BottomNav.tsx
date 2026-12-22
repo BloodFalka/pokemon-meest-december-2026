@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { accountLink } from '../account/navigation';
 import { useOpenScan } from '../account/scan/ScanDialog';
-import openAIBlossom from './openai-blossom.svg';
+import { ScannerEmblem } from './ScannerEmblem';
 import { route } from './navigation';
 import { useNavigationVisibility } from './useNavigationVisibility';
 
@@ -110,11 +110,11 @@ export function BottomNav({active, hash, language}: Props) {
               : id === 'sets' ? route('sets', hash, language ? {lang: language} : {})
               : route('cards', hash);
             return (
-              <a className="bottom-nav-link" key={id} href={href} aria-label={label} title={id === 'scan' ? label + ' · OpenAI' : label} data-view={id}
+              <a className="bottom-nav-link" key={id} href={href} aria-label={label} title={label} data-view={id}
                 aria-current={id === active ? 'page' : undefined} data-selected={id === selected}
                 tabIndex={hidden ? -1 : undefined} draggable={false} onClick={event => activate(event, id, href)}>
                 {id === 'scan'
-                  ? <span className="scan-mark"><img src={openAIBlossom} alt="" width="44" height="44" draggable={false} /></span>
+                  ? <ScannerEmblem />
                   : <span className="bottom-nav-icon">
                     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.65"
                       strokeLinecap="round" strokeLinejoin="round"><path d={path} /></svg>

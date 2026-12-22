@@ -85,11 +85,47 @@
 
 .pokemon-avatar-art {
   display: grid;
+  position: relative;
   place-items: center;
   min-width: 0;
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: inherit;
-  background: radial-gradient(circle at 40% 32%, color-mix(in srgb, var(--avatar-color), white 65%), var(--avatar-color));
+  background: radial-gradient(circle at 40% 32%, color-mix(in srgb, var(--avatar-color, var(--surface-raised)), white 65%), var(--avatar-color, var(--surface-raised)));
 }
-.pokemon-avatar-art img { display: block; width: 100%; height: 100%; padding: 4%; object-fit: contain; }
+.pokemon-avatar-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 4%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+.pokemon-avatar-art[data-avatar-state="ready"] img { opacity: 1; }
+.avatar-skeleton {
+  background: linear-gradient(108deg, var(--surface-raised) 32%,
+    color-mix(in srgb, var(--ink) 14%, var(--surface-raised)) 50%, var(--surface-raised) 68%);
+  background-size: 245% 100%;
+  animation: avatar-skeleton-sweep 1.5s ease-in-out infinite;
+}
+.pokemon-avatar-art > .avatar-skeleton {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  animation-play-state: paused;
+  transition: opacity 200ms ease-out;
+}
+.pokemon-avatar-art[data-avatar-state="loading"] > .avatar-skeleton { opacity: 1; animation-play-state: running; }
+.avatar-image-fallback { color: #292016; font-size: .85em; font-weight: 790; }
+
+@keyframes avatar-skeleton-sweep {
+  from { background-position: 100% center; }
+  to { background-position: 0 center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .avatar-skeleton { animation: none; background-position: center; }
+  .pokemon-avatar-art img, .pokemon-avatar-art > .avatar-skeleton { transition: none; }
+}

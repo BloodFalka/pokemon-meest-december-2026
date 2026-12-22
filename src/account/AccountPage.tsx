@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { BottomNav } from '../app/BottomNav';
 import { Header } from '../app/Shell';
 import { route, useLocationHash } from '../app/navigation';
 import { cardPhotos } from '../data/card-photos';
@@ -106,7 +107,6 @@ function AccessForm({returnPath, scan}: {returnPath: string; scan: boolean}) {
             {saving ? 'Зачекай…' : registering ? 'Зареєструватися' : 'Увійти'}
           </button>
         </form>
-        <a href={returnPath} className="account-guest">До каталогу</a>
       </div>
     </section>
   </div>;
@@ -222,20 +222,21 @@ function Profile({user, cards, returnPath}: {user: CollectorUser; cards: Readonl
 export function AccountPage() {
   const {status, user, cards} = useAccount();
   const returnPath = accountReturn(useLocationHash());
+  const {hash} = new URL(returnPath, location.origin);
   const scan = new URLSearchParams(location.search).get('scan') === '1';
   useEffect(() => {
     if (scan && status === 'ready') location.replace(scanReturn(returnPath));
   }, [scan, status, returnPath]);
   return <>
-    <Header account={false} />
+    <Header account={false} hash={hash} />
     <main className="shell account-main">
       {status === 'guest' ? <div className="account-guest-layout"><AccessForm returnPath={returnPath} scan={scan} /><ThemePicker /></div>
-        : status === 'ready' && user ? <><a className="account-back" href={returnPath}>До каталогу</a>
-          <Profile user={user} cards={cards} returnPath={returnPath} /></>
+        : status === 'ready' && user ? <Profile user={user} cards={cards} returnPath={returnPath} />
           : <section className="account-loading" aria-label="Акаунт">
             {status === 'loading' && <p role="status">Завантажую акаунт…</p>}
-            <CollectorNotice /><a href={returnPath}>До каталогу</a>
+            <CollectorNotice />
           </section>}
     </main>
+    <BottomNav hash={hash} />
   </>;
 }

@@ -7,7 +7,7 @@ import { useAccount } from '../account/store';
 import { BottomNav } from '../app/BottomNav';
 import { Header } from '../app/Shell';
 import { useLocationHash } from '../app/navigation';
-import openAIBlossom from '../app/openai-blossom.svg';
+import { ScannerEmblem } from '../app/ScannerEmblem';
 import { useLoadMoreOnScroll } from '../app/useInfiniteWindow';
 import { cardPhotos } from '../data/card-photos';
 import { publicAsset } from '../data/format';
@@ -211,7 +211,7 @@ export function CardsPage() {
                 if (openScan()) event.preventDefault();
                 else event.currentTarget.href = accountLink('scan');
               }}>
-              <span className="scan-mark"><img src={openAIBlossom} alt="" width="30" height="30" /></span>
+              <ScannerEmblem />
               <span>ШІ-сканер</span>
             </a>
           </form>

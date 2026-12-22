@@ -108,12 +108,13 @@
   align-items: center;
   gap: 7px;
   min-width: 44px;
-  max-width: 10rem;
+  width: clamp(6.25rem, 11vw, 8.25rem);
   padding: 4px 9px 4px 5px;
   text-decoration: none;
 }
 .account-link[data-guest] { background: var(--accent-soft); }
-.account-link .account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-link .account-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-link .account-name.avatar-skeleton { height: .7rem; max-width: 3.3rem; border-radius: 5px; }
 .account-link .pokemon-avatar-art, .account-icon {
   flex: none;
   width: 32px;
@@ -128,11 +129,11 @@
   .brand { gap: 7px; }
   .brand-emblem { width: 40px; border-radius: 10px; }
   .masthead-actions { gap: 5px; }
-  .account-link { max-width: clamp(5.75rem, 25vw, 7rem); padding-inline-end: 7px; }
+  .account-link { width: clamp(5.75rem, 25vw, 7rem); padding-inline-end: 7px; }
   .currency-select select { font-size: 1rem; }
 }
 @media (max-width: 375px) {
-  .account-link { justify-content: center; padding: 4px; }
+  .account-link { justify-content: center; width: 44px; padding: 4px; }
   .account-link .account-name {
     position: absolute;
     width: 1px;

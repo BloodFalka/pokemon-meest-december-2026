@@ -34,6 +34,7 @@ export function Header({account = true, active, hash = '', language}: {
 }) {
   const {user, status} = useAccount();
   const avatar = user?.avatar;
+  const loadingAccount = status === 'loading';
   return (
     <header className="site-header">
       <div className="shell masthead">
@@ -51,13 +52,16 @@ export function Header({account = true, active, hash = '', language}: {
         </nav>
         <div className="masthead-actions">
           <CurrencyPicker />
-          {account && <a className="account-link" data-guest={status === 'guest' || undefined} href={accountLink()} title={user?.nickname ?? 'Акаунт'}>
+          {account && <a className="account-link" data-guest={status === 'guest' || undefined} href={accountLink()}
+            aria-label={loadingAccount ? 'Акаунт' : undefined} title={user?.nickname ?? 'Акаунт'}>
             {isAvatar(avatar) ? <AvatarImage avatar={avatar} eager />
+              : loadingAccount ? <AvatarImage />
               : <span className="account-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
                 strokeWidth="1.65" strokeLinecap="round" aria-hidden="true">
                 <circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" />
               </svg></span>}
-            <span className="account-name">{user?.nickname ?? (status === 'guest' ? 'Увійти' : 'Акаунт')}</span>
+            {loadingAccount ? <span className="account-name avatar-skeleton" aria-hidden="true" />
+              : <span className="account-name">{user?.nickname ?? (status === 'guest' ? 'Увійти' : 'Акаунт')}</span>}
           </a>}
         </div>
       </div>
