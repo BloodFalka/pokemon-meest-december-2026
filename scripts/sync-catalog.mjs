@@ -9,7 +9,8 @@ import { omittedCatalogSet, retiredCatalogSetIds } from '../src/data/catalog-set
 import { setReleases } from '../src/data/set-releases.ts';
 
 const sitesOrigin = 'https://pokemon-meest-shared.abiboblf.chatgpt.site';
-const backend = process.env.CATALOG_API_ORIGIN ? new URL(process.env.CATALOG_API_ORIGIN).origin : sitesOrigin;
+const backend = process.env.CATALOG_API_ORIGIN ? new URL(process.env.CATALOG_API_ORIGIN).origin
+  : 'https://api-production-aa2e4444.up.railway.app';
 const audience = 'pokemon-meest-shared:catalog-import';
 const languages = ['ja', 'en', 'zh-tw', 'zh-cn', 'ko'];
 let identity;
@@ -401,7 +402,7 @@ async function imageInventory() {
 }
 
 function mediaOrigin() {
-  if (!process.env.CATALOG_R2_ORIGIN) return backend;
+  if (!process.env.CATALOG_R2_ORIGIN) return 'https://one-last-dep-media.poki-collector.workers.dev';
   const url = new URL(process.env.CATALOG_R2_ORIGIN);
   if (url.protocol !== 'https:' || url.origin !== url.href.slice(0, -1)) {
     throw new Error('CATALOG_R2_ORIGIN must be an HTTPS origin');

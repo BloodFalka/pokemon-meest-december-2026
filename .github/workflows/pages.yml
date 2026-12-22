@@ -28,7 +28,7 @@ jobs:
       - run: npm run build
         env:
           VITE_COLLECTOR_API_URL: ${{ vars.COLLECTOR_API_ORIGIN }}
-          VITE_CATALOG_MEDIA_BASE_URL: ${{ vars.VITE_CATALOG_MEDIA_BASE_URL || 'https://one-last-dep-media.poki-collector.workers.dev/media' }}
+          VITE_CATALOG_MEDIA_BASE_URL: ${{ vars.VITE_CATALOG_MEDIA_BASE_URL || 'https://api-production-aa2e4444.up.railway.app/media' }}
       - run: node scripts/create-catalog-preview.mjs
         env:
           CATALOG_API_ORIGIN: ${{ vars.COLLECTOR_API_ORIGIN }}

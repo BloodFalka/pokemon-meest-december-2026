@@ -6,11 +6,11 @@ import { defineConfig, loadEnv } from 'vite';
 export default defineConfig(({mode}) => ({
   server: {
     proxy: {'^/account/': {
-      target: loadEnv(mode, process.cwd()).VITE_ACCOUNT_PROXY_TARGET || 'https://pokemon-meest-shared.abiboblf.chatgpt.site',
+      target: loadEnv(mode, process.cwd()).VITE_ACCOUNT_PROXY_TARGET || 'https://api-production-aa2e4444.up.railway.app',
       changeOrigin: true,
       configure(proxy) { proxy.on('proxyReq', request => request.removeHeader('origin')); },
     }, '^/catalog/(cards(?:/lookup)?|rates|quotes/(?:history|baselines))(?:[?]|$)': {
-      target: loadEnv(mode, process.cwd()).VITE_CARDS_PROXY_TARGET || 'https://pokemon-meest-shared.abiboblf.chatgpt.site',
+      target: loadEnv(mode, process.cwd()).VITE_CARDS_PROXY_TARGET || 'https://api-production-aa2e4444.up.railway.app',
       changeOrigin: true,
     }},
   },

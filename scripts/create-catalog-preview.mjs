@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {mkdir, writeFile} from 'node:fs/promises';
 import sharp from 'sharp';
 
-const api = process.env.CATALOG_API_ORIGIN || 'https://pokemon-meest-shared.abiboblf.chatgpt.site';
+const api = process.env.CATALOG_API_ORIGIN || 'https://api-production-aa2e4444.up.railway.app';
 const mirror = (process.env.VITE_CATALOG_MEDIA_BASE_URL || 'https://one-last-dep-media.poki-collector.workers.dev/media').replace(/\/$/, '');
 const output = new URL('../dist/catalog-preview/', import.meta.url);
 

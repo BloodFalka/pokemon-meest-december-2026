@@ -1,10 +1,12 @@
 const sitesService = 'https://pokemon-meest-shared.abiboblf.chatgpt.site';
 export const collectorService = (import.meta.env.VITE_COLLECTOR_API_URL
-  || 'https://one-last-dep-media.poki-collector.workers.dev/api').replace(/\/$/, '');
+  || 'https://api-production-aa2e4444.up.railway.app').replace(/\/$/, '');
 
 const sitesMedia = sitesService + '/media';
-const mediaBase = (import.meta.env.VITE_CATALOG_MEDIA_BASE_URL || sitesMedia).replace(/\/$/, '');
-const mediaMirrors = [...new Set([mediaBase, sitesMedia])];
+const relayMedia = collectorService + '/media';
+const r2Media = 'https://one-last-dep-media.poki-collector.workers.dev/media';
+const mediaBase = (import.meta.env.VITE_CATALOG_MEDIA_BASE_URL || relayMedia).replace(/\/$/, '');
+const mediaMirrors = [...new Set([mediaBase, relayMedia, r2Media, sitesMedia])];
 
 export function catalogMirrorUrls(source: string) {
   if (!source.startsWith('https://assets.tcgdex.net/')) return [];
@@ -18,7 +20,8 @@ export function originalCatalogImage(source: string) {
 }
 
 export function collectionMediaPath(source: string) {
-  const relative = source.startsWith(mediaBase + '/photos/') ? source.slice(mediaBase.length + 1)
+  const mirror = mediaMirrors.find(base => source.startsWith(base + '/photos/'));
+  const relative = mirror ? source.slice(mirror.length + 1)
     : source.startsWith(import.meta.env.BASE_URL + 'photos/') ? source.slice(import.meta.env.BASE_URL.length)
       : source.replace(/^\.\//, '');
   return /^photos\/(?:[a-z\d_-]+\/)*[a-z\d_.-]+\.webp$/i.test(relative) ? relative : undefined;
