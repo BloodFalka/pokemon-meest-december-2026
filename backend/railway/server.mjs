@@ -8,6 +8,7 @@ import {createGzip} from 'node:zlib';
 import worker from '../dist/server/index.js';
 import {migrateCollectionShares} from './collection-shares.mjs';
 import {openCollectorDatabase} from './database.mjs';
+import {narutoAdmin} from './naruto-admin.mjs';
 
 const filename = process.env.COLLECTOR_DB_PATH || join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'collector.sqlite');
 const railwayDomain = process.env.RAILWAY_PUBLIC_DOMAIN;
@@ -57,6 +58,7 @@ async function proxyCardCorpusImage(request, path) {
 
 async function respond(request) {
   const {pathname, search} = new URL(request.url);
+  if (pathname === '/internal/naruto-catalog') return narutoAdmin(request, filename, currentDatabase);
   if (pathname === '/healthz') {
     const ready = Boolean(await currentDatabase() && process.env.COLLECTOR_AUTH_PEPPER);
     return Response.json({ready}, {status: ready ? 200 : 503, headers: {'Cache-Control': 'no-store'}});

@@ -115,3 +115,23 @@ console.log('Verified consecutive prices, gaps, repeated quotes, historical corr
 if (process.argv.length === 4) await verifyExistingCollections(process.argv[2], process.argv[3]);
 
 await import('./verify-collection-shares.mjs');
+
+const {narutoAdmin} = await import('./naruto-admin.mjs');
+const narutoDatabase = new DatabaseSync(':memory:');
+const originalImportToken = process.env.NARUTO_IMPORT_TOKEN;
+process.env.NARUTO_IMPORT_TOKEN = 'naruto-verification-token';
+try {
+  const request = new Request('http://localhost/internal/naruto-catalog', {
+    headers: {authorization: 'Bearer naruto-verification-token'},
+  });
+  const response = await narutoAdmin(request, '', async () => ({
+    prepare: sql => ({first: () => narutoDatabase.prepare(sql).get()}),
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {imported: false});
+  console.log('Verified private Naruto endpoint with asynchronous SQLite initialization.');
+} finally {
+  if (originalImportToken === undefined) delete process.env.NARUTO_IMPORT_TOKEN;
+  else process.env.NARUTO_IMPORT_TOKEN = originalImportToken;
+  narutoDatabase.close();
+}
