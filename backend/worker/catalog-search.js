@@ -319,3 +319,36 @@ function catalogFeaturedYear() {
 function catalogYearRange(year) {
   return [year + '-01-01', (year + 1) + '-01-01'];
 }
+
+async function lookupCatalogCards(url, db) {
+  let keys;
+  try {
+    keys = url.searchParams.getAll('id').map(key => JSON.parse(key));
+    if (!keys.length || keys.length > 24 || keys.some(key => !Array.isArray(key) || key.length !== 3
+      || !catalogLanguages.has(key[0]) || typeof key[1] !== 'string' || !setIdPattern.test(key[1])
+      || typeof key[2] !== 'string' || !key[2] || key[2].length > 160 || /[\p{Cc}]/u.test(key[2]))) {
+      throw new Error('Invalid card key');
+    }
+  } catch {
+    return catalogPublic('{"error":"invalid_cards"}', 400);
+  }
+
+  const {results} = await db.prepare(`
+    SELECT indexed.language, indexed.set_id, indexed.card_id,
+      json_extract(catalog.payload, '$.name') AS set_name,
+      json_extract(catalog.payload, '$.englishName') AS set_english_name,
+      json_extract(catalog.payload, '$.cards[' || indexed.position || ']') AS card
+    FROM json_each(?) AS ids
+    JOIN catalog_search_cards AS indexed
+      ON (indexed.language, indexed.set_id, indexed.card_id) = (ids.value ->> 0, ids.value ->> 1, ids.value ->> 2)
+    JOIN catalog USING (language, set_id)
+  `).bind(JSON.stringify(keys)).all();
+  const items = results.flatMap(row => {
+    const card = JSON.parse(row.card);
+    return card?.id === row.card_id ? [{
+      set: {id: row.set_id, lang: row.language, name: row.set_name, englishName: row.set_english_name},
+      card,
+    }] : [];
+  });
+  return catalogPublic(JSON.stringify({items}), 200, 300);
+}

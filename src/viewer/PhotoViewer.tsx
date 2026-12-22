@@ -2,8 +2,9 @@ import { createContext, useCallback, useContext, useLayoutEffect, useRef, useSta
 import type { ReactNode } from 'react';
 import { CollectorNotice, CollectorQuantity } from '../account/CollectorControls';
 import { RarityBadge } from '../app/RarityBadge';
-import { VariantPicker, VariantPrices } from '../app/VariantPicker';
-import { WishButton } from '../wishlist/Wishlist';
+import { VariantPicker, VariantPrice } from '../app/VariantPicker';
+import { WishButton } from '../wishlist/WishButton';
+import { PriceHistory } from '../cards/PriceHistory';
 import type { PhotoRequest, PhotoReview, ViewerState } from './models';
 import { connectPhotoMotion } from './photoMotion';
 import { useModalScroll } from './useModalScroll';
@@ -28,6 +29,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const backImage = useRef<HTMLImageElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const [state, setState] = useState(initial);
+  const [tab, setTab] = useState<'card' | 'prices'>('card');
   const [review, setReview] = useState<PhotoReview>();
   const [comparing, setComparing] = useState(false);
   const [zoom, setZoom] = useState<{src: string; label: string}>();
@@ -53,6 +55,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
 
   const open = useCallback((request: PhotoRequest) => {
     if (!motionRef.current || !dialog.current || dialog.current.open) return;
+    setTab('card');
     setReview(request.review);
     motionRef.current.open(request);
   }, []);
@@ -81,8 +84,10 @@ export function PhotoViewer({children}: {children: ReactNode}) {
     zoomDialog.current?.close();
     action?.();
   }
-  const {label, labelLanguage, originalName, card, face, photoState, position, rarity, variant, variants, wish, defaultVariant} = state;
+  const {label, labelLanguage, originalName, card, face, photoState, position, rarity, variant, variants, wish, defaultVariant, printing} = state;
   const loading = photoState === 'loading';
+  const hasHistory = Boolean(!review && printing && variant);
+  const showPrices = hasHistory && tab === 'prices';
   const showAllScanVariants = review?.showAll;
   const scanVariantLabel = review ? variant?.label : undefined;
   const {skip, search} = review ?? {};
@@ -90,7 +95,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   return (
     <openContext.Provider value={open}>
       {children}
-      <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption" data-scan-comparing={comparing || undefined}
+      <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption" data-view={showPrices ? 'prices' : 'card'} data-scan-comparing={comparing || undefined}
         onClose={closeReview} onKeyDownCapture={event => {
           if (comparing && event.key === 'Escape') {
             event.preventDefault();
@@ -115,8 +120,22 @@ export function PhotoViewer({children}: {children: ReactNode}) {
             </button>}
             <form ref={form} method="dialog"><button className="close-photo" aria-label="Закрити фото" autoFocus>×</button></form>
           </div>
+          {hasHistory && <div className="photo-view-tabs" role="tablist" aria-label="Перегляд карти" onKeyDown={event => {
+            const next = event.key === 'Home' ? 'card' : event.key === 'End' ? 'prices'
+              : event.key === 'ArrowLeft' || event.key === 'ArrowRight' ? (showPrices ? 'card' : 'prices') : undefined;
+            if (!next) return;
+            event.preventDefault();
+            setTab(next);
+            event.currentTarget.querySelector<HTMLButtonElement>('#photo-tab-' + next)?.focus();
+          }}>
+            <button id="photo-tab-card" type="button" role="tab" aria-controls="scan-comparison" aria-selected={!showPrices}
+              tabIndex={showPrices ? -1 : 0} onClick={() => setTab('card')}>Карта</button>
+            <button id="photo-tab-prices" type="button" role="tab" aria-controls="photo-price-panel" aria-selected={showPrices}
+              tabIndex={showPrices ? 0 : -1} onClick={() => setTab('prices')}>Ціни</button>
+          </div>}
         </div>
-        <div className="scan-comparison" id="scan-comparison">
+        <div className="scan-comparison" id="scan-comparison" inert={showPrices}
+          role={hasHistory ? 'tabpanel' : undefined} aria-labelledby={hasHistory ? 'photo-tab-card' : undefined}>
           {review && comparing && <div className="scan-compare-pane">
             <div className="scan-compare-heading">
               <strong>Твоє фото</strong>
@@ -172,9 +191,9 @@ export function PhotoViewer({children}: {children: ReactNode}) {
             {match.difference && <p className="scan-compare-difference" role="status">{match.difference}</p>}
           </div>}
         </div>
-        <div className="photo-toolbar">
+        <div className="photo-toolbar" inert={showPrices}>
           {!review && wish && <div className="photo-collector"><span>У колекції</span><CollectorQuantity card={wish} /><CollectorNotice /></div>}
-          {!review && variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти"
+          {!review && variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти" language={wish?.lang}
             onSelect={id => motionRef.current?.selectVariant(id)} />}
           {position && (!review || position.length > 1) && <div className={scanVariantLabel ? "photo-gallery-nav scan-variant-nav" : "photo-gallery-nav"}
             role="group" aria-label={review ? "Варіанти карти" : "Навігація між картами"}>
@@ -191,11 +210,16 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           {scanVariantLabel && (!position || position.length === 1) &&
             <div className="scan-gallery-position" role="status"><small>Варіант карти</small><strong className="scan-variant-value">{scanVariantLabel}</strong></div>}
           {showAllScanVariants && <button type="button" className="scan-show-all" onClick={() => finishReview(showAllScanVariants)}>Усі варіанти</button>}
-          {review && variant && <VariantPrices variant={variant} />}
+          {review && variant && <VariantPrice variant={variant} language={wish?.lang} />}
           <p id="photo-status" role="status" className={loading && card ? 'visually-hidden' : undefined}>
             {loading ? 'Завантажую фото…' : photoState === 'failed' ? 'Не вдалося завантажити фото.' : ''}
           </p>
         </div>
+        {hasHistory && <section className="photo-price-panel" id="photo-price-panel" role="tabpanel" aria-labelledby="photo-tab-prices"
+          hidden={!showPrices} tabIndex={0}>
+          {showPrices && printing && variant && <PriceHistory printing={printing} variant={variant}
+            key={JSON.stringify([printing, variant.id])} />}
+        </section>}
         {review && <div className="scan-modal-actions">
           {skip && <button type="button" className="scan-secondary" onClick={() => finishReview(skip)}>Пропустити</button>}
           {search && <button type="button" className="scan-secondary" onClick={() => finishReview(search)}>Інша карта</button>}

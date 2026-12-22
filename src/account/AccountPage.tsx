@@ -4,9 +4,12 @@ import { Header } from '../app/Shell';
 import { route, useLocationHash } from '../app/navigation';
 import { cardPhotos } from '../data/card-photos';
 import { CardThumbnail } from '../viewer/CardThumbnail';
-import { SavedCardDetails, WishButton } from '../wishlist/Wishlist';
+import { usePrices } from '../app/currency';
+import { CardLayoutPicker } from '../cards/libraryView';
+import { SavedCardList, savedVariant, useSavedCatalog } from '../cards/SavedCardList';
+import { preferredMarketPrice } from '../data/cardVariants';
 import { wishKey } from '../wishlist/store';
-import { CollectorNotice, CollectorQuantity } from './CollectorControls';
+import { CollectorNotice } from './CollectorControls';
 import { ThemePicker } from './ThemePicker';
 import { accountReturn, scanReturn, setsHome } from './navigation';
 import { authenticate, signOut, useAccount } from './store';
@@ -123,6 +126,41 @@ function ProfileLinks({returnPath}: {returnPath: string}) {
   </nav>;
 }
 
+function CollectionValue({owned, copies, catalog}: {
+  owned: SavedCard[]; copies: number; catalog: ReturnType<typeof useSavedCatalog>;
+}) {
+  const {currency, convertPrice, formatPrice} = usePrices();
+  let priced = 0;
+  const sums = {USD: 0, EUR: 0};
+  const pricedCurrencies = new Set<keyof typeof sums>();
+  for (const {card, quantity} of owned) {
+    const hit = catalog.cards?.get(wishKey(card.lang, card.set, card.cardId));
+    const price = preferredMarketPrice(savedVariant(hit, card), card.lang);
+    if (!price) continue;
+    sums[price.currency] += price.amount * quantity;
+    priced += quantity;
+    pricedCurrencies.add(price.currency);
+  }
+  const parts = [...pricedCurrencies].map(from => ({from, value: sums[from], converted: convertPrice(sums[from], from)}));
+  const total = parts.every(({converted}) => converted !== undefined)
+    ? [formatPrice(parts.reduce((sum, part) => sum + (part.converted ?? 0), 0), {from: currency})]
+    : parts.map(({from, value}) => formatPrice(value, {from}));
+  const pending = owned.length > 0 && catalog.loading;
+
+  return <section className="collection-value" aria-labelledby="collection-value-title" aria-busy={pending}>
+    <h2 id="collection-value-title">Ринкова вартість колекції</h2>
+    <div className="collection-value-amount" aria-live="polite">
+      {pending ? <span>Рахую…</span> : priced || !copies ? total.map(value => <strong key={value}>{value}</strong>)
+        : <span>{catalog.failed ? 'Оцінка недоступна' : 'Цін поки немає'}</span>}
+    </div>
+    {copies > 0 && !pending && <div className="collection-value-coverage">
+      <progress value={priced} max={copies} aria-label="Покриття ринкової оцінки" />
+      <span>Оцінено {priced} з {copies} копій</span>
+      {catalog.failed && <button type="button" onClick={catalog.retry}>Повторити завантаження цін</button>}
+    </div>}
+  </section>;
+}
+
 function Profile({user, cards, returnPath}: {user: CollectorUser; cards: ReadonlyMap<string, SavedCard>; returnPath: string}) {
   const [view, setView] = useState<'collection' | 'favorites'>('collection');
   const [leaving, setLeaving] = useState(false);
@@ -133,6 +171,7 @@ function Profile({user, cards, returnPath}: {user: CollectorUser; cards: Readonl
   const distinct = new Set(owned.map(({card}) => wishKey(card.lang, card.set, card.cardId))).size;
   const copies = owned.reduce((sum, entry) => sum + entry.quantity, 0);
   const list = view === 'collection' ? owned : favorites;
+  const catalog = useSavedCatalog(entries);
 
   async function logout() {
     setLeaving(true);
@@ -150,10 +189,12 @@ function Profile({user, cards, returnPath}: {user: CollectorUser; cards: Readonl
       <dl className="profile-stats">
         <div><dt>Різних карт</dt><dd>{distinct}</dd></div>
         <div><dt>Усього копій</dt><dd>{copies}</dd></div>
+        <div><dt>Сетів</dt><dd>{new Set(owned.map(({card}) => card.lang + '/' + card.set)).size}</dd></div>
         <div><dt>В обраному</dt><dd>{favorites.length}</dd></div>
       </dl>
     </section>
     {error && <p className="account-error" role="alert">{error}</p>}
+    <CollectionValue owned={owned} copies={copies} catalog={catalog} />
     <ProfileLinks returnPath={returnPath} />
     <CollectorNotice />
     <ThemePicker />
@@ -165,13 +206,10 @@ function Profile({user, cards, returnPath}: {user: CollectorUser; cards: Readonl
         </div>
         <a href={setsHome()}>Переглянути сети</a>
       </div>
-      {list.length ? <ul className="profile-cards" aria-label={view === 'collection' ? 'Зібрані карти' : 'Обрані карти'}>
-        {list.map(({card}) => <li key={card.key}>
-          <SavedCardDetails card={card} />
-          <CollectorQuantity card={card} />
-          <WishButton card={card} />
-        </li>)}
-      </ul> : <div className="profile-empty">
+      {list.length ? <>
+        <div className="profile-library-layout"><CardLayoutPicker /></div>
+        <SavedCardList entries={list} catalog={catalog} label={view === 'collection' ? 'Зібрані карти' : 'Обрані карти'} />
+      </> : <div className="profile-empty">
         <h2>{view === 'collection' ? 'Колекція поки порожня' : 'Обране поки порожнє'}</h2>
         <p>{view === 'collection' ? 'Відкрий сет і натисни «+» під картою, яку вже маєш.' : 'Натисни на серце біля карти, яку хочеш зберегти.'}</p>
         <a className="account-primary" href={setsHome()}>Відкрити сети</a>

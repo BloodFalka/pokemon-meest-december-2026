@@ -195,7 +195,7 @@ export function connectPhotoMotion(
 
   function closePhoto() {
     if (!dialog.open || closing) return;
-    if (!motionAllowed() || isScanReview()) {
+    if (!motionAllowed() || isScanReview() || dialog.dataset.view === 'prices') {
       closeDialog();
       return;
     }
@@ -414,7 +414,8 @@ export function connectPhotoMotion(
     if (!event.isPrimary) return;
     backdropTouch = null;
     ignoreBackdropClick = false;
-    if (event.pointerType !== "touch" || closing || !(event.target instanceof Element) || frame.contains(event.target) || event.target.closest("button")) return;
+    if (event.pointerType !== "touch" || closing || dialog.dataset.view === 'prices'
+      || !(event.target instanceof Element) || frame.contains(event.target) || event.target.closest("button")) return;
     backdropTouch = {id:event.pointerId, x:event.clientX, y:event.clientY};
   });
 
@@ -452,12 +453,14 @@ export function connectPhotoMotion(
     if (event.key === 'Tab' || event.key === 'Enter' || event.key === ' ' || event.key.startsWith('Arrow')) {
       dialog.dataset.photoInput = 'keyboard';
     }
-    if (!gallery || event.target instanceof HTMLSelectElement || event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    if (!gallery || dialog.dataset.view === 'prices'
+      || event.target instanceof HTMLElement && event.target.closest('[role="tablist"]')
+      || event.target instanceof HTMLSelectElement || event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     if (!event.repeat) navigate(event.key === 'ArrowLeft' ? -1 : 1);
   });
   dialog.addEventListener('wheel', event => {
-    if (!gallery || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement
+    if (!gallery || dialog.dataset.view === 'prices' || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement
       || isScanReview() && Math.abs(event.deltaY) >= Math.abs(event.deltaX)) return;
     event.preventDefault();
     window.clearTimeout(navTimer);
@@ -535,7 +538,7 @@ export function connectPhotoMotion(
     const variant = gallery && galleryVariant(gallery);
     stage.dataset.photoPaper = String(isPaperVariant(variant));
     publish({label, labelLanguage, originalName, rarity, photoState, card: isCard(), face: photoFace,
-      wish: item && wishForVariant(item, variant), variants: item?.variants, defaultVariant: item?.defaultVariant, variant,
+      wish: item && wishForVariant(item, variant), printing: item?.printing, variants: item?.variants, defaultVariant: item?.defaultVariant, variant,
       position: gallery ? {index: gallery.index, length: gallery.items.length} : undefined });
   }
 

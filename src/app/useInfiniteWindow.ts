@@ -8,14 +8,24 @@ export function useLoadMoreOnScroll(enabled: boolean, loadMore: () => void) {
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting) && !document.querySelector('dialog[open]')) loadMore();
     }, {rootMargin: '0px 0px 520px 0px'});
+    const dialogs = new MutationObserver(records => {
+      if (records.some(record => record.target instanceof HTMLDialogElement) && !document.querySelector('dialog[open]')) {
+        observer.unobserve(button);
+        observer.observe(button);
+      }
+    });
+    dialogs.observe(document.body, {subtree: true, attributeFilter: ['open']});
     observer.observe(button);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      dialogs.disconnect();
+    };
   }, [enabled, loadMore]);
 
   return marker;
 }
 
-export function useInfiniteWindow(key: string, total: number, pageSize: number) {
+export function useInfiniteWindow(key: string, total: number, pageSize: number, autoLoad = true) {
   const [window, setWindow] = useState({key, count: pageSize});
   const limit = window.key === key ? window.count : pageSize;
   const hasMore = limit < total;
@@ -26,6 +36,6 @@ export function useInfiniteWindow(key: string, total: number, pageSize: number) 
     });
   }, [key, limit, pageSize, total]);
 
-  const marker = useLoadMoreOnScroll(hasMore, loadMore);
+  const marker = useLoadMoreOnScroll(hasMore && autoLoad, loadMore);
   return {limit, hasMore, loadMore, marker};
 }

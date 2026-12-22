@@ -63,7 +63,7 @@ function CardLot({id, quantity}: LotRef) {
       <div className="lot-copy">
         <h3>{lot.title}</h3>
         <p className={isPending(lot) ? 'status pending' : 'status'}>{lot.day} грудня · {lot.status}</p>
-        <p>{cardCount(quantity)} · {formatPrice(lot.unit, {perCard: true})} / карта</p>
+        <p>{cardCount(quantity)} · {formatPrice(lot.unit)} / карта</p>
         <MercariLink lot={lot} />
         {lot.note && <p>{lot.note}</p>}
       </div>
@@ -148,7 +148,7 @@ export function LotEntry({id, lot}: {id: string; lot: VisibleLot}) {
         </div>
         <div className="line-cost">
           <strong>{formatPrice(lot.amount)}</strong><span className="quantity">{lot.quantity} шт.</span>
-          <span className="unit">{formatPrice(lot.unit, {perCard: true})} / карта</span>
+          <span className="unit">{formatPrice(lot.unit)} / карта</span>
         </div>
       </div>
       <IncludedCards cards={lot.cards} label="Склад лота" className="details-section" section={context} />

@@ -15,9 +15,11 @@ import { cardBackStyle, cardBackUrl } from '../viewer/cardBack';
 import { CardThumbnail } from '../viewer/CardThumbnail';
 import { Wishlist } from '../wishlist/Wishlist';
 import { wishKey } from '../wishlist/store';
-import { CardTile, SetArt, SetProgress, SetTile, setCardPhoto } from './SetCards';
+import { CardTile, setCardPhoto } from '../cards/CardTile';
+import { CardLayoutPicker, useCardLayout } from '../cards/libraryView';
+import { SetArt, SetProgress, SetTile } from './SetCards';
 import { RarityFilter } from './RarityFilter';
-import { checklistRarity, dateLabel, filterChecklist, filterSetIndex, fold, readSetRoute, releaseFor, setEntries, setLogos, setName, setYear, unknownRarity } from './catalog';
+import { cardName, cardNumber, checklistRarity, dateLabel, filterChecklist, filterSetIndex, fold, readSetRoute, releaseFor, setEntries, setLogos, setName, setYear, unknownRarity } from './catalog';
 import { editionCodes, languageLabels } from './models';
 import type { ChecklistEntry, Language, SetResults, SetScope, SetSort } from './models';
 import { loadIndex, loadSet } from './catalogClient';
@@ -34,6 +36,7 @@ export function SetsPage() {
   const [params] = useState(() => new URLSearchParams(location.search));
   const hash = useLocationHash();
   const account = useAccount();
+  const layout = useCardLayout();
   const signedIn = account.status === 'ready';
   const pageSize = setId ? 36 : 24;
   const skeletonBack = setId && language !== 'zh' ? cardBackStyle(cardBackUrl(language)) : undefined;
@@ -103,7 +106,7 @@ export function SetsPage() {
   const checklist = detail ? filterChecklist(entries, detail, {...filters, owned: hasCard}) : null;
   const checked = checklist?.items ?? [];
   const total = indexed?.items.length ?? checked.length;
-  const {limit, hasMore, loadMore, marker} = useInfiniteWindow(JSON.stringify([filters.scope, query, sort, attempt, rarities && [...rarities].sort()]), total, pageSize);
+  const {limit, hasMore, loadMore, marker} = useInfiniteWindow(JSON.stringify([filters.scope, query, sort, attempt, rarities && [...rarities].sort()]), total, pageSize, !!data && !data.notice);
   const gallery = detail ? checked.map(entry => setCardPhoto(entry, detail)) : [];
   useLayoutEffect(() => {
     if (moreFocus.current === null) return;
@@ -188,6 +191,7 @@ export function SetsPage() {
                 </button>;
               })}
             </div>
+            {setId && <CardLayoutPicker />}
             <p id="sets-result-count" className={setId ? 'visually-hidden' : undefined} role="status">{data && (setId ? 'Карт: ' : 'Сетів: ') + total}</p>
           </div>
         </div>
@@ -195,12 +199,13 @@ export function SetsPage() {
         {data?.notice && <button type="button" id="sets-retry" className="sets-more" onClick={() => {
           setData(null); retry(attempt + 1);
         }}>Спробувати ще раз</button>}
-        <ul ref={results} id="sets-results" className={setId ? 'sets-card-grid' : 'sets-grid'}
+        <ul ref={results} id="sets-results" className={setId ? 'card-library' : 'sets-grid'} data-layout={setId ? layout : undefined}
           aria-label={setId ? 'Карти сету' : 'Сети Pokémon'} aria-busy={!data} style={!data ? skeletonBack : undefined}>
           {!data && Array.from({length: setId ? 8 : 6}, (_, index) => <li key={index} aria-hidden="true"
             className={setId ? 'set-card-skeleton' : 'set-tile-skeleton'}><div /><span /></li>)}
           {detail && checked.slice(0, limit).map((entry, index) => <li key={entry.card.id} tabIndex={-1} data-set-result>
-            <CardTile entry={entry} set={detail} owned={hasCard(entry)}
+            <CardTile title={cardName(entry)} number={cardNumber(entry, detail)} layout={layout} owned={hasCard(entry)}
+              note={entry.unlisted && !detail.incomplete ? 'Поза чеклістом' : undefined}
               selected={selectedVariants[gallery[index].wish?.key ?? '']} gallery={{items: gallery, index, readVariant, writeVariant}} eager={index < 4} />
           </li>)}
           {indexed?.items.slice(0, limit).map(({set, owned}, index, visible) => {

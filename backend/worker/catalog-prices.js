@@ -47,3 +47,21 @@ function prepareCatalogPrices(db, cards) {
   `).bind(values);
   return [printings, history];
 }
+
+async function publicPriceHistory(url, db) {
+  const identifiers = ['set', 'card', 'variant'].map(key => url.searchParams.get(key));
+  if (identifiers.some(value => !value || value.length > 240 || /[\p{Cc}]/u.test(value))) {
+    return catalogPublic('{"error":"invalid_printing"}', 400);
+  }
+  const {results} = await db.prepare(`
+    SELECT market, day, amount
+    FROM price_printings JOIN price_history ON price_history.printing_id = price_printings.id
+    WHERE (source_set, source_card, variant) = (?, ?, ?)
+    ORDER BY market, day
+  `).bind(...identifiers).all();
+  const history = {};
+  for (const {market, day, amount} of results) {
+    (history[market] ??= []).push([day, amount]);
+  }
+  return catalogPublic(JSON.stringify(history), 200, 300);
+}

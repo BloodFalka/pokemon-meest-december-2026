@@ -1,5 +1,5 @@
 import type { Photo } from '../data/models';
-import type { CardVariant } from '../data/cardVariants';
+import type { CardVariant, PricePrinting } from '../data/cardVariants';
 
 export const languageLabels = {
   ja: 'Японський реліз',
@@ -37,6 +37,7 @@ export interface SetCard {
   photoThumb?: string;
   rarity?: string;
   printedNumber?: string;
+  cardCorpus?: PricePrinting;
   defaultVariant?: string;
   variants?: CardVariant[];
 }

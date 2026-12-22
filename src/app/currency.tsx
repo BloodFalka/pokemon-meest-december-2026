@@ -12,16 +12,14 @@ interface ExchangeRates {
 
 interface PriceOptions {
   from?: Currency;
-  perCard?: boolean;
 }
 
 const currencyKey = 'poki-display-currency';
 const ratesKey = 'poki-nbu-rates';
 const ratesPath = '/catalog/rates';
-const formatters = new Map(currencies.map(currency => [currency, {
-  standard: new Intl.NumberFormat('uk-UA', {style: 'currency', currency}),
-  perCard: new Intl.NumberFormat('uk-UA', {style: 'currency', currency, maximumFractionDigits: 4}),
-}]));
+const formatters = new Map(currencies.map(currency => [currency, new Intl.NumberFormat('uk-UA', {
+  style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2,
+})]));
 
 function readStorage(key: string) {
   try {
@@ -64,6 +62,7 @@ interface CurrencyPreferences {
   currency: Currency;
   selectCurrency: (currency: Currency) => void;
   rateDay?: string;
+  convertPrice: (amount: number, from: Currency) => number | undefined;
   ratesUnavailable: boolean;
   formatPrice: (amount: number, options?: PriceOptions) => string;
 }
@@ -126,14 +125,18 @@ export function CurrencyProvider({children}: {children: ReactNode}) {
     setCurrency(choice);
   }
 
-  function formatPrice(amount: number, {from = 'USD', perCard = false}: PriceOptions = {}) {
+  function convertPrice(amount: number, from: Currency) {
+    if (from === currency) return amount;
     const rates = snapshot?.rates;
-    const display = rates ? currency : from;
-    const value = rates && from !== display ? amount * rates[from] / rates[display] : amount;
-    return formatters.get(display)![perCard ? 'perCard' : 'standard'].format(value);
+    return rates && amount * rates[from] / rates[currency];
+  }
+
+  function formatPrice(amount: number, {from = 'USD'}: PriceOptions = {}) {
+    const value = convertPrice(amount, from);
+    return formatters.get(value === undefined ? from : currency)!.format(value ?? amount);
   }
 
   return <CurrencyContext value={{
-    currency, selectCurrency, rateDay: snapshot?.day, ratesUnavailable: failed && !snapshot, formatPrice,
+    currency, selectCurrency, rateDay: snapshot?.day, ratesUnavailable: failed && !snapshot, convertPrice, formatPrice,
   }}>{children}</CurrencyContext>;
 }

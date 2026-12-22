@@ -9,8 +9,10 @@ import { useLocationHash } from '../app/navigation';
 import { useLoadMoreOnScroll } from '../app/useInfiniteWindow';
 import { cardPhotos } from '../data/card-photos';
 import { publicAsset } from '../data/format';
-import { CardTile, setCardPhoto } from '../sets/SetCards';
-import { checklistEntry } from '../sets/catalog';
+import { CardTile, setCardPhoto } from './CardTile';
+import { CardLayoutPicker, useCardLayout } from './libraryView';
+import { editionCodes } from '../sets/models';
+import { cardName, cardNumber, checklistEntry, setName } from '../sets/catalog';
 import { wishKey } from '../wishlist/store';
 import { DesktopCardFilters, MobileCardFilters } from './CardFilterControls';
 import { cardCountQuery, cardCriteriaParams, cardSortLabels, hasPersonalCardFilters, loadCards, readCardCriteria } from './catalog';
@@ -24,6 +26,7 @@ function SearchResults({criteria, hash, onFacets}: {
   criteria: CardCriteria; hash: string; onFacets: (facets: CardFacets | undefined) => void;
 }) {
   const account = useAccount();
+  const layout = useCardLayout();
   const [hits, setHits] = useState<CardHit[]>([]);
   const [page, setPage] = useState<CardPage>();
   const [request, setRequest] = useState({offset: 0});
@@ -101,6 +104,7 @@ function SearchResults({criteria, hash, onFacets}: {
           <span>Карт знайдено {integer.format(Math.max(page.total, hits.length))}</span></>
           : loading && 'Завантажую карти…'}
       </p>
+      <CardLayoutPicker />
     </div>
     {issue && <div className="card-search-empty" role="status">
       <p>Не вдалося завантажити карти.</p>
@@ -109,14 +113,15 @@ function SearchResults({criteria, hash, onFacets}: {
     {!issue && !loading && !hits.length && <p className="card-search-empty" role="status">
       {noMatches}
     </p>}
-    <ul ref={list} className="sets-card-grid" aria-label="Знайдені карти" aria-busy={loading}>
+    <ul ref={list} className="card-library" data-layout={layout} aria-label="Знайдені карти" aria-busy={loading}>
       {!hits.length && loading && Array.from({length: 8}, (_, index) =>
         <li key={index} className="set-card-skeleton" aria-hidden="true"><div /><span /></li>)}
       {gallery.map(({entry, item, set}, index) => {
         const wish = item.wish;
         if (!wish) return null;
         return <li key={wish.key}>
-          <CardTile entry={entry} set={set} owned={owned.has(wish.key)} setLink={savedCardLink(wish, hash)}
+          <CardTile title={cardName(entry)} number={cardNumber(entry, set)} layout={layout} owned={owned.has(wish.key)}
+            set={{label: setName(set), edition: editionCodes[set.lang]}} setLink={savedCardLink(wish, hash)}
             gallery={{items, index, readVariant: key => selection.current[key], writeVariant}}
             selected={variants[wish.key]} eager={index < 4} />
         </li>;

@@ -334,3 +334,133 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   .photo-stage[data-photo-carousel]::before { display: none; }
   #photo-dialog.is-card .photo-neighbor .photo-face-front::after { display: none; }
 }
+
+.photo-header:has(.photo-view-tabs) { flex-wrap: wrap; gap: 4px 8px; padding-bottom: 5px; }
+.photo-header:has(.photo-view-tabs) .photo-heading { flex: 1 1 0; }
+.photo-view-tabs {
+  flex-basis: 100%;
+  display: flex;
+  gap: 3px;
+  padding-top: 3px;
+  border-top: 1px solid var(--photo-line);
+}
+.photo-view-tabs button, .price-periods button {
+  min-height: 36px;
+  padding: 3px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: color-mix(in srgb, var(--on-photo) 78%, transparent);
+  background: transparent;
+  font-size: .84rem;
+  font-weight: 720;
+}
+.photo-view-tabs button[aria-selected="true"], .price-periods button[aria-pressed="true"] {
+  color: var(--on-photo);
+  background: var(--photo-control);
+  border-color: var(--photo-line);
+}
+.photo-view-tabs button[aria-selected="true"] { box-shadow: inset 0 -2px var(--photo-focus); }
+#photo-dialog[data-view="prices"] { touch-action: pan-y pinch-zoom; }
+#photo-dialog[data-view="prices"] :is(.photo-stage, .photo-toolbar) { visibility: hidden; }
+#photo-dialog[data-view="prices"] .photo-header { grid-area: 1 / 1; }
+#photo-dialog[data-view="prices"] .photo-stage { grid-area: 2 / 1; }
+#photo-dialog[data-view="prices"] .photo-toolbar { grid-area: 3 / 1; }
+.photo-price-panel:not([hidden]) {
+  z-index: 1;
+  grid-area: 2 / 1 / 4;
+  align-self: stretch;
+  width: min(100%, 900px);
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 1px 3px;
+  overscroll-behavior: contain;
+}
+#photo-dialog[data-photo-transition="closing"] .photo-price-panel { opacity: 0; }
+.price-history {
+  display: grid;
+  gap: 13px;
+  padding: clamp(11px, 3vw, 23px);
+  border: 1px solid var(--photo-line);
+  border-radius: 16px;
+  background: var(--photo-panel);
+  color: var(--on-photo);
+}
+.price-history-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.price-history-heading h3 { margin: 0; font-size: 1.05rem; }
+.price-history-heading span, .price-series-summary dd span { color: color-mix(in srgb, var(--on-photo) 78%, transparent); font-size: .78rem; }
+.price-periods {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  border: 1px solid var(--photo-line);
+  border-radius: 10px;
+  padding: 2px;
+}
+.price-periods button { white-space: nowrap; padding-inline: 7px; }
+.price-series-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.price-series-summary > div {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--photo-line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--photo-control) 65%, transparent);
+}
+.price-series-summary > div:only-child { grid-column: 1 / -1; }
+.price-series-summary dt { display: flex; align-items: center; gap: 5px; font-size: .79rem; font-weight: 740; }
+.price-series-summary dt a { color: inherit; text-underline-offset: 3px; }
+.price-series-summary dd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 1px 6px; margin: 3px 0 0; overflow-wrap: anywhere; }
+.price-series-summary dd strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.price-series-summary .price-peak, .price-series-summary .price-peak strong { font-size: .74rem; }
+.price-series-summary .price-peak { color: color-mix(in srgb, var(--on-photo) 85%, transparent); }
+.price-series-summary .price-peak > span { flex-basis: 100%; }
+.price-series-summary .price-peak .price-history-down { color: #ffc79c; }
+[data-market="cardmarket"] { --price-series-color: #83d9c5; }
+[data-market="tcgplayer"] { --price-series-color: #adbcff; }
+.price-series-mark {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--price-series-color);
+}
+[data-market="tcgplayer"] .price-series-mark { border-radius: 2px; }
+.price-history-chart { display: grid; gap: 5px; margin: 0; padding-top: 2px; }
+.price-history-point, .price-history-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  font-size: .76rem;
+}
+.price-history-point time { margin-inline-end: auto; }
+.price-history-point strong { display: inline-flex; gap: 4px; align-items: center; font-variant-numeric: tabular-nums; }
+.price-history-dates { justify-content: space-between; color: color-mix(in srgb, var(--on-photo) 78%, transparent); }
+.price-history-graph { display: grid; grid-template-columns: auto minmax(0, 1fr); min-width: 0; gap: 2px; align-items: stretch; }
+.price-history-axis { display: flex; flex-direction: column; align-items: end; justify-content: space-between; padding: 2px 0; font-size: .7rem; }
+.price-history-plot { display: block; width: 100%; height: clamp(96px, 30vw, 210px); cursor: crosshair; }
+.price-history-grid, .price-history-guide, .price-history-line { fill: none; vector-effect: non-scaling-stroke; }
+.price-history-grid { stroke: var(--photo-line); }
+.price-history-guide { stroke: color-mix(in srgb, var(--on-photo) 45%, transparent); stroke-dasharray: 3 4; }
+.price-history-line { stroke: var(--price-series-color); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+[data-market="tcgplayer"] .price-history-line { stroke-dasharray: 5 3; }
+.price-history-dot { fill: var(--price-series-color); }
+.price-history-range { width: 100%; margin: 0; min-height: 28px; accent-color: var(--photo-focus); }
+.price-history-status { margin: 0; padding: 5px 0; font-size: .88rem; }
+.price-history-status p { margin: 0 0 7px; }
+.price-history-status button {
+  min-height: 40px;
+  padding: 4px 10px;
+  border: 1px solid var(--photo-line);
+  border-radius: 8px;
+  background: var(--photo-control);
+  color: var(--on-photo);
+}
+@media (max-width: 460px) {
+  .price-periods { flex: 1 0 100%; }
+}

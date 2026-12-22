@@ -49,27 +49,6 @@
 .card-results-heading time { border: 1px solid var(--line); border-radius: 7px; padding: 2px 6px; font-weight: 750; }
 .card-search-empty { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .card-search-empty p { margin: 0 0 5px; }
-.card-result-set {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  margin-top: 7px;
-  color: var(--indigo-dark);
-  font-size: .75rem;
-  line-height: 1.24;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.card-result-set:hover span { text-decoration: underline; }
-.card-result-set abbr {
-  flex: none;
-  padding: 2px 4px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--quiet);
-  text-decoration: none;
-  font-weight: 750;
-}
 @media (max-width: 640px) {
   .card-search-hero { display: block; min-height: 0; }
   .card-search-content { position: relative; }

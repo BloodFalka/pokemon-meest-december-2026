@@ -1,6 +1,6 @@
 import type { Photo } from '../data/models';
 import { imagesForVariant, selectedCardVariant } from '../data/cardVariants';
-import type { CardVariant } from '../data/cardVariants';
+import type { CardVariant, PricePrinting } from '../data/cardVariants';
 import { firstPhotoThumbnail } from '../data/photoPreviews';
 import { wishKey } from '../wishlist/store';
 import type { WishCard } from '../wishlist/store';
@@ -13,8 +13,10 @@ export interface GalleryPhoto {
   originalName?: {text: string; language: string};
   rarity?: string;
   wish?: WishCard;
+  printing?: PricePrinting;
   defaultVariant?: string;
   variants?: CardVariant[];
+  fixedWish?: boolean;
 }
 
 export interface PhotoGallery {
@@ -31,12 +33,13 @@ export function galleryVariant(gallery: PhotoGallery, index = gallery.index) {
 
 export function galleryImages(gallery: PhotoGallery, index = gallery.index) {
   const item = gallery.items[index];
-  return item ? imagesForVariant(item, galleryVariant(gallery, index)) : [];
+  if (!item) return [];
+  return item.fixedWish ? item.photos : imagesForVariant(item, galleryVariant(gallery, index));
 }
 
 export function wishForVariant(item: GalleryPhoto, variant?: CardVariant): WishCard | undefined {
   const wish = item.wish;
-  if (!wish?.cardId || !variant) return wish;
+  if (item.fixedWish || !wish?.cardId || !variant) return wish;
   return {...wish, key: wishKey(wish.lang, wish.set, wish.cardId, variant.id),
     variant: {id: variant.id, label: variant.label}, thumbnail: firstPhotoThumbnail(imagesForVariant(item, variant))};
 }
@@ -76,6 +79,7 @@ export interface ViewerState {
   position?: {index: number; length: number};
   rarity?: string;
   wish?: WishCard;
+  printing?: PricePrinting;
   variants?: CardVariant[];
   variant?: CardVariant;
   defaultVariant?: string;

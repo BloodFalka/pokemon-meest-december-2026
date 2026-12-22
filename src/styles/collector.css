@@ -49,9 +49,6 @@
   text-decoration: none;
 }
 .sets-collector-link:hover { background: var(--surface-raised); }
-.set-card[data-owned="true"] { border-color: color-mix(in srgb, var(--success), var(--line) 45%); }
-.set-card-counter { display: flex; justify-content: center; margin-top: auto; padding-top: 8px; }
-.set-card:has(.set-card-counter) { display: flex; flex-direction: column; }
 .collector-counter {
   display: inline-grid;
   grid-template-columns: 42px minmax(32px, auto) 42px;
@@ -88,7 +85,6 @@
 .collector-counter[aria-busy="true"] > span { opacity: .65; }
 .wishlist-launch, a.wish-button { text-decoration: none; }
 .wish-button:disabled, .wishlist-launch:disabled { cursor: default; opacity: .55; }
-.saved-card-link { overflow-wrap: anywhere; }
 .collector-notice {
   display: flex;
   align-items: center;

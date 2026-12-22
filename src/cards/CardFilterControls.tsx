@@ -12,7 +12,7 @@ import { useCardFilterCounts } from './useCardFilterCounts';
 
 const desktopBreakpoint = '(min-width: 960px)';
 const collapsedRarityCount = 7;
-const formatNumber = new Intl.NumberFormat('uk-UA', {maximumFractionDigits: 4});
+const formatNumber = new Intl.NumberFormat('uk-UA', {maximumFractionDigits: 2});
 
 function FilterIcon() {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round">

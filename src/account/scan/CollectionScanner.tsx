@@ -4,7 +4,7 @@ import { loadCards } from '../../cards/catalog';
 import type { CardHit } from '../../cards/catalog';
 import { cardCount, normalizeSearch, publicAsset } from '../../data/format';
 import { selectedCardVariant } from '../../data/cardVariants';
-import { setCardPhoto } from '../../sets/SetCards';
+import { setCardPhoto } from '../../cards/CardTile';
 import { editionCodes } from '../../sets/models';
 import { useOpenPhoto } from '../../viewer/PhotoViewer';
 import { detectScanCards, readScanCards, saveScanCards, scanSaveRejected } from '../store';

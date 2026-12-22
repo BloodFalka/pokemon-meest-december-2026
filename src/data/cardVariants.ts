@@ -1,6 +1,12 @@
 import type {Photo} from './models';
 
 export type Marketplace = 'cardmarket' | 'tcgplayer';
+export const marketNames = {cardmarket: 'Cardmarket', tcgplayer: 'TCGplayer'};
+
+export interface PricePrinting {
+  set: string;
+  card: string;
+}
 
 export interface MarketPrice {
   market: Marketplace;
@@ -43,3 +49,9 @@ export function imagesForVariant(card: VariantImages, variant?: CardVariant) {
 }
 
 export const isPaperVariant = (variant?: CardVariant) => variant?.finish === 'non_holo';
+
+export function preferredMarketPrice(variant: CardVariant | undefined, language?: string) {
+  const prices = variant?.prices?.filter(price => Number.isFinite(price.amount) && price.amount >= 0);
+  const preferred = language === 'en' ? 'tcgplayer' : 'cardmarket';
+  return prices?.find(price => price.market === preferred) ?? prices?.[0];
+}
