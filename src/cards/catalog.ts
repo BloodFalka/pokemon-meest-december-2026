@@ -1,4 +1,5 @@
 import { loadPersonalCardCounts, loadPersonalCardPage } from '../account/store';
+import { withRequestTimeout } from '../data/requestTimeout';
 import { collectorService } from '../data/service';
 import { languageLabels } from '../sets/models';
 import type { CatalogSet, Edition, SetCard, SetScope } from '../sets/models';
@@ -149,11 +150,24 @@ export async function loadCardFilterCounts(query: string, signedIn: boolean, sig
 }
 
 async function loadPublicCards<T>(query: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(endpoint + (query ? '?' + query : ''), {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+  const url = endpoint + (query ? '?' + query : '');
+  const unavailable = 'Не вдалося завантажити карти.';
+  const fetchPage = (ms: number) => withRequestTimeout(ms, signal, async active => {
+    const response = await fetch(url, {signal: active});
+    if ([408, 502, 503, 504].includes(response.status)) return undefined;
+    if (!response.ok) throw new Error(unavailable);
+    return await response.json() as T;
   });
-  if (!response.ok) throw new Error('Не вдалося завантажити карти.');
-  return response.json();
+  const result = await fetchPage(8_000).catch(error => {
+    if (signal.aborted || !(error instanceof TypeError || error?.name === 'TimeoutError')) throw error;
+    return undefined;
+  });
+  if (result !== undefined) return result;
+
+  await new Promise<void>(resolve => window.setTimeout(resolve, 750));
+  const retry = await fetchPage(10_000);
+  if (retry === undefined) throw new Error(unavailable);
+  return retry;
 }
 
 type CardSearchRequest = Pick<CardCriteria, 'query' | 'language' | 'sort'> & Partial<CardFilters>;

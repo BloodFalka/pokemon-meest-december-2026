@@ -328,7 +328,7 @@ async function scanPhotoRequest(request, path, env, userId, reply) {
   try {
     const result = await scanCachedVision(env.DB, userId, model, stage, input, async uncached => {
       const now = Date.now();
-      const ip = await accountTokenHash(request.headers.get('cf-connecting-ip') ?? 'unknown');
+      const ip = await accountTokenHash(accountClientAddress(request, env));
       if (!await accountAllowed(env.DB, 'scan-user:' + userId, now, 45)
         || !await accountAllowed(env.DB, 'scan-address:' + ip, now, 65)
         || !await accountAllowed(env.DB, 'scan-global', now, 360)) throw new ScanRateLimit();

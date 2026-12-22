@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { MarketPrice, PricePrinting } from '../data/cardVariants';
+import { withRequestTimeout } from '../data/requestTimeout';
 import { collectorService } from '../data/service';
 
 type Baseline = {day: number; previous: number | null; peak: number | null};
@@ -13,11 +14,11 @@ const requests = new Map<string, {validUntil: number; promise: Promise<Baseline 
 
 async function fetchBaselines(batch: Pending[], query: URLSearchParams) {
   try {
-    const response = await fetch(endpoint + '?' + query, {signal: AbortSignal.timeout(9_000)});
-    if (!response.ok) throw new Error('Price baselines unavailable');
-    const {baseline, amounts} = await response.json() as {
-      baseline: number; amounts: Record<string, Omit<Baseline, 'day'>>;
-    };
+    const {baseline, amounts} = await withRequestTimeout(9_000, undefined, async signal => {
+      const response = await fetch(endpoint + '?' + query, {signal});
+      if (!response.ok) throw new Error('Price baselines unavailable');
+      return await response.json() as {baseline: number; amounts: Record<string, Omit<Baseline, 'day'>>};
+    });
     for (const {id, resolve} of batch) {
       resolve(amounts[id] ? {...amounts[id], day: baseline} : undefined);
     }

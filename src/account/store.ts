@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { readBrowserCurrency } from '../app/currencyPreference';
 import type { Currency } from '../app/currencyPreference';
 import type { CardFilterCounts, CardPage } from '../cards/catalog';
+import { withRequestTimeout } from '../data/requestTimeout';
 import { collectorService } from '../data/service';
 import type { WishCard } from '../wishlist/store';
 import type { AvatarKey } from './avatars';
@@ -90,23 +91,27 @@ class AccountError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-async function request<T>(path: string, payload?: unknown, sessionToken?: string | null, signal?: AbortSignal): Promise<T> {
+async function request<T>(path: string, payload?: unknown, sessionToken?: string | null, signal?: AbortSignal,
+  timeout = signal ? 58_000 : 12_000,
+): Promise<T> {
   const headers = new Headers();
   if (sessionToken) headers.set('Authorization', 'Bearer ' + sessionToken);
   if (payload !== undefined) headers.set('Content-Type', 'application/json');
-  const response = await fetch(endpoint + path, {
-    method: payload === undefined ? 'GET' : 'POST',
-    body: payload === undefined ? undefined : JSON.stringify(payload),
-    headers,
-    credentials: 'omit',
-    cache: 'no-store',
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(58_000)]) : AbortSignal.timeout(12_000),
+  return withRequestTimeout(timeout, signal, async active => {
+    const response = await fetch(endpoint + path, {
+      method: payload === undefined ? 'GET' : 'POST',
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+      headers,
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: active,
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new AccountError(response.status, messages[data.error] ?? 'Акаунт тимчасово недоступний. Спробуй ще раз.');
+    }
+    return await response.json() as T;
   });
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    throw new AccountError(response.status, messages[data.error] ?? 'Акаунт тимчасово недоступний. Спробуй ще раз.');
-  }
-  return response.json();
 }
 
 function clearSession() {
@@ -239,11 +244,11 @@ export async function saveCard(card: WishCard, change: {delta: 1 | -1} | {favori
   }
 }
 
-async function sessionRequest<T>(path: string, payload?: unknown, signal?: AbortSignal) {
+async function sessionRequest<T>(path: string, payload?: unknown, signal?: AbortSignal, timeout?: number) {
   const activeToken = token;
   if (!activeToken || state.status !== 'ready') throw new Error(messages.unauthorized);
   try {
-    const result = await request<T>(path, payload, activeToken, signal);
+    const result = await request<T>(path, payload, activeToken, signal, timeout);
     if (activeToken !== token) throw new Error(messages.unauthorized);
     return result;
   } catch (error) {
@@ -285,13 +290,13 @@ export interface CollectionHistory {
 }
 
 export const loadCollectionHistory = (signal: AbortSignal) =>
-  sessionRequest<CollectionHistory>('/collection/history', undefined, AbortSignal.any([signal, AbortSignal.timeout(12_000)]));
+  sessionRequest<CollectionHistory>('/collection/history', undefined, signal, 12_000);
 
 export const loadPersonalCardPage = (query: string, signal: AbortSignal) =>
-  sessionRequest<CardPage>('/cards?' + query, undefined, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+  sessionRequest<CardPage>('/cards?' + query, undefined, signal, 10_000);
 
 export const loadPersonalCardCounts = (query: string, signal: AbortSignal) =>
-  sessionRequest<{counts: CardFilterCounts}>('/cards?' + query, undefined, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+  sessionRequest<{counts: CardFilterCounts}>('/cards?' + query, undefined, signal, 10_000);
 
 export const detectScanCards = (image: string, signal: AbortSignal, review = false) =>
   sessionRequest<{boxes: ScanBox[]; card: ScanResult | null}>('/scan/detect', {image, review}, signal);

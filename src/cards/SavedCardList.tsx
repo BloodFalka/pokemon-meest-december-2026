@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { SavedCard } from '../account/store';
 import { useInfiniteWindow } from '../app/useInfiniteWindow';
 import { imagesForVariant } from '../data/cardVariants';
+import { withRequestTimeout } from '../data/requestTimeout';
 import { collectorService } from '../data/service';
 import { cardName, cardNumber, checklistEntry } from '../sets/catalog';
 import { cardBackUrl } from '../viewer/cardBack';
@@ -51,11 +52,11 @@ export function useSavedCatalog(entries: SavedCard[]) {
       while (next < batches.length && !controller.signal.aborted) {
         const params = batches[next++];
         try {
-          const response = await fetch(endpoint + '?' + params, {
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]),
+          const {items} = await withRequestTimeout(9_000, controller.signal, async signal => {
+            const response = await fetch(endpoint + '?' + params, {signal});
+            if (!response.ok) throw new Error('Card lookup unavailable');
+            return await response.json() as {items: CardHit[]};
           });
-          if (!response.ok) throw new Error('Card lookup unavailable');
-          const {items} = await response.json() as {items: CardHit[]};
           if (controller.signal.aborted) return;
           const found = new Map(items.map(({card, set}) => [wishKey(set.lang, set.id, card.id), {card, set}]));
           for (const key of params.getAll('id')) cache.current.set(key, found.get(key) ?? null);

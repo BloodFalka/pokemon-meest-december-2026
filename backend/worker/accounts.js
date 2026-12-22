@@ -39,6 +39,15 @@ function accountEqual(left, right) {
   return difference === 0;
 }
 
+function accountClientAddress(request, env) {
+  const key = request.headers.get('X-Poki-Relay-Key') ?? '';
+  const secret = env.COLLECTOR_RELAY_KEY;
+  if (secret && key.length === secret.length && accountEqual(key, secret)) {
+    return request.headers.get('X-Poki-Client-IP') ?? 'unknown';
+  }
+  return request.headers.get('CF-Connecting-IP') ?? 'unknown';
+}
+
 function accountProfile({id, email, nickname, avatar, currency = null}) {
   // Account IDs are random UUIDs. A stable choice covers both existing and new accounts.
   let seed = 0;
@@ -76,7 +85,7 @@ async function accountAuth(request, env, body, registering, reply) {
   }
 
   const now = Date.now();
-  const address = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  const address = accountClientAddress(request, env);
   const bucket = accountHex(await accountHmac(pepper, (registering ? 'register:' : 'login:') + address));
   await db.batch([
     db.prepare('DELETE FROM collector_auth_limits WHERE bucket IN (SELECT bucket FROM collector_auth_limits WHERE expires_at <= ? LIMIT 50)').bind(now),

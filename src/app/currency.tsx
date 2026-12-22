@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { saveAccountCurrency, useAccount } from '../account/store';
+import { withRequestTimeout } from '../data/requestTimeout';
 import { collectorService } from '../data/service';
 import { currencies, currencyKey, readBrowserCurrency } from './currencyPreference';
 import type { Currency } from './currencyPreference';
@@ -83,9 +84,11 @@ export function CurrencyProvider({children}: {children: ReactNode}) {
     async function refreshRates() {
       try {
         const endpoint = import.meta.env.DEV ? ratesPath : collectorService + ratesPath;
-        const response = await fetch(endpoint, {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])});
-        if (!response.ok) throw new Error('Exchange rates unavailable');
-        const updated = parseRates(await response.json());
+        const updated = await withRequestTimeout(8_000, controller.signal, async signal => {
+          const response = await fetch(endpoint, {signal});
+          if (!response.ok) throw new Error('Exchange rates unavailable');
+          return parseRates(await response.json());
+        });
         if (!updated) throw new Error('Invalid exchange rates');
         const previous = readRates();
         const latest = previous && previous.day > updated.day ? previous : updated;

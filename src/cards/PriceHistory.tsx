@@ -4,6 +4,7 @@ import { marketNames, marketProductUrl } from '../data/cardVariants';
 import type { CardVariant, Marketplace, PricePrinting } from '../data/cardVariants';
 import { currentPriceDay, dayLabel, historyPeriods, historyStart } from '../data/priceHistory';
 import type { HistoryMonths, PricePoint } from '../data/priceHistory';
+import { withRequestTimeout } from '../data/requestTimeout';
 import { collectorService } from '../data/service';
 import { PriceChart, PricePeriods } from './PriceChart';
 
@@ -27,11 +28,11 @@ export function PriceHistory({printing, variant}: {printing: PricePrinting; vari
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({set, card, variant: variantId});
-    void fetch(endpoint + '?' + params, {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)])})
-      .then(response => {
+    void withRequestTimeout(9_000, controller.signal, async signal => {
+        const response = await fetch(endpoint + '?' + params, {signal});
         if (!response.ok) throw new Error('Price history unavailable');
         return response.json() as Promise<History>;
-      }).then(value => {
+    }).then(value => {
         if (!controller.signal.aborted) setData(value);
       }).catch(() => {
         if (!controller.signal.aborted) setFailed(true);
