@@ -24,7 +24,7 @@ export function PhotoTrigger({photo, label, className = '', fallback, placeholde
   const alternatives = fallback ? (Array.isArray(fallback) ? fallback : [fallback]) : [];
   const photos = [photo, ...alternatives].filter((image): image is Photo => Boolean(image));
   const {candidate, props, key, ready} = useImagePreview(photos.flatMap((image, index) =>
-    photoPreviews(image).map(preview => ({...preview, image, isFallback: index > 0}))));
+    photoPreviews(image).map(preview => ({...preview, image, isFallback: index > 0}))), isSet ? orientCardScan : undefined);
   const usingFallback = (candidate?.isFallback ?? !photo) && !isSet;
   const canOpen = Boolean(photos.length || gallery);
   const alt = usingFallback ? 'Фото відповідного лота Mercari' : label;
@@ -36,11 +36,16 @@ export function PhotoTrigger({photo, label, className = '', fallback, placeholde
   return (
     <button type="button"
       className={[isSet ? 'set-card-visual' : 'thumbnail', classes, ready && 'image-ready', props && !ready && 'image-pending', !props && 'missing'].filter(Boolean).join(' ')}
-      style={back ? cardBackStyle(back) : undefined}
+      style={back && !isSet ? cardBackStyle(back) : undefined}
       disabled={!canOpen} title={!canOpen ? 'Фото недоступне' : undefined}
       aria-label={canOpen ? (isSet ? 'Відкрити карту ' : '') + alt : label + ' · фото недоступне'}
       onClick={event => {
-        const ordered = isSet ? photos : [candidate?.image ?? photos[0]].filter((image): image is Photo => Boolean(image));
+        let ordered = photos;
+        if (!isSet) ordered = [candidate?.image ?? photos[0]].filter((image): image is Photo => Boolean(image));
+        else if (ready && candidate?.isFallback) {
+          const preview = event.currentTarget.querySelector('img')?.currentSrc;
+          ordered = [candidate.image, ...(preview ? [{url: preview}] : []), ...photos.filter(image => image !== candidate.image)];
+        }
         open({photos: ordered, label: alt, card, back, thumbnail: event.currentTarget, gallery, input: event.detail ? 'pointer' : 'keyboard',
           rarity: item?.rarity, labelLanguage: item?.labelLanguage, originalName: item?.originalName});
       }}>

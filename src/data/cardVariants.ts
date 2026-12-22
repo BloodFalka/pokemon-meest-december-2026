@@ -45,7 +45,7 @@ export function selectedCardVariant(card: Pick<VariantImages, 'variants' | 'defa
 export function imagesForVariant(card: VariantImages, variant?: CardVariant) {
   if (!variant?.photo) return card.photos;
   if (variant.id === selectedCardVariant(card)?.id && card.photos.length) return [...card.photos, variant.photo];
-  return [variant.photo];
+  return [variant.photo, ...card.photos];
 }
 
 export const isPaperVariant = (variant?: CardVariant) => variant?.finish === 'non_holo';

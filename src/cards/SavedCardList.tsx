@@ -81,14 +81,15 @@ function savedCardItem(card: WishCard, hit?: CardHit | null) {
   const entry = hit && checklistEntry(hit.card, hit.set);
   const item = hit && entry && setCardPhoto(entry, hit.set);
   const variant = savedVariant(hit, card);
-  const knownVariant = !card.variant || variant;
-  const photos = item && knownVariant ? imagesForVariant(item, variant) : [];
   const displayVariant = variant ?? card.variant;
   const fallback = card.thumbnail ? [{url: card.thumbnail}] : [];
+  const photos = item && (!card.variant || variant)
+    ? [...imagesForVariant(item, variant), ...fallback]
+    : [...fallback, ...item?.photos ?? []];
   const photo: GalleryPhoto = {
     ...item,
     label: item?.label ?? card.label,
-    photos: photos.length ? photos : fallback,
+    photos,
     back: cardBackUrl(card.lang),
     fixedWish: true,
     wish: card,
