@@ -1,4 +1,9 @@
 import { useSyncExternalStore } from 'react';
+import type { MouseEvent } from 'react';
+
+export function isPlainLinkClick(event: MouseEvent<HTMLAnchorElement>) {
+  return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+}
 
 function subscribe(onChange: () => void) {
   window.addEventListener('hashchange', onChange);

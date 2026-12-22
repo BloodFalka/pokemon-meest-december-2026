@@ -5,13 +5,13 @@ import { accountLink } from '../account/navigation';
 import { useAccount } from '../account/store';
 import { publicAsset } from '../data/format';
 import { CatalogIcon } from './CatalogIcon';
-import { route } from './navigation';
+import { isPlainLinkClick, route } from './navigation';
 import { HeaderThemeSwitch } from './ThemeModeSwitch';
 
 export const siteName = 'One Last Dep';
 
-export function Header({active, hash = '', language}: {
-  active?: 'cards' | 'sets' | 'account'; hash?: string; language?: string;
+export function Header({active, hash = '', language, atSetIndex}: {
+  active?: 'cards' | 'sets' | 'account'; hash?: string; language?: string; atSetIndex?: boolean;
 }) {
   const {user, status} = useAccount();
   const avatar = user?.avatar;
@@ -31,6 +31,7 @@ export function Header({active, hash = '', language}: {
         <nav className="masthead-nav" aria-label="Каталог">
           <a href={route('cards', hash)} aria-current={active === 'cards' ? 'page' : undefined}><CatalogIcon page="cards" />Карти</a>
           <a href={route('sets', hash, language ? {lang: language} : {})}
+            onClick={event => { if (atSetIndex && isPlainLinkClick(event)) event.preventDefault(); }}
             aria-current={active === 'sets' ? 'page' : undefined}><CatalogIcon page="sets" />Сети</a>
         </nav>
         <div className="masthead-actions">

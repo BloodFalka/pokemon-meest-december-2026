@@ -4,7 +4,7 @@ import { accountLink } from '../account/navigation';
 import { useOpenScan } from '../account/scan/ScanDialog';
 import { CatalogIcon } from './CatalogIcon';
 import { ScannerEmblem } from './ScannerEmblem';
-import { route } from './navigation';
+import { isPlainLinkClick, route } from './navigation';
 import { useNavigationVisibility } from './useNavigationVisibility';
 
 type Destination = 'sets' | 'card-catalog';
@@ -19,10 +19,11 @@ interface Props {
   active?: Destination;
   hash: string;
   language?: string;
+  atSetIndex?: boolean;
   action?: ReactNode;
 }
 
-export function BottomNav({active, hash, language, action}: Props) {
+export function BottomNav({active, hash, language, atSetIndex, action}: Props) {
   const nav = useRef<HTMLElement>(null);
   const openScan = useOpenScan();
   const pressedWhileCompact = useRef(false);
@@ -75,7 +76,13 @@ export function BottomNav({active, hash, language, action}: Props) {
     const shouldWait = compact || expanding || pressedWhileCompact.current;
     pressedWhileCompact.current = false;
     expand();
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (!isPlainLinkClick(event)) return;
+    if (id === 'sets' && atSetIndex) {
+      event.preventDefault();
+      next.current = null;
+      setExpanding(false);
+      return;
+    }
     if (id === 'scan' && openScan()) {
       event.preventDefault();
       return;

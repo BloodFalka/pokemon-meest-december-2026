@@ -157,7 +157,7 @@ export function SetsPage() {
 
   return (
     <>
-      <Header active="sets" hash={hash} language={languageGroup} />
+      <Header active="sets" hash={hash} language={languageGroup} atSetIndex={!setId} />
       <main className="shell sets-main">
         <section className={'sets-hero' + (setId ? ' sets-hero-detail' : '')} aria-labelledby="sets-title">
           <div className="sets-hero-copy">
@@ -270,7 +270,7 @@ export function SetsPage() {
           {new URL(url).hostname === 'scrydex.com' ? 'Scrydex' : 'Каталог Pokémon'}
         </ExternalLink>)}
       </Footer>
-      <BottomNav active="sets" hash={hash} language={languageGroup} />
+      <BottomNav active="sets" hash={hash} language={languageGroup} atSetIndex={!setId} />
     </>
   );
 }
