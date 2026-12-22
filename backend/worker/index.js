@@ -119,6 +119,13 @@ async function writeBoard(db, action, reply) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/internal/migration-snapshot') return migrationSnapshot(request, url, env);
+    if (env.COLLECTOR_WRITES_PAUSED === '1' && request.method === 'POST') {
+      const origin = request.headers.get('origin');
+      const headers = {'Cache-Control': 'no-store', 'Retry-After': '60'};
+      if (origin && origins.has(origin)) headers['Access-Control-Allow-Origin'] = origin;
+      return Response.json({error: 'migration_in_progress'}, {status: 503, headers});
+    }
     if (url.pathname.startsWith('/catalog/') || url.pathname.startsWith('/media/')) {
       return catalogRequest(request, url, env);
     }
