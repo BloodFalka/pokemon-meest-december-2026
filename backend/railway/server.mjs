@@ -13,7 +13,7 @@ const railwayDomain = process.env.RAILWAY_PUBLIC_DOMAIN;
 const origin = railwayDomain ? 'https://' + railwayDomain : 'http://localhost';
 const mediaOrigin = 'https://one-last-dep-media.poki-collector.workers.dev';
 const cardCorpusOrigin = 'https://img.cardcorpus.com';
-const cardCorpusImage = /^\/s1\/(?:240|480|960)\/[a-f\d]{32}\.avif$/i;
+const cardCorpusImage = /^\/s1\/(?:240|480|960)\/[a-f\d]{32}\.avif$/;
 let database;
 
 function currentDatabase() {
@@ -28,6 +28,14 @@ async function proxyCardCorpusImage(request, path) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
+  const mirrored = await fetch(mediaOrigin + '/media/cardcorpus' + path, {
+    method: request.method, headers, redirect: 'error',
+    signal: AbortSignal.any([request.signal, AbortSignal.timeout(8500)]),
+  }).catch(() => null);
+  if (mirrored?.status === 304 || (mirrored?.ok && mirrored.headers.get('content-type') === 'image/avif')) {
+    return mirrored;
+  }
+  await mirrored?.body?.cancel();
   const upstream = await fetch(cardCorpusOrigin + path, {
     method: request.method, headers, redirect: 'error',
     signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),

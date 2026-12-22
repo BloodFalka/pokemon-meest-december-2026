@@ -388,6 +388,8 @@ function assetKey(base, suffix) {
 
 async function imageInventory() {
   const cards = new Set();
+  const cardCorpus = new Set();
+  const previewKey = /^https:\/\/img\.cardcorpus\.com\/s1\/(?:240|480|960)\/([a-f\d]{32})\.avif$/;
   for (const language of languages) {
     const index = await readSnapshot(language);
     await across(index.filter(set => set.hasChecklist !== false), 6, async ({id}) => {
@@ -395,10 +397,15 @@ async function imageInventory() {
       for (const card of set?.cards ?? []) {
         const key = assetKey(card.image, '/high.webp');
         if (key) cards.add(key);
+        const sources = [card.photo, card.photoThumb, ...card.variants?.map(variant => variant.photo?.url) ?? []];
+        for (const source of sources) {
+          const hash = typeof source === 'string' && previewKey.exec(source)?.[1];
+          if (hash) cardCorpus.add('cardcorpus/s1/240/' + hash + '.avif');
+        }
       }
     });
   }
-  return cards;
+  return {cards, cardCorpus};
 }
 
 function mediaOrigin() {
@@ -603,15 +610,43 @@ async function copyMedia(origin, copyPrevious) {
 async function mirrorMedia() {
   const origin = mediaOrigin();
   if (origin === backend) throw new Error('Set CATALOG_R2_ORIGIN to sync media to the project bucket');
-  await copyMedia(origin, process.env.CATALOG_R2_COPY_SOURCE === 'true');
+  const copyingPrevious = process.env.CATALOG_R2_COPY_SOURCE === 'true';
+  await copyMedia(origin, copyingPrevious);
+  if (copyingPrevious) return;
+
+  const batch = Number(process.env.CARD_CORPUS_IMAGE_BATCH ?? 6000);
+  if (!Number.isSafeInteger(batch) || batch < 0 || batch > 12000) throw new Error('Invalid CardCorpus image batch');
+  const [{cardCorpus}, stored] = await Promise.all([imageInventory(), listMedia(origin, {cardCorpus: true})]);
+  const pending = [...cardCorpus].filter(key => !stored.has(key));
+  let saved = 0;
+  let unavailable = 0;
+  let transient = 0;
+  await across(pending.slice(0, batch), 12, async key => {
+    try {
+      const response = await fetch(origin + '/media/' + key, {signal: AbortSignal.timeout(12000)});
+      await response.arrayBuffer();
+      if (response.ok && response.headers.get('content-type') === 'image/avif') saved++;
+      else if (response.status === 404) unavailable++;
+      else transient++;
+    } catch {
+      transient++;
+    }
+  });
+  console.log('CardCorpus previews:', JSON.stringify({total: cardCorpus.size, saved, unavailable, transient, queued: pending.length - saved}));
+  if (transient) throw new Error(transient + ' CardCorpus thumbnails remain queued for retry');
 }
 
 async function reportMedia() {
   const origin = mediaOrigin();
   if (origin !== backend && process.env.CATALOG_R2_COPY_SOURCE === 'true') await waitForMediaOrigin(origin);
-  const [{stored, unavailable}, cards] = await Promise.all([storedImages(), imageInventory()]);
+  const [{stored, unavailable}, {cards, cardCorpus}, storedCorpus] = await Promise.all([
+    storedImages(), imageInventory(), listMedia(origin, {cardCorpus: true}),
+  ]);
   console.log('R2 inventory:', JSON.stringify(mediaTotals(stored)));
   console.log('Preview coverage:', JSON.stringify(mediaCoverage([...cards], stored, unavailable)));
+  const mirrored = [...cardCorpus].filter(key => storedCorpus.has(key)).length;
+  const bytes = [...storedCorpus.values()].reduce((sum, item) => sum + item.size, 0);
+  console.log('CardCorpus R2 inventory:', JSON.stringify({objects: storedCorpus.size, bytes, thumbnails: mirrored, queued: cardCorpus.size - mirrored}));
 }
 
 if (process.argv[2] === 'metadata') await metadata();

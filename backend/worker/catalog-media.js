@@ -1,5 +1,6 @@
 const mediaKeyPattern = /^tcgdex\/(ja|en|zh-cn|zh-tw|ko)\/(?:[a-z\d_+.%@-]+\/){0,8}[a-z\d_+.%@-]+\.webp$/i;
 const collectionPhotoPattern = /^photos\/(?:[a-z\d_-]+\/)*[a-z\d_.-]+\.webp$/i;
+const cardCorpusMediaPattern = /^cardcorpus\/s1\/(?:240|480|960)\/[a-f\d]{32}\.avif$/;
 const maxImageBytes = 5 * 1024 * 1024;
 const mediaNotFoundBackoff = 7 * 86_400_000;
 
@@ -10,12 +11,13 @@ function validMediaKey(key, collectionPhotos) {
 }
 
 async function mediaInventory(bucket, body, collectionPhotos = false) {
-  const {cursor, missing = false, photos = false} = body ?? {};
+  const {cursor, missing = false, photos = false, cardCorpus = false} = body ?? {};
   if ((cursor !== undefined && (typeof cursor !== 'string' || cursor.length > 8192)) || typeof missing !== 'boolean'
-    || typeof photos !== 'boolean' || (photos && (!collectionPhotos || missing))) {
+    || typeof photos !== 'boolean' || typeof cardCorpus !== 'boolean'
+    || (photos && (!collectionPhotos || missing || cardCorpus)) || (cardCorpus && (!collectionPhotos || missing))) {
     return Response.json({error: 'invalid_cursor'}, {status: 400});
   }
-  const prefix = photos ? 'photos/' : missing ? 'missing/tcgdex/' : 'tcgdex/';
+  const prefix = photos ? 'photos/' : cardCorpus ? 'cardcorpus/' : missing ? 'missing/tcgdex/' : 'tcgdex/';
   const page = await bucket.list({prefix, cursor, limit: 1000});
   const cutoff = Date.now() - mediaNotFoundBackoff;
   return Response.json({
@@ -66,13 +68,45 @@ async function bucketWrites(bucket, files) {
 
 async function publicMedia(request, url, bucket, collectionPhotos = false) {
   const key = url.pathname.slice('/media/'.length);
-  if (!validMediaKey(key, collectionPhotos)) return catalogPublic('{"error":"not_found"}', 404);
+  const cardCorpus = collectionPhotos && cardCorpusMediaPattern.test(key);
+  if (!cardCorpus && !validMediaKey(key, collectionPhotos)) return catalogPublic('{"error":"not_found"}', 404);
   if (!['GET', 'HEAD'].includes(request.method)) return catalogPublic('{"error":"method_not_allowed"}', 405);
   const object = request.method === 'HEAD' ? await bucket.head(key) : await bucket.get(key);
+  if (!object && cardCorpus && request.method === 'GET') return cacheCardCorpusImage(bucket, key);
   if (!object) return catalogPublic('{"error":"not_found"}', 404);
 
+  return mediaResponse(request, object, cardCorpus ? 'image/avif' : 'image/webp');
+}
+
+const immutableArtwork = 'public, max-age=31536000, immutable';
+
+async function cacheCardCorpusImage(bucket, key) {
+  const url = 'https://img.cardcorpus.com/' + key.slice('cardcorpus/'.length);
+  try {
+    const upstream = await fetch(url, {redirect: 'error', signal: AbortSignal.timeout(6500)});
+    if (!upstream.ok || upstream.headers.get('content-type') !== 'image/avif'
+      || Number(upstream.headers.get('content-length')) > maxImageBytes) {
+      await upstream.body?.cancel();
+      return catalogPublic('{"error":"image_unavailable"}', upstream.status === 404 ? 404 : 502);
+    }
+    const bytes = await upstream.arrayBuffer();
+    if (bytes.byteLength < 12 || bytes.byteLength > maxImageBytes) return catalogPublic('{"error":"invalid_image_data"}', 502);
+    const object = await bucket.put(key, bytes, {
+      onlyIf: new Headers({'If-None-Match': '*'}),
+      httpMetadata: {contentType: 'image/avif', cacheControl: immutableArtwork},
+    });
+    const headers = {'Content-Type': 'image/avif', 'Content-Length': String(bytes.byteLength),
+      'Cache-Control': immutableArtwork, 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': '*'};
+    if (object) headers.ETag = object.httpEtag;
+    return new Response(bytes, {headers});
+  } catch {
+    return catalogPublic('{"error":"image_unavailable"}', 502);
+  }
+}
+
+async function mediaResponse(request, object, contentType) {
   const headers = new Headers({
-    'Cache-Control': 'public, max-age=86400', 'Content-Type': 'image/webp',
+    'Cache-Control': contentType === 'image/avif' ? immutableArtwork : 'public, max-age=86400', 'Content-Type': contentType,
     'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff',
     'Content-Length': String(object.size), ETag: object.httpEtag,
   });

@@ -5,7 +5,7 @@
   aspect-ratio: 63 / 88;
   border: 0;
   border-radius: 8px;
-  background: var(--surface-raised);
+  background: var(--surface-raised) var(--card-back, none) center / cover no-repeat;
   color: var(--on-photo);
   padding: 0;
   overflow: hidden;

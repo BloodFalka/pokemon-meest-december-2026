@@ -24,7 +24,7 @@ on:
         type: boolean
         default: false
       image_batch:
-        description: Use 0 to report R2 inventory only
+        description: CardCorpus thumbnails to mirror per run (0 reports inventory)
         type: number
         default: 6000
       rates_only:
@@ -90,6 +90,7 @@ jobs:
       - run: node scripts/sync-catalog.mjs images
         env:
           CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN || 'https://one-last-dep-media.poki-collector.workers.dev' }}
+          CARD_CORPUS_IMAGE_BATCH: ${{ inputs.image_batch || 6000 }}
 
   media-migration:
     if: vars.CATALOG_R2_COPY_SOURCE == 'true' && !inputs.reindex_only && (github.event_name != 'workflow_dispatch' || (!inputs.rates_only && inputs.image_batch != 0))

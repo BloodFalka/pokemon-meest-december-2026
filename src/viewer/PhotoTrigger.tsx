@@ -36,7 +36,7 @@ export function PhotoTrigger({photo, label, className = '', fallback, placeholde
   return (
     <button type="button"
       className={[isSet ? 'set-card-visual' : 'thumbnail', classes, ready && 'image-ready', props && !ready && 'image-pending', !props && 'missing'].filter(Boolean).join(' ')}
-      style={back && !isSet ? cardBackStyle(back) : undefined}
+      style={back ? cardBackStyle(back) : undefined}
       disabled={!canOpen} title={!canOpen ? 'Фото недоступне' : undefined}
       aria-label={canOpen ? (isSet ? 'Відкрити карту ' : '') + alt : label + ' · фото недоступне'}
       onClick={event => {
