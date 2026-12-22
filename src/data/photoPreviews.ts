@@ -12,6 +12,7 @@ function responsive(small: string, medium: string, smallWidth: number): ImagePre
 }
 
 function sourcePreviews(source: string): ImagePreview[] {
+  if (/^\.\/catalog-preview\/[a-f\d]{20}\.webp$/.test(source)) return [{src: publicAsset(source)}];
   const original = originalCatalogImage(source);
   const tcgdex = /^(https:\/\/assets\.tcgdex\.net\/.+)\/(?:low|medium|high)\.webp$/.exec(original)?.[1];
   if (tcgdex) {

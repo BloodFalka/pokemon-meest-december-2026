@@ -18,20 +18,22 @@ import { cardName, cardNumber, checklistEntry } from '../sets/catalog';
 import { Wishlist } from '../wishlist/Wishlist';
 import { wishKey } from '../wishlist/store';
 import { DesktopCardFilters, MobileCardFilters } from './CardFilterControls';
-import { cardCountQuery, cardCriteriaParams, cardSortLabels, hasPersonalCardFilters, loadCards, readCardCriteria } from './catalog';
-import type { CardCriteria, CardFacets, CardFilters, CardHit, CardPage } from './catalog';
+import { cardCountQuery, cardCriteriaParams, cardSortLabels, hasPersonalCardFilters, loadCardPreview, loadCards, readCardCriteria } from './catalog';
+import type { CardCriteria, CardFacets, CardFilters, CardHit, CardPage, CardPreview } from './catalog';
 import { useCardFilterCounts } from './useCardFilterCounts';
 
 const headerArt = ['M6a 139/103', 'M6a 164/103'];
 const integer = new Intl.NumberFormat('uk-UA');
+const previewDate = new Intl.DateTimeFormat('uk-UA', {dateStyle: 'medium', timeZone: 'UTC'});
 
-function SearchResults({criteria, hash, onFacets}: {
-  criteria: CardCriteria; hash: string; onFacets: (facets: CardFacets | undefined) => void;
+function SearchResults({criteria, hash, onFacets, featured}: {
+  criteria: CardCriteria; hash: string; onFacets: (facets: CardFacets | undefined) => void; featured: boolean;
 }) {
   const account = useAccount();
   const layout = useCardLayout();
   const [hits, setHits] = useState<CardHit[]>([]);
   const [page, setPage] = useState<CardPage>();
+  const [preview, setPreview] = useState<CardPreview>();
   const [request, setRequest] = useState({offset: 0});
   const [loading, setLoading] = useState(true);
   const [issue, setIssue] = useState(false);
@@ -42,8 +44,17 @@ function SearchResults({criteria, hash, onFacets}: {
 
   useEffect(() => {
     const controller = new AbortController();
+    const backup = new AbortController();
+    const timer = featured && !request.offset ? window.setTimeout(() => {
+      void loadCardPreview(backup.signal).then(data => {
+        if (!backup.signal.aborted) setPreview(data);
+      }).catch(() => {});
+    }, 1200) : undefined;
     void loadCards(criteria, request.offset, controller.signal, true).then(result => {
       if (controller.signal.aborted) return;
+      window.clearTimeout(timer);
+      backup.abort();
+      setPreview(undefined);
       setHits(previous => {
         const unique = new Map((request.offset ? previous : []).map(hit => [wishKey(hit.set.lang, hit.set.id, hit.card.id), hit]));
         for (const hit of result.items) unique.set(wishKey(hit.set.lang, hit.set.id, hit.card.id), hit);
@@ -56,8 +67,12 @@ function SearchResults({criteria, hash, onFacets}: {
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
     });
-    return () => controller.abort();
-  }, [criteria, request, onFacets]);
+    return () => {
+      controller.abort();
+      backup.abort();
+      window.clearTimeout(timer);
+    };
+  }, [criteria, request, onFacets, featured]);
 
   useLayoutEffect(() => {
     if (loading || focus.current === null) return;
@@ -65,10 +80,17 @@ function SearchResults({criteria, hash, onFacets}: {
     focus.current = null;
   }, [loading, hits]);
 
-  const gallery = useMemo(() => hits.map(({card, set}) => {
+  const saved = page ? undefined : preview;
+  const gallery = useMemo(() => (saved?.items ?? hits).map(({card, set}, index) => {
     const entry = checklistEntry(card, set);
-    return {entry, item: setCardPhoto(entry, set), set};
-  }), [hits]);
+    const item = setCardPhoto(entry, set);
+    const artwork = saved?.items[index]?.previewArtwork;
+    if (artwork && /^[a-f\d]{20}\.webp$/.test(artwork)) {
+      const url = './catalog-preview/' + artwork;
+      item.photos.unshift({url, thumb: url});
+    }
+    return {entry, item, set};
+  }), [hits, saved]);
   const items = useMemo(() => gallery.map(({item}) => item), [gallery]);
   const owned = useMemo(() => new Set([...account.cards.values()].filter(saved => saved.quantity > 0)
     .map(({card}) => wishKey(card.lang, card.set, card.cardId))), [account.cards]);
@@ -102,22 +124,24 @@ function SearchResults({criteria, hash, onFacets}: {
   return <>
     <div className="card-results-heading">
       <h2>{title}</h2>
-      <p role="status" aria-busy={loading && !page}>
+      <p role="status" aria-busy={loading && !page && !saved}>
         {page ? <>{page.featuredYear && <time dateTime={String(page.featuredYear)}>{page.featuredYear}</time>}
           <span>Карт знайдено {integer.format(Math.max(page.total, hits.length))}</span></>
-          : loading && <span>Карт знайдено <Placeholder /></span>}
+          : saved ? <><time dateTime={String(saved.featuredYear)}>{saved.featuredYear}</time>
+            <span>Карт у добірці {integer.format(saved.items.length)}</span></>
+            : loading && <span>Карт знайдено <Placeholder /></span>}
       </p>
       <CardLayoutPicker />
     </div>
-    {issue && <div className="card-search-empty" role="status">
-      <p>Не вдалося завантажити карти.</p>
-      <button type="button" className="sets-more" onClick={() => loadPage(request.offset)}>Спробувати ще раз</button>
+    {(issue || saved) && <div className="card-search-empty" role="status">
+      <p>{saved ? 'Збережена добірка від ' + previewDate.format(new Date(saved.captured)) : 'Не вдалося завантажити карти.'}</p>
+      {issue && <button type="button" className="sets-more" onClick={() => loadPage(request.offset)}>Спробувати ще раз</button>}
     </div>}
-    {!issue && !loading && !hits.length && <p className="card-search-empty" role="status">
+    {!issue && !loading && !gallery.length && <p className="card-search-empty" role="status">
       {noMatches}
     </p>}
-    <ul ref={list} className="card-library" data-layout={layout} aria-label="Знайдені карти" aria-busy={loading}>
-      {!hits.length && loading && Array.from({length: 8}, (_, index) =>
+    <ul ref={list} className="card-library" data-layout={layout} aria-label="Знайдені карти" aria-busy={loading && !saved}>
+      {!gallery.length && loading && Array.from({length: 8}, (_, index) =>
         <li key={index} className="set-card-skeleton" aria-hidden="true"><div /><span /></li>)}
       {gallery.map(({entry, item, set}, index) => {
         const wish = item.wish;
@@ -241,7 +265,7 @@ export function CardsPage() {
             {account.status === 'loading' ? <p>Завантажую акаунт…</p>
               : account.status === 'guest' ? <a href={accountLink()}>Увійти, щоб застосувати особисті фільтри</a>
                 : <p>Особисті фільтри доступні після завантаження акаунта.</p>}
-          </div> : <SearchResults key={params + '|' + membership} criteria={criteria} hash={hash} onFacets={receiveFacets} />}
+          </div> : <SearchResults key={params + '|' + membership} criteria={criteria} hash={hash} onFacets={receiveFacets} featured={!params} />}
         </div>
       </div>
     </main>

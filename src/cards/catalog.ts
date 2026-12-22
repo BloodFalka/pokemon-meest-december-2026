@@ -79,6 +79,23 @@ export interface CardPage {
   facets?: CardFacets;
 }
 
+export interface CardPreview {
+  items: (CardHit & {previewArtwork?: string})[];
+  featuredYear: number;
+  captured: string;
+}
+
+export async function loadCardPreview(signal: AbortSignal): Promise<CardPreview> {
+  return withRequestTimeout(5_000, signal, async active => {
+    const response = await fetch(import.meta.env.BASE_URL + 'catalog-preview/featured.json', {signal: active});
+    if (!response.ok) throw new Error('Збережена добірка недоступна.');
+    const data = await response.json() as CardPreview;
+    if (!Array.isArray(data?.items) || !data.items.length || !Number.isSafeInteger(data.featuredYear)
+      || !/^\d{4}-\d{2}-\d{2}$/.test(data.captured)) throw new Error('Збережена добірка недоступна.');
+    return data;
+  });
+}
+
 const endpoint = import.meta.env.DEV ? '/catalog/cards' : collectorService + '/catalog/cards';
 
 export function parseCardPrice(value: string) {
