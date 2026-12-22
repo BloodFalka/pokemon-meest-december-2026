@@ -136,10 +136,13 @@
   background: var(--catalog-hero);
 }
 .profile-avatar {
+  position: relative;
   display: grid;
   place-items: center;
   width: clamp(45px, 8vw, 66px);
   aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--strong-fill);
   color: var(--on-strong);
@@ -367,4 +370,82 @@
 }
 @media (max-width: 460px) {
   .collection-history .price-periods { flex-basis: 100%; }
+}
+
+.profile-avatar:hover { border-color: var(--indigo); }
+.profile-avatar > .pokemon-avatar-art { width: 100%; }
+.avatar-edit-mark {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inset: auto -5px -5px auto;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--surface-raised);
+}
+.avatar-dialog {
+  width: min(442px, calc(100% - 20px));
+  max-height: min(620px, 91dvh);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 12px 44px var(--shadow-color);
+}
+.avatar-dialog::backdrop { background: var(--photo-backdrop); }
+.avatar-form { display: grid; gap: 11px; padding: clamp(10px, 3vw, 17px); }
+.avatar-form header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.avatar-form h2 { margin: 0; font-size: 1.14rem; }
+.avatar-close {
+  flex: none;
+  width: 42px;
+  min-height: 42px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 1.45rem;
+}
+.avatar-choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+.avatar-option {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 3px;
+  border: 2px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-raised);
+  font-size: .75rem;
+  font-weight: 710;
+  overflow-wrap: anywhere;
+  text-align: center;
+  cursor: pointer;
+}
+.avatar-option:hover { border-color: var(--indigo); }
+.avatar-option:has(:checked) { border-color: var(--strong-fill); background: var(--accent-soft); }
+.avatar-option:has(:focus-visible) { outline: 2px solid var(--indigo); outline-offset: 1px; }
+.avatar-option .pokemon-avatar-art { width: min(100%, 65px); border-radius: 9px; }
+.avatar-form footer { display: flex; justify-content: end; padding: 0; }
+.avatar-form .account-primary:disabled { opacity: .5; cursor: default; }
+@media (max-width: 420px) {
+  .avatar-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .avatar-option .pokemon-avatar-art { width: min(100%, 55px); }
+  .avatar-form footer .account-primary { width: 100%; }
 }

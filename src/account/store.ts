@@ -2,12 +2,14 @@ import { useSyncExternalStore } from 'react';
 import type { CardFilterCounts, CardPage } from '../cards/catalog';
 import { collectorService } from '../data/service';
 import type { WishCard } from '../wishlist/store';
+import type { AvatarKey } from './avatars';
 import type { ScanBox, ScanResult, ScanSelection } from './scan/photo';
 
 export interface CollectorUser {
   id: string;
   email: string;
   nickname: string;
+  avatar?: AvatarKey;
 }
 
 export interface SavedCard {
@@ -61,6 +63,7 @@ export const useCardBusy = (key: string) => useSyncExternalStore(subscribe, () =
 const messages: Record<string, string> = {
   invalid_email: 'Перевір адресу електронної пошти.',
   invalid_nickname: 'Нікнейм має містити від 2 до 32 символів.',
+  invalid_avatar: 'Обери покемона з добірки.',
   invalid_password: 'Введи пароль до 128 символів.',
   weak_password: 'Пароль має містити від 8 символів, малу й велику літеру, цифру та спецсимвол.',
   password_mismatch: 'Паролі не збігаються.',
@@ -217,6 +220,13 @@ async function sessionRequest<T>(path: string, payload?: unknown, signal?: Abort
     if (activeToken === token && error instanceof AccountError && error.status === 401) clearSession();
     throw error;
   }
+}
+
+export async function saveAvatar(avatar: AvatarKey) {
+  revision++;
+  const {user} = await sessionRequest<{user: CollectorUser}>('/avatar', {avatar});
+  revision++;
+  setState({...state, user});
 }
 
 export interface CollectionHistory {

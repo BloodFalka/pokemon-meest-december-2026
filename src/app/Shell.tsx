@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { AvatarImage } from '../account/AvatarImage';
+import { isAvatar } from '../account/avatars';
 import { accountLink } from '../account/navigation';
 import { useAccount } from '../account/store';
 import { publicAsset } from '../data/format';
@@ -28,6 +30,7 @@ function CurrencyPicker() {
 
 export function Header({account = true}: {account?: boolean}) {
   const {user, status} = useAccount();
+  const avatar = user?.avatar;
   return (
     <header className="site-header">
       <div className="shell masthead flex items-center justify-between">
@@ -43,9 +46,10 @@ export function Header({account = true}: {account?: boolean}) {
         <div className="masthead-actions">
           <CurrencyPicker />
           {account && <a className="account-link" href={accountLink()} title={user?.nickname ?? 'Акаунт'}>
-            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8"
-              strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" /></svg>
-            <span>{user?.nickname ?? (status === 'guest' ? 'Увійти' : 'Акаунт')}</span>
+            {isAvatar(avatar) ? <AvatarImage avatar={avatar} eager />
+              : <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8"
+                strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" /></svg>}
+            <span className="account-name">{user?.nickname ?? (status === 'guest' ? 'Увійти' : 'Акаунт')}</span>
           </a>}
         </div>
       </div>

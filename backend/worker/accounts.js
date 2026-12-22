@@ -1,9 +1,14 @@
 const accountEncoder = new TextEncoder();
 const accountSessionLifetime = 30 * 86_400_000;
 const accountRateWindow = 15 * 60_000;
+// Keep this order fixed so accounts with no choice retain their assigned Pokémon.
+const accountAvatars = [
+  'pikachu', 'eevee', 'umbreon', 'gengar', 'charizard', 'mewtwo',
+  'rayquaza', 'lugia', 'greninja', 'lucario', 'psyduck', 'jigglypuff',
+];
 const accountRoutes = new Map([
   ['/account/register', 'POST'], ['/account/login', 'POST'], ['/account/logout', 'POST'],
-  ['/account/session', 'GET'], ['/account/cards', 'GET'], ['/account/collection/history', 'GET'], ['/account/collection', 'POST'], ['/account/favorites', 'POST'],
+  ['/account/session', 'GET'], ['/account/avatar', 'POST'], ['/account/cards', 'GET'], ['/account/collection/history', 'GET'], ['/account/collection', 'POST'], ['/account/favorites', 'POST'],
   ['/account/scan/detect', 'POST'], ['/account/scan/read', 'POST'], ['/account/scan/compare', 'POST'], ['/account/scan/collection', 'POST'],
 ]);
 
@@ -32,8 +37,11 @@ function accountEqual(left, right) {
   return difference === 0;
 }
 
-function accountProfile({id, email, nickname}) {
-  return {id, email, nickname};
+function accountProfile({id, email, nickname, avatar}) {
+  // Account IDs are random UUIDs. A stable choice covers both existing and new accounts.
+  let seed = 0;
+  for (const char of id) seed = (31 * seed + char.charCodeAt(0)) >>> 0;
+  return {id, email, nickname, avatar: accountAvatars.includes(avatar) ? avatar : accountAvatars[seed % accountAvatars.length]};
 }
 
 async function accountAllowed(db, bucket, now, maximum) {
@@ -93,7 +101,7 @@ async function accountAuth(request, env, body, registering, reply) {
     user = created.results[0];
     if (!user) return reply(409, {error: 'email_in_use'});
   } else {
-    user = await db.prepare('SELECT id, nickname, email, password_salt, password_hash FROM collector_users WHERE email = ?').bind(email).first();
+    user = await db.prepare('SELECT id, nickname, email, avatar, password_salt, password_hash FROM collector_users WHERE email = ?').bind(email).first();
     const hash = await accountPasswordHash(password, user?.password_salt ?? '0'.repeat(32), pepper);
     if (!accountEqual(hash, user?.password_hash ?? '0'.repeat(64)) || !user) return reply(401, {error: 'invalid_credentials'});
     await db.prepare('INSERT INTO collector_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
@@ -173,10 +181,17 @@ async function accountRequest(request, url, env) {
       return reply(200, {});
     }
     const user = await db.prepare(`
-      SELECT u.id, u.nickname, u.email FROM collector_sessions s
+      SELECT u.id, u.nickname, u.email, u.avatar FROM collector_sessions s
       JOIN collector_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?
     `).bind(hash, Date.now()).first();
     if (!user) return reply(401, {error: 'unauthorized'});
+    if (url.pathname === '/account/avatar') {
+      const body = await readBody(request);
+      if (!accountAvatars.includes(body?.avatar)) return reply(400, {error: 'invalid_avatar'});
+      const updated = await db.prepare('UPDATE collector_users SET avatar = ? WHERE id = ? RETURNING avatar')
+        .bind(body.avatar, user.id).first();
+      return reply(200, {user: accountProfile({...user, avatar: updated.avatar})});
+    }
     if (url.pathname === '/account/collection/history') return reply(200, await accountCollectionHistory(db, user.id));
     if (url.pathname === '/account/cards') return await searchCatalogCards(url, db, reply, user.id);
     if (url.pathname === '/account/scan/collection') return await scanBatchCollection(db, user.id, await readBody(request), reply);
@@ -184,7 +199,7 @@ async function accountRequest(request, url, env) {
     if (url.pathname !== '/account/session') return await accountWriteCard(db, user.id, url.pathname, await readBody(request), reply);
     const {results} = await db.prepare('SELECT card, quantity, favorite FROM collector_cards WHERE user_id = ?').bind(user.id).all();
     const cards = results.map(row => ({card: JSON.parse(row.card), quantity: row.quantity, favorite: Boolean(row.favorite)}));
-    return reply(200, {user, cards});
+    return reply(200, {user: accountProfile(user), cards});
   } catch (error) {
     console.error('Collector account request failed', url.pathname, error.name);
     return reply(503, {error: 'account_unavailable'});

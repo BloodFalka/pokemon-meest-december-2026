@@ -33,7 +33,7 @@
 }
 .account-link:hover { border-color: var(--indigo); }
 .account-link svg { flex: none; }
-.account-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-link .account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sets-collector-link {
   display: inline-flex;
   align-items: center;
@@ -123,5 +123,17 @@
 
 @media (max-width: 365px) {
   .masthead-actions .account-link { justify-content: center; }
-  .masthead-actions .account-link span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .masthead-actions .account-link .account-name { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 }
+
+.pokemon-avatar-art {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: inherit;
+  background: radial-gradient(circle at 40% 32%, color-mix(in srgb, var(--avatar-color), white 65%), var(--avatar-color));
+}
+.pokemon-avatar-art img { display: block; width: 100%; height: 100%; padding: 4%; object-fit: contain; }
+.account-link .pokemon-avatar-art { flex: none; width: 26px; border-radius: 8px; }

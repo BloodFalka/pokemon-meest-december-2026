@@ -11,6 +11,7 @@ import { preferredMarketPrice } from '../data/cardVariants';
 import { wishKey } from '../wishlist/store';
 import { CollectorNotice } from './CollectorControls';
 import { CollectionPriceHistory } from './CollectionPriceHistory';
+import { ProfileAvatar } from './ProfileAvatar';
 import { ThemePicker } from './ThemePicker';
 import { accountReturn, scanReturn, setsHome } from './navigation';
 import { authenticate, signOut, useAccount } from './store';
@@ -185,7 +186,7 @@ function Profile({user, cards, returnPath}: {user: CollectorUser; cards: Readonl
 
   return <div className="profile">
     <section className="profile-hero" aria-labelledby="profile-title">
-      <div className="profile-avatar" aria-hidden="true">{Array.from(user.nickname)[0]?.toLocaleUpperCase('uk')}</div>
+      <ProfileAvatar user={user} />
       <div className="profile-identity"><h1 id="profile-title">{user.nickname}</h1><p>{user.email}</p></div>
       <button type="button" className="profile-logout" disabled={leaving} onClick={() => void logout()}>Вийти</button>
       <dl className="profile-stats">

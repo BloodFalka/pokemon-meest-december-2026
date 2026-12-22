@@ -2,10 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { FormEvent } from 'react';
 import { CollectorNotice } from '../account/CollectorControls';
 import { accountLink } from '../account/navigation';
+import { useOpenScan } from '../account/scan/ScanDialog';
 import { useAccount } from '../account/store';
 import { BottomNav } from '../app/BottomNav';
 import { Header } from '../app/Shell';
 import { useLocationHash } from '../app/navigation';
+import openAIBlossom from '../app/openai-blossom.svg';
 import { useLoadMoreOnScroll } from '../app/useInfiniteWindow';
 import { cardPhotos } from '../data/card-photos';
 import { publicAsset } from '../data/format';
@@ -136,6 +138,7 @@ function SearchResults({criteria, hash, onFacets}: {
 }
 
 export function CardsPage() {
+  const openScan = useOpenScan();
   const hash = useLocationHash();
   const account = useAccount();
   const [criteria, setCriteria] = useState(() => readCardCriteria(location.search));
@@ -199,10 +202,18 @@ export function CardsPage() {
             <label className="search">
               <span className="visually-hidden">Знайти карту в каталозі</span>
               <span className="search-mark" aria-hidden="true" />
-              <input type="search" maxLength={100} placeholder="Назва, номер карти або код сету"
+              <input type="search" maxLength={100} placeholder="Назва, номер або сет" enterKeyHint="search"
                 autoComplete="off" value={input} onChange={event => setInput(event.currentTarget.value)} />
             </label>
-            <button type="submit">Знайти</button>
+            <a className="card-search-scan" href={accountLink('scan')} aria-label="Сканувати карти з ШІ"
+              aria-haspopup={accountId ? 'dialog' : undefined} onClick={event => {
+                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                if (openScan()) event.preventDefault();
+                else event.currentTarget.href = accountLink('scan');
+              }}>
+              <span className="scan-mark"><img src={openAIBlossom} alt="" width="30" height="30" /></span>
+              <span>ШІ-сканер</span>
+            </a>
           </form>
         </div>
         <div className="card-search-art" aria-hidden="true">
