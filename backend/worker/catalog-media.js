@@ -83,10 +83,11 @@ const immutableArtwork = 'public, max-age=31536000, immutable';
 async function cacheCardCorpusImage(bucket, key) {
   const url = 'https://img.cardcorpus.com/' + key.slice('cardcorpus/'.length);
   try {
-    const upstream = await fetch(url, {redirect: 'error', signal: AbortSignal.timeout(6500)});
+    const upstream = await fetch(url, {redirect: 'manual', signal: AbortSignal.timeout(6500)});
     if (!upstream.ok || upstream.headers.get('content-type') !== 'image/avif'
       || Number(upstream.headers.get('content-length')) > maxImageBytes) {
       await upstream.body?.cancel();
+      if (upstream.status !== 404) console.warn('CardCorpus artwork response', upstream.status, upstream.headers.get('content-type'));
       return catalogPublic('{"error":"image_unavailable"}', upstream.status === 404 ? 404 : 502);
     }
     const bytes = await upstream.arrayBuffer();
@@ -99,7 +100,8 @@ async function cacheCardCorpusImage(bucket, key) {
       'Cache-Control': immutableArtwork, 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': '*'};
     if (object) headers.ETag = object.httpEtag;
     return new Response(bytes, {headers});
-  } catch {
+  } catch (error) {
+    console.warn('CardCorpus artwork cache failed', error.name, error.message);
     return catalogPublic('{"error":"image_unavailable"}', 502);
   }
 }
