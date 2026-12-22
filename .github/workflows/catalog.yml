@@ -36,6 +36,9 @@ permissions:
   contents: read
   id-token: write
 
+env:
+  CATALOG_API_ORIGIN: ${{ vars.COLLECTOR_API_ORIGIN }}
+
 jobs:
   rates:
     if: github.event_name != 'workflow_dispatch' || inputs.rates_only

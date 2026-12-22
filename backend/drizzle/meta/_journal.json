@@ -78,6 +78,13 @@
       "when": 1797961028672,
       "tag": "0009_collector_collection_events",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797976500000,
+      "tag": "0010_price_history_spans",
+      "breakpoints": true
     }
   ]
 }

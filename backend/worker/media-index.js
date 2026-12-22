@@ -6,7 +6,7 @@ const collectorWebOrigins = new Set([
   'https://pokemon-meest-december-2026.abiboblf.chatgpt.site',
 ]);
 
-async function forwardCollectorRequest(request, url, relayKey) {
+async function forwardCollectorRequest(request, url, relayKey, upstreamOrigin) {
   const path = url.pathname.slice('/api'.length);
   const isPublic = publicCollectorRoute.test(path);
   const isPrivate = privateCollectorRoute.test(path);
@@ -23,7 +23,7 @@ async function forwardCollectorRequest(request, url, relayKey) {
     return new Response(null, {status: 405, headers: responseHeaders});
   }
 
-  const upstream = new URL(collectorOrigin);
+  const upstream = new URL(upstreamOrigin || collectorOrigin);
   upstream.pathname = path;
   upstream.search = url.search;
   for (const name of isPublic ? ['Origin'] : [
@@ -52,10 +52,10 @@ async function forwardCollectorRequest(request, url, relayKey) {
 }
 
 export default {
-  async fetch(request, {CATALOG_MEDIA: bucket, COLLECTOR_RELAY_KEY: relayKey}) {
+  async fetch(request, {CATALOG_MEDIA: bucket, COLLECTOR_RELAY_KEY: relayKey, COLLECTOR_UPSTREAM_ORIGIN: upstreamOrigin}) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/media/')) return publicMedia(request, url, bucket, true);
-    if (url.pathname.startsWith('/api/')) return forwardCollectorRequest(request, url, relayKey);
+    if (url.pathname.startsWith('/api/')) return forwardCollectorRequest(request, url, relayKey, upstreamOrigin);
 
     const inventory = url.pathname === '/catalog/media/inventory';
     if (!inventory && url.pathname !== '/catalog/media/upload') return new Response(null, {status: 404});

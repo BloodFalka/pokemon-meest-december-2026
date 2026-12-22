@@ -8,7 +8,8 @@ import { catalogChecklistStats, matchingSourceSummary } from './catalog-repairs.
 import { omittedCatalogSet, retiredCatalogSetIds } from '../src/data/catalog-set-aliases.ts';
 import { setReleases } from '../src/data/set-releases.ts';
 
-const backend = 'https://pokemon-meest-shared.abiboblf.chatgpt.site';
+const sitesOrigin = 'https://pokemon-meest-shared.abiboblf.chatgpt.site';
+const backend = process.env.CATALOG_API_ORIGIN ? new URL(process.env.CATALOG_API_ORIGIN).origin : sitesOrigin;
 const audience = 'pokemon-meest-shared:catalog-import';
 const languages = ['ja', 'en', 'zh-tw', 'zh-cn', 'ko'];
 let identity;
@@ -522,7 +523,7 @@ async function copyMedia(origin, copyPrevious) {
   const root = new URL('../public/photos/', import.meta.url);
   const [paths, source, current, photos] = await Promise.all([
     shard === 0 ? readdir(root, {recursive: true}) : [],
-    copyPrevious ? listMedia(backend) : new Map(),
+    copyPrevious ? listMedia(sitesOrigin) : new Map(),
     copyPrevious ? listMedia(origin) : new Map(),
     shard === 0 ? listMedia(origin, {photos: true}) : new Map(),
   ]);
@@ -531,7 +532,7 @@ async function copyMedia(origin, copyPrevious) {
     const target = current.get(key);
     return target?.size !== file.size || (file.etag && target.etag !== file.etag);
   }).map(([key, file]) => ({key, read: async () => {
-    const bytes = await readImage(backend + '/media/' + key, 30000);
+    const bytes = await readImage(sitesOrigin + '/media/' + key, 30000);
     if (bytes?.length !== file.size) throw new Error('Source image missing or size changed: ' + key);
     return bytes;
   }}));

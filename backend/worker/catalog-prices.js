@@ -33,6 +33,7 @@ function prepareCatalogPrices(db, cards) {
     WHERE true
     ON CONFLICT (source_set, source_card, variant) DO NOTHING
   `).bind(values);
+  if (db.compactPrices) return [printings, db.preparePriceSpans(values)];
   const history = db.prepare(`
     INSERT INTO price_history (printing_id, market, day, amount)
     SELECT p.id, json_extract(q.value, '$[3]'), json_extract(q.value, '$[4]'), json_extract(q.value, '$[5]')
@@ -53,15 +54,19 @@ async function publicPriceHistory(url, db) {
   if (identifiers.some(value => !value || value.length > 240 || /[\p{Cc}]/u.test(value))) {
     return catalogPublic('{"error":"invalid_printing"}', 400);
   }
+  const columns = db.compactPrices ? "CASE market_id WHEN 1 THEN 'tcgplayer' ELSE 'cardmarket' END AS market, first_day, last_day"
+    : 'market, day AS first_day, day AS last_day';
+  const table = db.compactPrices ? 'price_history_spans' : 'price_history';
   const {results} = await db.prepare(`
-    SELECT market, day, amount
-    FROM price_printings JOIN price_history ON price_history.printing_id = price_printings.id
+    SELECT ${columns}, amount
+    FROM price_printings JOIN ${table} ON ${table}.printing_id = price_printings.id
     WHERE (source_set, source_card, variant) = (?, ?, ?)
-    ORDER BY market, day
+    ORDER BY market, first_day
   `).bind(...identifiers).all();
   const history = {};
-  for (const {market, day, amount} of results) {
-    (history[market] ??= []).push([day, amount]);
+  for (const {market, first_day: start, last_day: end, amount} of results) {
+    const points = history[market] ??= [];
+    for (let day = start; day <= end; day++) points.push([day, amount]);
   }
   return catalogPublic(JSON.stringify(history), 200, 300);
 }
@@ -87,21 +92,25 @@ async function publicPriceBaselines(url, db) {
   const lastDay = new Date(Date.UTC(cutoff.getUTCFullYear(), cutoff.getUTCMonth() + 1, 0)).getUTCDate();
   cutoff.setUTCDate(Math.min(day, lastDay));
   const baseline = cutoff.getTime() / 86_400_000;
+  const table = db.compactPrices ? 'price_history_spans' : 'price_history';
+  const dayColumn = db.compactPrices ? 'first_day' : 'day';
+  const count = db.compactPrices ? 'SUM(last_day - first_day + 1)' : 'COUNT(*)';
+  const marketMatch = market => db.compactPrices ? 'market_id = (' + market + " = 'tcgplayer')" : 'market = ' + market;
   const {results} = await db.prepare(`
     WITH baselines AS MATERIALIZED (
       SELECT ids.value AS id, printing.id AS printing, ids.value ->> 3 AS market, (
-        SELECT amount FROM price_history
-        WHERE printing_id = printing.id AND market = ids.value ->> 3 AND day <= ?
-        ORDER BY day DESC LIMIT 1
+        SELECT amount FROM ${table}
+        WHERE printing_id = printing.id AND ${marketMatch('(ids.value ->> 3)')} AND ${dayColumn} <= ?
+        ORDER BY ${dayColumn} DESC LIMIT 1
       ) AS previous
       FROM json_each(?) AS ids
       JOIN price_printings AS printing ON (source_set, source_card, variant) =
         (ids.value ->> 0, ids.value ->> 1, ids.value ->> 2)
     )
     SELECT id, previous, CASE WHEN previous IS NULL OR previous <= 0 THEN (
-      SELECT MAX(amount) FROM price_history
-      WHERE printing_id = baselines.printing AND market = baselines.market
-      HAVING COUNT(*) >= 2
+      SELECT MAX(amount) FROM ${table}
+      WHERE printing_id = baselines.printing AND ${marketMatch('baselines.market')}
+      HAVING ${count} >= 2
     ) END AS peak
     FROM baselines
   `).bind(baseline, JSON.stringify(keys)).all();

@@ -1,0 +1,83 @@
+import {existsSync} from 'node:fs';
+import {createServer} from 'node:http';
+import {isIP} from 'node:net';
+import {join} from 'node:path';
+import {Readable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
+import {createGzip} from 'node:zlib';
+import worker from '../dist/server/index.js';
+import {openCollectorDatabase} from './database.mjs';
+
+const filename = process.env.COLLECTOR_DB_PATH || join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'collector.sqlite');
+const railwayDomain = process.env.RAILWAY_PUBLIC_DOMAIN;
+const origin = railwayDomain ? 'https://' + railwayDomain : 'http://localhost';
+const mediaOrigin = 'https://one-last-dep-media.poki-collector.workers.dev';
+let database;
+
+function currentDatabase() {
+  if (!database && existsSync(filename)) database = openCollectorDatabase(filename);
+  return database;
+}
+
+async function respond(request) {
+  const {pathname, search} = new URL(request.url);
+  if (pathname === '/healthz') {
+    const ready = Boolean(currentDatabase() && process.env.COLLECTOR_AUTH_PEPPER);
+    return Response.json({ready}, {status: ready ? 200 : 503, headers: {'Cache-Control': 'no-store'}});
+  }
+  if (pathname.startsWith('/media/') && ['GET', 'HEAD'].includes(request.method)) {
+    return fetch(mediaOrigin + pathname + search, {
+      method: request.method, signal: request.signal, redirect: 'manual',
+    });
+  }
+  return worker.fetch(request, {...process.env, DB: currentDatabase()});
+}
+
+const server = createServer(async (incoming, outgoing) => {
+  const controller = new AbortController();
+  outgoing.on('close', () => { if (!outgoing.writableFinished) controller.abort(); });
+  try {
+    if (!incoming.url?.startsWith('/') || incoming.url.startsWith('//')) {
+      outgoing.writeHead(400).end();
+      return;
+    }
+    const headers = new Headers(incoming.headers);
+    const client = railwayDomain ? headers.get('x-real-ip') : incoming.socket.remoteAddress;
+    headers.set('cf-connecting-ip', client && isIP(client) ? client : 'unknown');
+    const method = incoming.method;
+    const body = method === 'GET' || method === 'HEAD' ? undefined : Readable.toWeb(incoming);
+    const request = new Request(origin + incoming.url, {
+      method, headers, body, signal: controller.signal, ...(body && {duplex: 'half'}),
+    });
+    const response = await respond(request);
+    const outgoingHeaders = new Headers(response.headers);
+    // Fetch can decode an upstream media response. Let Node determine its framing.
+    outgoingHeaders.delete('transfer-encoding');
+    if (outgoingHeaders.has('content-encoding')) {
+      outgoingHeaders.delete('content-encoding');
+      outgoingHeaders.delete('content-length');
+    }
+    const compressible = response.body && method !== 'HEAD' && outgoingHeaders.get('content-type')?.includes('application/json');
+    const compress = compressible && (headers.get('accept-encoding') ?? '').split(',').some(encoding => {
+      const [name, ...params] = encoding.trim().toLowerCase().split(';');
+      return name === 'gzip' && !params.some(param => /^\s*q=0(?:\.0+)?\s*$/.test(param));
+    });
+    if (compressible) outgoingHeaders.append('vary', 'Accept-Encoding');
+    if (compress) {
+      outgoingHeaders.set('content-encoding', 'gzip');
+      outgoingHeaders.delete('content-length');
+    }
+    outgoing.writeHead(response.status, Object.fromEntries(outgoingHeaders));
+    if (compress) await pipeline(Readable.fromWeb(response.body), createGzip({level: 1}), outgoing);
+    else if (response.body && method !== 'HEAD') await pipeline(Readable.fromWeb(response.body), outgoing);
+    else outgoing.end();
+  } catch (error) {
+    if (controller.signal.aborted || outgoing.destroyed) return;
+    console.error('Request failed', error.name, error.code ?? '');
+    if (!outgoing.headersSent) outgoing.writeHead(503, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'});
+    outgoing.end('{"error":"api_unavailable"}');
+  }
+});
+
+server.listen(Number(process.env.PORT || 8080), '0.0.0.0');
+process.on('SIGTERM', () => server.close(() => database?.close()));

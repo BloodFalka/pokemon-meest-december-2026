@@ -3,9 +3,32 @@
 async function accountCollectionHistory(db, userId) {
   const end = Math.floor(Date.now() / 86_400_000);
   const start = end - 366;
+  const initialQuote = db.compactPrices ? `
+    SELECT amount FROM price_history_spans
+    WHERE printing_id = instruments.printing AND market_id = (instruments.market = 'tcgplayer')
+      AND first_day < (SELECT start_day FROM bounds) ORDER BY first_day DESC LIMIT 1
+  ` : `
+    SELECT amount FROM price_history
+    WHERE printing_id = instruments.printing AND market = instruments.market
+      AND day < (SELECT start_day FROM bounds) ORDER BY day DESC LIMIT 1
+  `;
+  const quotes = db.compactPrices ? `
+    SELECT instruments.printing, instruments.market, MAX(history.first_day, bounds.start_day),
+      MIN(history.last_day, bounds.end_day), history.amount
+    FROM instruments CROSS JOIN bounds JOIN price_history_spans AS history
+      ON history.printing_id = instruments.printing AND history.market_id = (instruments.market = 'tcgplayer')
+    WHERE history.last_day >= bounds.start_day AND history.first_day <= bounds.end_day
+    UNION ALL
+    SELECT printing, market, day + 1, until, amount FROM quotes WHERE day < until
+  ` : `
+    SELECT instruments.printing, instruments.market, history.day, history.day, history.amount
+    FROM instruments JOIN price_history AS history
+      ON (history.printing_id, history.market) = (instruments.printing, instruments.market)
+    WHERE history.day BETWEEN (SELECT start_day FROM bounds) AND (SELECT end_day FROM bounds)
+  `;
   const [valuations, movements, inventory] = await db.batch([
     db.prepare(`
-      WITH bounds AS (SELECT ? AS user_id, ? AS start_day, ? AS end_day),
+      WITH RECURSIVE bounds AS (SELECT ? AS user_id, ? AS start_day, ? AS end_day),
       current_cards AS MATERIALIZED (
         SELECT card_key, card, quantity FROM collector_cards
         WHERE user_id = (SELECT user_id FROM bounds) AND quantity > 0
@@ -54,22 +77,15 @@ async function accountCollectionHistory(db, userId) {
         SELECT holding.printing, holding.market, SUM(holding.quantity - COALESCE(event_totals.delta, 0)) AS opening
         FROM holdings AS holding LEFT JOIN event_totals USING (card_key)
         GROUP BY holding.printing, holding.market
-      ), changes AS (
-        SELECT printing, market, (SELECT start_day - 1 FROM bounds) AS day, opening AS delta, (
-          SELECT amount FROM price_history
-          WHERE printing_id = instruments.printing AND price_history.market = instruments.market
-            AND day < (SELECT start_day FROM bounds) ORDER BY day DESC LIMIT 1
-        ) AS quote
+      ), quotes(printing, market, day, until, amount) AS (${quotes}), changes AS (
+        SELECT printing, market, (SELECT start_day - 1 FROM bounds) AS day, opening AS delta, (${initialQuote}) AS quote
         FROM instruments
         UNION ALL
         SELECT holding.printing, holding.market, events.day, events.delta, NULL
         FROM holdings AS holding JOIN events USING (card_key)
         WHERE events.day <= (SELECT end_day FROM bounds)
         UNION ALL
-        SELECT instruments.printing, instruments.market, history.day, 0, history.amount
-        FROM instruments JOIN price_history AS history
-          ON (history.printing_id, history.market) = (instruments.printing, instruments.market)
-          AND history.day BETWEEN (SELECT start_day FROM bounds) AND (SELECT end_day FROM bounds)
+        SELECT printing, market, day, 0, amount FROM quotes
       ), daily AS MATERIALIZED (
         SELECT printing, market, day, SUM(delta) AS delta, MAX(quote) AS quote FROM changes GROUP BY printing, market, day
       ), balances AS (

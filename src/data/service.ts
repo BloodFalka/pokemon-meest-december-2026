@@ -1,5 +1,6 @@
 const sitesService = 'https://pokemon-meest-shared.abiboblf.chatgpt.site';
-export const collectorService = 'https://one-last-dep-media.poki-collector.workers.dev/api';
+export const collectorService = (import.meta.env.VITE_COLLECTOR_API_URL
+  || 'https://one-last-dep-media.poki-collector.workers.dev/api').replace(/\/$/, '');
 
 const sitesMedia = sitesService + '/media';
 const mediaBase = (import.meta.env.VITE_CATALOG_MEDIA_BASE_URL || sitesMedia).replace(/\/$/, '');

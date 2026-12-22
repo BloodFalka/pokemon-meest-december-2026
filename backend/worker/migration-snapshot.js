@@ -15,11 +15,33 @@ const snapshotKeys = new Map([
   ['price_printings', ['id']],
 ]);
 
+const migrationSecretNames = ['COLLECTOR_AUTH_PEPPER', 'COLLECTOR_RELAY_KEY', 'DISTRIBUTION_KEY', 'OPENAI_API_KEY'];
+
+async function sealedCollectorSettings(env) {
+  const publicKey = Uint8Array.from(atob(env.COLLECTOR_MIGRATION_PUBLIC_KEY), char => char.charCodeAt(0));
+  const key = await crypto.subtle.importKey('spki', publicKey, {name: 'RSA-OAEP', hash: 'SHA-256'}, false, ['encrypt']);
+  const encoder = new TextEncoder();
+  const entries = await Promise.all(migrationSecretNames.map(async name => {
+    if (!env[name]) throw new Error('Missing migration setting');
+    const ciphertext = new Uint8Array(await crypto.subtle.encrypt('RSA-OAEP', key, encoder.encode(env[name])));
+    return [name, btoa(String.fromCharCode(...ciphertext))];
+  }));
+  return Object.fromEntries(entries);
+}
+
 async function migrationSnapshot(request, url, env) {
   const headers = {'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'};
   const reply = (status, body) => Response.json(body, {status, headers});
   if (request.method !== 'GET' || !authorized(request, env.COLLECTOR_SNAPSHOT_KEY)) return reply(404, {error: 'not_found'});
   if (!env.DB) return reply(503, {error: 'database_unavailable'});
+  if (url.searchParams.get('settings') === 'sealed') {
+    if (!env.COLLECTOR_MIGRATION_PUBLIC_KEY) return reply(404, {error: 'not_found'});
+    try {
+      return reply(200, {sealed: await sealedCollectorSettings(env)});
+    } catch {
+      return reply(503, {error: 'settings_unavailable'});
+    }
+  }
 
   const name = url.searchParams.get('table');
   if (name === null) {
