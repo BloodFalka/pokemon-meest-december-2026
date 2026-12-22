@@ -6,6 +6,7 @@ import { extraReferenceSetIds, normalReferenceName, referenceAliases, referenceC
 import { appendReferenceCards, cardCorpusKey, legacyCardOwners, recoverReferenceCards, vintageReference } from './catalog-card-matching.mjs';
 import { catalogChecklistStats, matchingSourceSummary } from './catalog-repairs.mjs';
 import { omittedCatalogSet, retiredCatalogSetIds } from '../src/data/catalog-set-aliases.ts';
+import { universalSetArtworkKey } from '../src/data/setArtwork.ts';
 import { setReleases } from '../src/data/set-releases.ts';
 
 const sitesOrigin = 'https://pokemon-meest-shared.abiboblf.chatgpt.site';
@@ -622,6 +623,55 @@ async function mirrorCorpusThumbnail(origin, key) {
   return 'transient';
 }
 
+async function mirrorSetArtwork(origin, storedCorpus) {
+  const indexes = await Promise.all(languages.map(language => readSnapshot(language)));
+  const sources = new Set(indexes.flat().flatMap(set => [
+    set.referenceLogo, set.logo, set.referenceSymbol, set.symbol,
+  ]).filter(Boolean));
+  const corpus = new Set();
+  const tcgdex = new Map();
+  for (const source of sources) {
+    const match = /^https:\/\/img\.cardcorpus\.com\/(s1\/(?:240|480|960)\/[a-f\d]{32}\.avif)$/.exec(source);
+    if (match) corpus.add('cardcorpus/' + match[1]);
+    const image = source + '.webp';
+    const key = assetKey(source, '.webp') || universalSetArtworkKey(image);
+    if (key) tcgdex.set(key, image);
+  }
+
+  const pendingCorpus = [...corpus].filter(key => !storedCorpus.has(key));
+  const counts = {existing: corpus.size - pendingCorpus.length, saved: 0, unavailable: 0, transient: 0};
+  await across(pendingCorpus, 12, async key => {
+    counts[await mirrorCorpusThumbnail(origin, key)]++;
+  });
+
+  await across(group([...tcgdex], 12), 4, async batch => {
+    const images = await Promise.all(batch.map(async ([key, source]) => {
+      try {
+        const response = await fetch(origin + '/media/' + key, {method: 'HEAD', signal: AbortSignal.timeout(10000)});
+        if (response.ok) {
+          counts.existing++;
+          return;
+        }
+        const bytes = await readImage(source);
+        if (!bytes) {
+          counts.unavailable++;
+          console.log('Set artwork unavailable at source:', key);
+          return;
+        }
+        return {key, data: bytes.toString('base64'), md5: createHash('md5').update(bytes).digest('hex')};
+      } catch (error) {
+        counts.transient++;
+        console.warn('Set artwork mirror:', key, error.message);
+      }
+    }));
+    const pending = images.filter(Boolean);
+    await uploadImages(pending, origin);
+    counts.saved += pending.length;
+  });
+  console.log('Set artwork in R2:', JSON.stringify({total: corpus.size + tcgdex.size, ...counts}));
+  return counts.transient;
+}
+
 async function mirrorMedia() {
   const origin = mediaOrigin();
   if (origin === backend) throw new Error('Set CATALOG_R2_ORIGIN to sync media to the project bucket');
@@ -631,13 +681,16 @@ async function mirrorMedia() {
 
   const batch = Number(process.env.CARD_CORPUS_IMAGE_BATCH ?? 6000);
   if (!Number.isSafeInteger(batch) || batch < 0 || batch > 12000) throw new Error('Invalid CardCorpus image batch');
-  const [{cardCorpus}, stored] = await Promise.all([imageInventory(), listMedia(origin, {cardCorpus: true})]);
+  const stored = await listMedia(origin, {cardCorpus: true});
+  const artworkRetries = await mirrorSetArtwork(origin, stored);
+  const {cardCorpus} = await imageInventory();
   const pending = [...cardCorpus].filter(key => !stored.has(key));
   const counts = {saved: 0, unavailable: 0, transient: 0};
   await across(pending.slice(0, batch), 12, async key => {
     counts[await mirrorCorpusThumbnail(origin, key)]++;
   });
   console.log('CardCorpus previews:', JSON.stringify({total: cardCorpus.size, ...counts, queued: pending.length - counts.saved}));
+  if (artworkRetries) throw new Error(artworkRetries + ' set logos or symbols remain queued for retry');
   if (counts.transient) throw new Error(counts.transient + ' CardCorpus thumbnails remain queued for retry');
 }
 

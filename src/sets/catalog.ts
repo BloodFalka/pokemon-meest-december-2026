@@ -4,6 +4,7 @@ import { catalogSetDestination, omittedCatalogSet } from '../data/catalog-set-al
 import { photoKey, publicAsset } from '../data/format';
 import { setNamesJa } from '../data/set-names-ja';
 import productArt from '../data/set-product-art.json';
+import { localSetLogos } from '../data/setArtwork';
 import { setReleases } from '../data/set-releases';
 import { languageLabels } from './models';
 import type { CatalogSet, ChecklistEntry, Language, LocalCard, SetCard, SetDetail, SetScope, SetSort } from './models';
@@ -70,11 +71,14 @@ const setProductArt: Readonly<Record<string, {file: string}>> = productArt;
 
 export function setLogos(set: CatalogSet) {
   const supplemental = releaseFor(set)?.logo;
-  const product = setProductArt[set.lang + ':' + set.id.toLowerCase()];
+  const key = set.lang + ':' + set.id.toLowerCase();
+  const localLogo = localSetLogos[key];
+  const product = setProductArt[key];
   const officialImage = (source?: string | null) => source?.startsWith('https://img.cardcorpus.com/') ||
     source?.startsWith('https://raw.githubusercontent.com/Vociferix/ptcgp-images/')
     ? source : imageVariant(source, '.webp');
   return [...new Set([
+    localLogo ? publicAsset('./' + localLogo) : '',
     supplemental ? publicAsset(supplemental) : '',
     officialImage(set.referenceLogo), officialImage(set.logo),
     product ? publicAsset('./photos/set-covers/' + product.file) : '',
