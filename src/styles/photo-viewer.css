@@ -444,12 +444,15 @@ main button[data-photo-returned]:focus-visible { outline: none; }
 .price-history-graph { display: grid; grid-template-columns: auto minmax(0, 1fr); min-width: 0; gap: 2px; align-items: stretch; }
 .price-history-axis { display: flex; flex-direction: column; align-items: end; justify-content: space-between; padding: 2px 0; font-size: .7rem; }
 .price-history-plot { display: block; width: 100%; height: clamp(96px, 30vw, 210px); cursor: crosshair; }
-.price-history-grid, .price-history-guide, .price-history-line { fill: none; vector-effect: non-scaling-stroke; }
+.price-history-grid, .price-history-guide, .price-history-line, .price-history-dot {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
 .price-history-grid { stroke: var(--photo-line); }
 .price-history-guide { stroke: color-mix(in srgb, var(--on-photo) 45%, transparent); stroke-dasharray: 3 4; }
 .price-history-line { stroke: var(--price-series-color); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 [data-market="tcgplayer"] .price-history-line { stroke-dasharray: 5 3; }
-.price-history-dot { fill: var(--price-series-color); }
+.price-history-dot { stroke: var(--price-series-color); stroke-linecap: round; }
 .price-history-range { width: 100%; margin: 0; min-height: 28px; accent-color: var(--photo-focus); }
 .price-history-status { margin: 0; padding: 5px 0; font-size: .88rem; }
 .price-history-status p { margin: 0 0 7px; }

@@ -4,37 +4,18 @@ import { isAvatar } from '../account/avatars';
 import { accountLink } from '../account/navigation';
 import { useAccount } from '../account/store';
 import { publicAsset } from '../data/format';
-import { currencies, usePrices } from './currency';
 import { route } from './navigation';
 
 export const siteName = 'One Last Dep';
 
-const currencyNames = {USD: 'Долар США', JPY: 'Японська єна', EUR: 'Євро', UAH: 'Гривня'};
-
-function CurrencyPicker() {
-  const {currency, selectCurrency, rateDay, ratesUnavailable} = usePrices();
-  const rateHint = rateDay ? 'Курс НБУ на ' + rateDay.split('-').reverse().join('.')
-    : ratesUnavailable ? 'Курс НБУ недоступний' : undefined;
-
-  return <div className="currency-select">
-    <select aria-label="Валюта цін" title={rateHint} value={currency} onChange={event => {
-      const choice = currencies.find(code => code === event.currentTarget.value);
-      if (choice) selectCurrency(choice);
-    }}>
-      {currencies.map(code => <option title={currencyNames[code]} key={code} value={code}>{code}</option>)}
-    </select>
-    <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="m2.5 4.5 3.5 3 3.5-3" />
-    </svg>
-  </div>;
-}
-
-export function Header({account = true, active, hash = '', language}: {
-  account?: boolean; active?: 'cards' | 'sets'; hash?: string; language?: string;
+export function Header({active, hash = '', language}: {
+  active?: 'cards' | 'sets' | 'account'; hash?: string; language?: string;
 }) {
   const {user, status} = useAccount();
   const avatar = user?.avatar;
   const loadingAccount = status === 'loading';
+  const isAccount = active === 'account';
+  const profileLink = isAccount ? location.pathname + location.search + location.hash : accountLink();
   return (
     <header className="site-header">
       <div className="shell masthead">
@@ -50,20 +31,18 @@ export function Header({account = true, active, hash = '', language}: {
           <a href={route('sets', hash, language ? {lang: language} : {})}
             aria-current={active === 'sets' ? 'page' : undefined}>Сети</a>
         </nav>
-        <div className="masthead-actions">
-          <CurrencyPicker />
-          {account && <a className="account-link" data-guest={status === 'guest' || undefined} href={accountLink()}
-            aria-label={loadingAccount ? 'Акаунт' : undefined} title={user?.nickname ?? 'Акаунт'}>
-            {isAvatar(avatar) ? <AvatarImage avatar={avatar} eager />
-              : loadingAccount ? <AvatarImage />
-              : <span className="account-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-                strokeWidth="1.65" strokeLinecap="round" aria-hidden="true">
-                <circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" />
-              </svg></span>}
-            {loadingAccount ? <span className="account-name avatar-skeleton" aria-hidden="true" />
-              : <span className="account-name">{user?.nickname ?? (status === 'guest' ? 'Увійти' : 'Акаунт')}</span>}
-          </a>}
-        </div>
+        <a className="account-link" data-guest={status === 'guest' || undefined} href={profileLink}
+          aria-current={isAccount ? 'page' : undefined} aria-label={loadingAccount ? 'Акаунт' : undefined}
+          title={user?.nickname ?? 'Акаунт'}>
+          {isAvatar(avatar) ? <AvatarImage avatar={avatar} eager />
+            : loadingAccount ? <AvatarImage />
+            : <span className="account-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+              strokeWidth="1.65" strokeLinecap="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" />
+            </svg></span>}
+          {loadingAccount ? <span className="account-name avatar-skeleton" aria-hidden="true" />
+            : <span className="account-name">{user?.nickname ?? (status === 'guest' ? 'Увійти' : 'Акаунт')}</span>}
+        </a>
       </div>
     </header>
   );

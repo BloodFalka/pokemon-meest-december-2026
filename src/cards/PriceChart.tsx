@@ -39,6 +39,7 @@ export function PriceChart({series, start, end, label, format, coverage, fitRang
   const high = fitRange ? max + pad : max || 1;
   const x = (day: number) => 5 + (day - start) * 350 / (end - start);
   const y = (amount: number) => 8 + (high - amount) / (high - low) * 108;
+  const dot = (day: number, amount: number) => 'M' + x(day) + ',' + y(amount) + 'h.001';
 
   function scrub(event: PointerEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -71,11 +72,11 @@ export function PriceChart({series, start, end, label, format, coverage, fitRang
             {fitRange && points.length > 1 && <polygon className="price-history-area"
               points={x(points[0][0]) + ',116 ' + line + ' ' + x(points[points.length - 1][0]) + ',116'} />}
             <polyline className="price-history-line" points={line} />
-            {points.length === 1 && <circle className="price-history-dot" cx={x(points[0][0])} cy={y(points[0][1])} r="3" />}
+            {points.length === 1 && <path className="price-history-dot" d={dot(...points[0])} strokeWidth="6" />}
           </g>;
         })}
-        {selected.map(({id, amount}) => <circle data-market={id} className="price-history-dot" key={id}
-          cx={x(selectedDay)} cy={y(amount)} r="4" />)}
+        {selected.map(({id, amount}) => <path data-market={id} className="price-history-dot" key={id}
+          d={dot(selectedDay, amount)} strokeWidth="8" />)}
       </svg>
     </div>
     {allDays.length > 1 && <input className="price-history-range" type="range" min="0" max={allDays.length - 1}

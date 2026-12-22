@@ -13,7 +13,7 @@ import { wishKey } from '../wishlist/store';
 import { CollectorNotice } from './CollectorControls';
 import { CollectionPriceHistory } from './CollectionPriceHistory';
 import { ProfileAvatar } from './ProfileAvatar';
-import { ThemePicker } from './ThemePicker';
+import { ProfilePreferences } from './ProfilePreferences';
 import { accountReturn, scanReturn, setsHome } from './navigation';
 import { authenticate, signOut, useAccount } from './store';
 import type { CollectorUser, SavedCard } from './store';
@@ -200,7 +200,7 @@ function Profile({user, cards, returnPath}: {user: CollectorUser; cards: Readonl
     <CollectionValue owned={owned} copies={copies} catalog={catalog} />
     <ProfileLinks returnPath={returnPath} />
     <CollectorNotice />
-    <ThemePicker />
+    <ProfilePreferences />
     <section className="profile-library" aria-label="Твої карти">
       <div className="profile-library-header">
         <div className="account-switch" role="group" aria-label="Список карт">
@@ -228,9 +228,9 @@ export function AccountPage() {
     if (scan && status === 'ready') location.replace(scanReturn(returnPath));
   }, [scan, status, returnPath]);
   return <>
-    <Header account={false} hash={hash} />
+    <Header active="account" hash={hash} />
     <main className="shell account-main">
-      {status === 'guest' ? <div className="account-guest-layout"><AccessForm returnPath={returnPath} scan={scan} /><ThemePicker /></div>
+      {status === 'guest' ? <div className="account-guest-layout"><AccessForm returnPath={returnPath} scan={scan} /><ProfilePreferences /></div>
         : status === 'ready' && user ? <Profile user={user} cards={cards} returnPath={returnPath} />
           : <section className="account-loading" aria-label="Акаунт">
             {status === 'loading' && <p role="status">Завантажую акаунт…</p>}
