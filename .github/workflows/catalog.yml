@@ -90,7 +90,7 @@ jobs:
       - run: node scripts/sync-catalog.mjs images
         env:
           CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN || 'https://one-last-dep-media.poki-collector.workers.dev' }}
-          CARD_CORPUS_IMAGE_BATCH: ${{ inputs.image_batch || 6000 }}
+          CARD_CORPUS_IMAGE_BATCH: ${{ github.event_name == 'push' && 120 || inputs.image_batch || 6000 }}
 
   media-migration:
     if: vars.CATALOG_R2_COPY_SOURCE == 'true' && !inputs.reindex_only && (github.event_name != 'workflow_dispatch' || (!inputs.rates_only && inputs.image_batch != 0))

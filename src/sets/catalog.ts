@@ -65,8 +65,11 @@ export function setName(set: CatalogSet) {
   return releaseFor(set)?.name ?? newSetNames[key] ?? setNamesJa[key] ?? set.englishName ?? set.name;
 }
 
+// Product art from https://www.pokemon-card.com/products/sv/svo.html
+const setProductArt: Readonly<Record<string, string>> = {'ja:SVOD': './photos/set-covers/ja-svod.webp'};
+
 export function setLogos(set: CatalogSet) {
-  const supplemental = releaseFor(set)?.logo;
+  const supplemental = releaseFor(set)?.logo ?? setProductArt[set.lang + ':' + set.id.toUpperCase()];
   const sources = [set.referenceLogo, set.logo, set.referenceSymbol, set.symbol];
   const logos = sources.map(source => source?.startsWith('https://img.cardcorpus.com/') ||
     source?.startsWith('https://raw.githubusercontent.com/Vociferix/ptcgp-images/')

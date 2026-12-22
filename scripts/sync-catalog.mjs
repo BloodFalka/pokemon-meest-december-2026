@@ -397,7 +397,7 @@ async function imageInventory() {
       for (const card of set?.cards ?? []) {
         const key = assetKey(card.image, '/high.webp');
         if (key) cards.add(key);
-        const sources = [card.photo, card.photoThumb, ...card.variants?.map(variant => variant.photo?.url) ?? []];
+        const sources = [card.photo, card.photoThumb, ...(card.variants ?? []).map(variant => variant.photo?.url)];
         for (const source of sources) {
           const hash = typeof source === 'string' && previewKey.exec(source)?.[1];
           if (hash) cardCorpus.add('cardcorpus/s1/240/' + hash + '.avif');
@@ -607,6 +607,21 @@ async function copyMedia(origin, copyPrevious) {
   }));
 }
 
+async function mirrorCorpusThumbnail(origin, key) {
+  for (const delay of [0, 750, 2500]) {
+    if (delay) await pause(delay);
+    try {
+      const response = await fetch(origin + '/media/' + key, {signal: AbortSignal.timeout(12000)});
+      await response.arrayBuffer();
+      if (response.ok && response.headers.get('content-type') === 'image/avif') return 'saved';
+      if (response.status === 404) return 'unavailable';
+    } catch {
+      // Failed requests stay in the queue with the same immutable R2 key.
+    }
+  }
+  return 'transient';
+}
+
 async function mirrorMedia() {
   const origin = mediaOrigin();
   if (origin === backend) throw new Error('Set CATALOG_R2_ORIGIN to sync media to the project bucket');
@@ -618,22 +633,12 @@ async function mirrorMedia() {
   if (!Number.isSafeInteger(batch) || batch < 0 || batch > 12000) throw new Error('Invalid CardCorpus image batch');
   const [{cardCorpus}, stored] = await Promise.all([imageInventory(), listMedia(origin, {cardCorpus: true})]);
   const pending = [...cardCorpus].filter(key => !stored.has(key));
-  let saved = 0;
-  let unavailable = 0;
-  let transient = 0;
+  const counts = {saved: 0, unavailable: 0, transient: 0};
   await across(pending.slice(0, batch), 12, async key => {
-    try {
-      const response = await fetch(origin + '/media/' + key, {signal: AbortSignal.timeout(12000)});
-      await response.arrayBuffer();
-      if (response.ok && response.headers.get('content-type') === 'image/avif') saved++;
-      else if (response.status === 404) unavailable++;
-      else transient++;
-    } catch {
-      transient++;
-    }
+    counts[await mirrorCorpusThumbnail(origin, key)]++;
   });
-  console.log('CardCorpus previews:', JSON.stringify({total: cardCorpus.size, saved, unavailable, transient, queued: pending.length - saved}));
-  if (transient) throw new Error(transient + ' CardCorpus thumbnails remain queued for retry');
+  console.log('CardCorpus previews:', JSON.stringify({total: cardCorpus.size, ...counts, queued: pending.length - counts.saved}));
+  if (counts.transient) throw new Error(counts.transient + ' CardCorpus thumbnails remain queued for retry');
 }
 
 async function reportMedia() {

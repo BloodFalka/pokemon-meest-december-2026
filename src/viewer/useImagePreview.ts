@@ -11,6 +11,7 @@ export function useImagePreview<T extends ImagePreview>(candidates: T[], recover
   const candidate = candidates.find(option => !failures.includes(candidateKey(option)));
   const key = candidate && candidateKey(candidate);
   const ready = Boolean(key && (readyKey === key || loaded.has(key)));
+  const canRecover = Boolean(recoverVisible || candidates.length > 1);
 
   const recover = useEffectEvent((attempt: string, element: HTMLImageElement) => {
     if (!candidate || key !== attempt) return;
@@ -30,7 +31,7 @@ export function useImagePreview<T extends ImagePreview>(candidates: T[], recover
 
   useEffect(() => {
     const element = image.current;
-    if (!recoverVisible || !key || !element) return;
+    if (!canRecover || !key || !element) return;
     if (element.complete && element.naturalWidth > 0) {
       if (!ready) recover(key, element);
       return;
@@ -47,7 +48,7 @@ export function useImagePreview<T extends ImagePreview>(candidates: T[], recover
       window.clearTimeout(timer);
       observer.disconnect();
     };
-  }, [recoverVisible, key, ready]);
+  }, [canRecover, key, ready]);
 
   const props = candidate && key ? {
     ref: image,

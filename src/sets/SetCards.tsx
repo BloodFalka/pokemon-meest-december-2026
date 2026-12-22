@@ -3,7 +3,7 @@ import { Placeholder } from '../app/Placeholder';
 import { usePrices } from '../app/currency';
 import type { MarketPrice } from '../data/cardVariants';
 import { firstPhotoThumbnail, photoPreviews } from '../data/photoPreviews';
-import { catalogMirrorUrls } from '../data/service';
+import { cardCorpusImage, cardCorpusImageUrls, catalogMirrorUrls } from '../data/service';
 import { useImagePreview } from '../viewer/useImagePreview';
 import { dateLabel, fold, localCards, setLogos, setName } from './catalog';
 import { editionCodes } from './models';
@@ -14,8 +14,10 @@ export function SetArt({logos, preview, fallback, imageClass, previewClass, code
   imageClass?: string; previewClass?: string; codeClass: string; lazy?: boolean;
 }) {
   const logoCandidates = logos.flatMap(source => {
+    const corpus = cardCorpusImage(source);
+    if (corpus) return cardCorpusImageUrls(corpus.hash, corpus.size).map(src => ({src, logo: true}));
     const mirrors = catalogMirrorUrls(source);
-    return (mirrors.length ? mirrors : [source]).map(src => ({src, logo: true}));
+    return [...mirrors, source].map(src => ({src, logo: true}));
   });
   const cardCandidates = preview ? photoPreviews({url: preview}).map(source => ({...source, logo: false})) : [];
   const {candidate, props, key, ready} = useImagePreview([...logoCandidates, ...cardCandidates]);
