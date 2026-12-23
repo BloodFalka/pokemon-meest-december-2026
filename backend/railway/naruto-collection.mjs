@@ -19,6 +19,7 @@ export async function migrateNarutoCollection(filename) {
     ['naruto_prints', '0012_naruto_catalog.sql'],
     ['naruto_collection', '0013_naruto_collection.sql'],
     ['naruto_release_covers', '0014_naruto_release_covers.sql'],
+    ['naruto_favorites', '0015_naruto_favorites.sql'],
   ]);
   const database = new DatabaseSync(filename, {timeout: 5000});
   try {

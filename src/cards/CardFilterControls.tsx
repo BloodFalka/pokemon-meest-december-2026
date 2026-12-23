@@ -1,7 +1,8 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { accountLink } from '../account/navigation';
 import { useAccount } from '../account/store';
+import { CardFilterDrawer, CardFilterIcon } from '../app/CardFilterDrawer';
 import { Placeholder } from '../app/Placeholder';
 import { RarityBadge, rarityLabel } from '../app/RarityBadge';
 import { languageLabels } from '../sets/models';
@@ -10,15 +11,8 @@ import { activeCardFilterCount, cardCountQuery, collectionScopeLabels, emptyCard
 import type { CardCriteria, CardFacets, CardFilterCounts, CardFilters, PriceBounds, PriceMarket } from './catalog';
 import { useCardFilterCounts } from './useCardFilterCounts';
 
-const desktopBreakpoint = '(min-width: 960px)';
 const collapsedRarityCount = 7;
 const formatNumber = new Intl.NumberFormat('uk-UA', {maximumFractionDigits: 2});
-
-function FilterIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round">
-    <path d="M3 6h18M3 12h18M3 18h18M8 3.5v5m8 1v5m-7 1v5" />
-  </svg>;
-}
 
 interface PriceDraft {
   market: PriceMarket;
@@ -245,56 +239,15 @@ function FilterForm({filters, facets, onApply, catalog, scope, actions, mobile =
 
 export function DesktopCardFilters(props: FilterProps) {
   return <aside className="card-filter-sidebar" aria-label="Фільтри карт">
-    <h2><FilterIcon />Фільтри</h2>
+    <h2><CardFilterIcon />Фільтри</h2>
     <FilterForm {...props} />
   </aside>;
 }
 
 export function MobileCardFilters({placeTrigger, ...props}: FilterProps & {placeTrigger?: (trigger: ReactNode) => ReactNode}) {
-  const [open, setOpen] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const title = useId();
-  const count = activeCardFilterCount(props.filters);
-
-  useEffect(() => {
-    if (props.scope) return;
-    const query = window.matchMedia(desktopBreakpoint);
-    const layoutChanged = () => { if (query.matches) dialog.current?.close(); };
-    query.addEventListener('change', layoutChanged);
-    return () => query.removeEventListener('change', layoutChanged);
-  }, [props.scope]);
-
-  function show() {
-    dialog.current?.showModal();
-    setOpen(true);
-  }
-
-  const trigger = <button type="button" className="card-filter-trigger" data-inline={Boolean(props.scope) || undefined} aria-haspopup="dialog"
-    aria-expanded={open} aria-label={count ? 'Фільтри карт · ' + count : 'Фільтри карт'} onClick={show}>
-    <FilterIcon />{props.scope && 'Фільтри'}{count > 0 && <span aria-hidden="true">{count}</span>}
-  </button>;
-
-  return <>
-    {placeTrigger ? placeTrigger(trigger) : trigger}
-    <dialog ref={dialog} className="card-filter-drawer" aria-labelledby={title} onClose={event => { if (event.target === event.currentTarget) setOpen(false); }}
-      onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }}>
-      <div className="card-filter-sheet">
-        <header className="card-filter-sheet-header">
-          <h2 id={title}><FilterIcon />Фільтри</h2>
-          <div className="card-filter-sheet-tools">
-            {props.actions}
-            <button type="button" className="card-filter-close" autoFocus aria-label="Закрити фільтри" onClick={() => dialog.current?.close()}>
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-                <path d="m6 6 12 12M18 6 6 18" />
-              </svg>
-            </button>
-          </div>
-        </header>
-        {open && <FilterForm {...props} mobile onApply={filters => {
-          props.onApply(filters);
-          dialog.current?.close();
-        }} />}
-      </div>
-    </dialog>
-  </>;
+  return <CardFilterDrawer count={activeCardFilterCount(props.filters)} inline={Boolean(props.scope)}
+    actions={props.actions} placeTrigger={placeTrigger}>{close => <FilterForm {...props} mobile onApply={filters => {
+      props.onApply(filters);
+      close();
+    }} />}</CardFilterDrawer>;
 }

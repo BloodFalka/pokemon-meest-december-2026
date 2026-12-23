@@ -14,6 +14,7 @@ const accountRoutes = new Map([
   ['/account/collection/share', 'GET'], ['/account/collection/share/update', 'POST'],
   ['/account/naruto/sets', 'GET'], ['/account/naruto/cards', 'GET'], ['/account/naruto/images', 'GET'],
   ['/account/naruto/quantity', 'POST'], ['/account/naruto/scan', 'POST'],
+  ['/account/naruto/profile', 'GET'], ['/account/naruto/favorite', 'POST'],
   ['/account/collection/public', 'GET'], ['/account/collection/export', 'GET'],
   ['/account/scan/detect', 'POST'], ['/account/scan/read', 'POST'], ['/account/scan/compare', 'POST'], ['/account/scan/collection', 'POST'],
 ]);
@@ -52,11 +53,11 @@ function accountClientAddress(request, env) {
   return request.headers.get('CF-Connecting-IP') ?? 'unknown';
 }
 
-function accountProfile({id, email, nickname, avatar, currency = null}) {
+function accountProfile({id, email, nickname, avatar, currency = null}, env) {
   // Account IDs are random UUIDs. A stable choice covers both existing and new accounts.
   let seed = 0;
   for (const char of id) seed = (31 * seed + char.charCodeAt(0)) >>> 0;
-  return {id, email, nickname, currency, avatar: accountAvatars.includes(avatar) ? avatar : accountAvatars[seed % accountAvatars.length]};
+  return {id, email, nickname, ...(narutoAccess(env, id) && {naruto: true}), currency, avatar: accountAvatars.includes(avatar) ? avatar : accountAvatars[seed % accountAvatars.length]};
 }
 
 async function accountAllowed(db, bucket, now, maximum) {
@@ -122,7 +123,7 @@ async function accountAuth(request, env, body, registering, reply) {
     await db.prepare('INSERT INTO collector_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
       .bind(tokenHash, user.id, now + accountSessionLifetime).run();
   }
-  return reply(registering ? 201 : 200, {token, user: accountProfile(user)});
+  return reply(registering ? 201 : 200, {token, user: accountProfile(user, env)});
 }
 
 function accountCard(candidate) {
@@ -261,7 +262,7 @@ async function accountRequest(request, url, env) {
       if (!accountAvatars.includes(body?.avatar)) return reply(400, {error: 'invalid_avatar'});
       const updated = await db.prepare('UPDATE collector_users SET avatar = ? WHERE id = ? RETURNING avatar')
         .bind(body.avatar, user.id).first();
-      return reply(200, {user: accountProfile({...user, avatar: updated.avatar})});
+      return reply(200, {user: accountProfile({...user, avatar: updated.avatar}, env)});
     }
     if (url.pathname === '/account/currency') {
       const body = await readBody(request);
@@ -287,7 +288,7 @@ async function accountRequest(request, url, env) {
     if (url.pathname !== '/account/session') return await accountWriteCard(db, user.id, url.pathname, await readBody(request), reply);
     const {results} = await db.prepare('SELECT card, quantity, favorite FROM collector_cards WHERE user_id = ?').bind(user.id).all();
     const cards = results.map(row => ({card: JSON.parse(row.card), quantity: row.quantity, favorite: Boolean(row.favorite)}));
-    return reply(200, {user: accountProfile(user), cards});
+    return reply(200, {user: accountProfile(user, env), cards});
   } catch (error) {
     console.error('Collector account request failed', url.pathname, error.name);
     return reply(503, {error: 'account_unavailable'});

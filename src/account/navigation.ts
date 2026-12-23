@@ -7,8 +7,10 @@ export function accountLink(view?: 'scan') {
   const base = import.meta.env.BASE_URL;
   const returnPath = view === 'scan' && location.pathname === base + 'account.html'
     ? accountReturn(location.hash) : location.pathname + location.search + location.hash;
-  const query = view === 'scan' ? '?scan=1' : '';
-  return base + 'account.html' + query + '#' + new URLSearchParams({return: returnPath});
+  const query = new URLSearchParams();
+  if (view === 'scan') query.set('scan', '1');
+  if (new URL(returnPath, location.origin).pathname === base + 'naruto.html') query.set('catalog', 'naruto');
+  return base + 'account.html' + (query.size ? '?' + query : '') + '#' + new URLSearchParams({return: returnPath});
 }
 
 export function accountReturn(hash: string) {

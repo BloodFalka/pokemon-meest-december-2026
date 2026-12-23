@@ -67,6 +67,27 @@ try {
     },
     body: body && JSON.stringify(body),
   }), {...environment, ...overrides});
+  const profile = (bearer, env) => request('profile', bearer, undefined, env).then(response => response.json());
+  const authProfile = async bearer => (await (await worker.fetch(new Request('https://api.example.test/account/session', {
+    headers: {Authorization: 'Bearer ' + bearer},
+  }), environment)).json()).user;
+  assert.equal((await authProfile(owner)).naruto, true);
+  assert.equal((await authProfile(other)).naruto, undefined);
+  assert.equal((await request('profile', other)).status, 403);
+  assert.equal((await request('favorite', other, {id: printId(2), favorite: true})).status, 403);
+  assert.equal((await request('favorite', owner, {id: printId(2), favorite: 1})).status, 400);
+  assert.equal((await request('favorite', owner, {id: printId(90), favorite: true})).status, 404);
+  assert.deepEqual(await profile(owner), {owned: 0, copies: 0, sets: 0, favorites: 0});
+  const favorite = (value, id = printId(2)) => request('favorite', owner, {id, favorite: value})
+    .then(response => response.json());
+  assert.deepEqual(await favorite(true), {favorite: true});
+  assert.deepEqual(await favorite(true), {favorite: true});
+  assert.deepEqual(await profile(owner), {owned: 0, copies: 0, sets: 0, favorites: 1});
+  const favorites = () => request('cards?view=favorites', owner).then(response => response.json());
+  assert.deepEqual((await favorites()).cards.map(card => [card.id, card.favorite, card.quantity]), [[printId(2), true, 0]]);
+  const anotherUser = {NARUTO_COLLECTOR_IDS: 'owner,other'};
+  assert.deepEqual(await profile(other, anotherUser), {owned: 0, copies: 0, sets: 0, favorites: 0});
+  assert.deepEqual((await (await request('cards?view=favorites', other, undefined, anotherUser)).json()).cards, []);
   assert.equal((await request('sets')).status, 401);
   assert.equal((await request('cards', other)).status, 403);
   assert.equal((await request('images?id=' + printId(2), other)).status, 403);
@@ -80,6 +101,9 @@ try {
   const {cards, next} = await signedPage.json();
   const filtered = await (await request('cards?set=tier-1-wave-1&rarity=SR&finish=GOLD', owner)).json();
   assert.deepEqual(filtered.cards.map(card => card.id), [printId(2)]);
+  const backed = await (await request('cards?back=1', owner)).json();
+  assert.deepEqual(backed.cards.map(card => card.id), [printId(2)]);
+  assert.equal((await request('cards?back=2', owner)).status, 400);
   const empty = await (await request('cards?set=tier-1-wave-1&rarity=UR', owner)).json();
   assert.deepEqual(empty.cards, []);
   assert.equal(cards.length, 36);
@@ -106,6 +130,9 @@ try {
   assert.deepEqual(stats.sets.map(set => [set.id, set.owned, set.total]), [['tier-1-wave-1', 1, 38], ['promo', 1, 1]]);
   assert.equal(stats.owned, 1);
   assert.equal(stats.copies, 2);
+  assert.equal(stats.backs, 1);
+  assert.deepEqual(stats.sets.map(set => set.backs), [1, 1]);
+  assert.deepEqual(await profile(owner), {owned: 1, copies: 2, sets: 2, favorites: 1});
   const personal = await (await request('cards?view=owned', owner)).json();
   assert.deepEqual(personal.cards.map(card => [card.id, card.quantity]), [[printId(2), 2]]);
   const separate = await (await request('cards?view=owned', other, undefined, {NARUTO_COLLECTOR_IDS: 'owner,other'})).json();
@@ -113,6 +140,13 @@ try {
   assert.equal(db.prepare('SELECT count(*) AS total FROM collector_cards').first().total, 0);
   assert.deepEqual(await quantity(2, 1), {quantity: 1});
   assert.deepEqual(await quantity(1, 0), {quantity: 0});
+  assert.deepEqual((await favorites()).cards.map(card => [card.id, card.favorite, card.quantity]), [[printId(2), true, 0]]);
+  await quantity(0, 1);
+  assert.deepEqual(await favorite(false), {favorite: false});
+  assert.deepEqual(await favorite(false), {favorite: false});
+  assert.deepEqual((await favorites()).cards, []);
+  assert.deepEqual(await profile(owner), {owned: 1, copies: 1, sets: 2, favorites: 0});
+  await quantity(1, 0);
 
   const originalFetch = globalThis.fetch;
   let providerCalls = 0;
@@ -162,7 +196,7 @@ try {
   signed.search = '';
   assert.equal((await mediaWorker.fetch(new Request(signed), mediaEnv)).status, 403);
   assert.equal(r2Reads, 1);
-  console.log('Verified Naruto accounts, release covers, rarity and finish filters, cached scan candidates, copy counts, and R2 links.');
+  console.log('Verified Naruto accounts, release covers, rarity and finish filters, cached scan candidates, isolated Favorites and copy counts, and R2 links.');
 } finally {
   db?.close();
   rmSync(staging, {recursive: true, force: true});

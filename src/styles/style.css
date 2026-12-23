@@ -174,3 +174,6 @@ dialog figcaption { text-align: center; padding-block: 8px 2px; }
 }
 .sets-more:hover { background: var(--accent-soft); }
 .sets-more[hidden] { display: none; }
+
+.app-startup { padding-block: 24px; color: var(--quiet); }
+.app-startup button { color: var(--ink); }

@@ -229,7 +229,7 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   transform: translateZ(.5px);
 }
 #photo-dialog.is-card .photo-face-front { transform: rotateY(180deg) translateZ(.5px); }
-#photo-dialog.is-card #large-photo:not([data-landscape-scan]) { position: relative; }
+#photo-dialog.is-card #large-photo:not([data-landscape-scan]):not([data-scan-turns]) { position: relative; }
 #large-photo {
   display: block;
   width: auto;
@@ -299,6 +299,8 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   align-items: center;
   gap: 6px;
 }
+.photo-scan-controls { display: flex; justify-content: center; gap: 6px; }
+.photo-rotate-control { display: grid; place-items: center; min-width: 42px; }
 .photo-flip-control {
   min-height: 42px;
   padding: 5px 12px;
@@ -550,7 +552,7 @@ main button[data-photo-returned]:focus-visible { outline: none; }
 .set-card-visual img[data-landscape-scan],
 .naruto-art img[data-landscape-scan],
 .thumbnail.card-art img[data-landscape-scan],
-#photo-dialog.is-card .photo-face-front img[data-landscape-scan] {
+#photo-dialog.is-card .photo-face img[data-landscape-scan] {
   position: absolute;
   inset: 50% auto auto 50%;
   width: calc(100% * 88 / 63);
@@ -559,6 +561,19 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   max-height: none;
   object-fit: contain;
   transform: translate(-50%, -50%) rotate(-90deg);
+}
+
+#photo-dialog.is-card[data-scan-controls] .photo-face img { object-fit: contain; }
+#photo-dialog.is-card[data-scan-controls] .photo-face img[data-scan-turns] {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 100%;
+  height: 100%;
+  transform: translate(-50%, -50%) rotate(var(--scan-rotation));
+}
+#photo-dialog.is-card[data-scan-controls] .photo-face img[data-scan-axis="sideways"] {
+  width: calc(100% * 88 / 63);
+  height: calc(100% * 63 / 88);
 }
 
 .photo-price-thumb {

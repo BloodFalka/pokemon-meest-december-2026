@@ -1,28 +1,24 @@
-.naruto-page {
+:is(.naruto-page, .naruto-profile) {
   --naruto-accent: #ffc18e;
   --naruto-accent-bg: #402924;
   --naruto-line: #784e3b;
   --naruto-fill: #ffad76;
   --naruto-on-fill: #2d160c;
+}
+.naruto-page {
   background: radial-gradient(ellipse at 80% 0%, #432823 0, transparent 42rem), var(--paper);
 }
-:root[data-theme="pikachu"] .naruto-page {
+:root[data-theme="pikachu"] :is(.naruto-page, .naruto-profile) {
   --naruto-accent: #883610;
   --naruto-accent-bg: #ffe6ce;
   --naruto-line: #d99c6d;
   --naruto-fill: #a6441a;
   --naruto-on-fill: #fff7ed;
+}
+:root[data-theme="pikachu"] .naruto-page {
   background: radial-gradient(ellipse at 80% 0%, #ffdfb8 0, transparent 42rem), var(--paper);
 }
 .naruto-main { padding-block: clamp(14px, 2.3vw, 26px) 44px; }
-.naruto-hero {
-  padding: clamp(18px, 4vw, 42px);
-  border: 1px solid var(--naruto-line);
-  border-radius: 18px;
-  background: linear-gradient(113deg, var(--surface), var(--naruto-accent-bg));
-}
-.naruto-hero h1 { margin: 0; font-size: clamp(2.2rem, 7vw, 4.75rem); line-height: 1; letter-spacing: -.06em; }
-.naruto-hero p { margin: 8px 0 0; color: var(--naruto-accent); font-weight: 700; }
 .naruto-overview {
   display: flex;
   flex-wrap: wrap;
@@ -50,25 +46,6 @@
 .naruto-tabs a:hover { color: var(--ink); }
 .naruto-tabs a[aria-current] { color: var(--naruto-accent); border-color: var(--naruto-accent); }
 
-.naruto-filters {
-  display: grid;
-  grid-template-columns: minmax(170px, 1fr) auto minmax(145px, .72fr) repeat(2, minmax(110px, .43fr));
-  align-items: end;
-  gap: 10px;
-  margin-bottom: 20px;
-}
-.naruto-filters label { display: grid; min-width: 0; gap: 4px; font-size: .82rem; font-weight: 650; }
-.naruto-filters label > span { color: var(--quiet); }
-.naruto-filters input, .naruto-filters select {
-  width: 100%;
-  min-height: 42px;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 1rem;
-}
 .naruto-primary, .naruto-more {
   display: inline-flex;
   align-items: center;
@@ -94,9 +71,7 @@
 }
 .naruto-message p { margin: 0 0 10px; }
 .naruto-loading { text-align: center; color: var(--quiet); }
-.naruto-selected { margin-bottom: 12px; }
-.naruto-selected h2, .naruto-set-list h2 { margin: 0 0 4px; font-size: clamp(1.15rem, 2.5vw, 1.55rem); }
-.naruto-selected span { color: var(--quiet); }
+.naruto-set-list h2 { margin: 0 0 4px; font-size: clamp(1.15rem, 2.5vw, 1.55rem); }
 .naruto-set-list { display: grid; gap: 22px; }
 .naruto-release-tabs { display: flex; flex-wrap: wrap; gap: 7px; }
 .naruto-release-tabs a {
@@ -130,9 +105,6 @@
 .naruto-release-cover img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .naruto-release-placeholder { display: grid; gap: 4px; padding: 5px; color: var(--naruto-accent); text-align: center; font-weight: 800; }
 .naruto-release-placeholder small { color: var(--quiet); font-size: .72rem; font-weight: 650; }
-.naruto-selected:has(.naruto-release-cover) { display: grid; grid-template-columns: min(25%, 145px) 1fr; align-items: center; gap: 12px; }
-.naruto-selected .naruto-release-cover { min-width: 0; }
-.naruto-selected .naruto-release-placeholder small { display: none; }
 .naruto-set-grid, .naruto-card-grid { display: grid; gap: 11px; margin: 0; padding: 0; list-style: none; }
 .naruto-set-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); }
 .naruto-set-grid a {
@@ -245,30 +217,11 @@
 .naruto-viewer-controls .naruto-copies button { min-height: 34px; color: inherit; background: var(--photo-control); }
 .naruto-viewer-controls .naruto-copies button:hover:not(:disabled) { background: var(--photo-control-hover); }
 
-@media (max-width: 740px) {
-  .naruto-filters { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
-  .naruto-search { grid-column: 1; }
-  .naruto-filters button { justify-self: start; }
-}
 @media (max-width: 420px) {
   .naruto-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 }
 
-.naruto-scan-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  margin-bottom: 12px;
-  padding: 4px 11px 4px 5px;
-  border: 1px solid var(--naruto-line);
-  border-radius: 10px;
-  background: var(--naruto-accent-bg);
-  color: var(--naruto-accent);
-  font-size: .9rem;
-  font-weight: 800;
-}
-.naruto-scan-trigger .scanner-emblem, .naruto-scanner .scanner-emblem { --scanner-emblem-size: 32px; --scanner-emblem-ring: 3px; }
+.naruto-scanner .scanner-emblem { --scanner-emblem-size: 32px; --scanner-emblem-ring: 3px; }
 .naruto-rarity, .naruto-rarity-options button {
   --rarity-color: var(--quiet);
   border: 1px solid color-mix(in srgb, var(--rarity-color) 45%, var(--line));
@@ -326,3 +279,77 @@
 
 .naruto-all-rarities { display: inline-flex; align-items: center; gap: 8px; width: fit-content; font-size: .84rem; }
 .naruto-all-rarities select { min-height: 34px; padding-inline: 7px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: var(--surface); }
+
+.naruto-card-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-top: 1px solid var(--line); }
+.naruto-card-actions .naruto-copies { border-top: 0; }
+.naruto-card-actions .naruto-favorite {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-inline-start: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface-raised);
+}
+.naruto-favorite[aria-pressed="true"] { color: var(--naruto-accent); }
+.naruto-viewer-controls .naruto-favorite { color: var(--on-photo); }
+.naruto-viewer-controls .naruto-favorite[aria-pressed="true"] { color: #ffb783; }
+.naruto-dialog-controls { flex-wrap: wrap; }
+
+.naruto-page :is(.card-search-hero, .naruto-set-hero) {
+  background: linear-gradient(115deg, var(--surface), var(--naruto-accent-bg));
+  border-color: var(--naruto-line);
+}
+.naruto-page .card-search-hero h1, .naruto-set-hero h1 { margin: 0; line-height: 1.04; letter-spacing: -.04em; }
+.naruto-page .card-search-scan { color: var(--naruto-accent); background: var(--naruto-accent-bg); border-color: var(--naruto-line); }
+.naruto-set-hero { min-height: 0; }
+.naruto-set-hero .sets-back, .naruto-set-hero .sets-kicker { color: var(--naruto-accent); }
+.naruto-set-hero .sets-hero-copy { padding-bottom: 12px; }
+.naruto-set-hero .sets-hero-art { padding: 12px 16px 0 0; }
+.naruto-set-hero .naruto-release-cover { width: min(100%, 250px); background: transparent; }
+.naruto-set-hero .naruto-release-placeholder small { display: none; }
+.naruto-set-search { grid-column: 1 / -1; z-index: 1; padding: 0 clamp(18px, 4vw, 42px) clamp(16px, 3vw, 24px); }
+.naruto-set-search .card-search-form { margin-top: 0; }
+.naruto-back-filter {
+  min-height: 38px;
+  width: fit-content;
+  margin-bottom: 10px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: .85rem;
+  font-weight: 730;
+}
+.naruto-back-filter[aria-pressed="true"] {
+  border-color: var(--naruto-line);
+  background: var(--naruto-accent-bg);
+  color: var(--naruto-accent);
+}
+.naruto-back-filter small { margin-inline-start: 4px; color: var(--quiet); font-size: .78rem; }
+.naruto-layout { margin-block: 0 10px; }
+.naruto-card-grid[data-layout="list"] { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.naruto-card-grid[data-layout="list"] .naruto-card {
+  grid-template-columns: minmax(0, 1fr) min(37%, 153px);
+  grid-template-rows: auto;
+  align-items: center;
+}
+.naruto-card-grid[data-layout="list"] .naruto-card-open {
+  display: grid;
+  grid-template-columns: 49px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  padding: 6px;
+}
+.naruto-card-grid[data-layout="list"] .naruto-card-info { padding: 3px 0; }
+.naruto-card-grid[data-layout="list"] .naruto-card-actions { border-top: 0; border-inline-start: 1px solid var(--line); }
+.naruto-card-grid[data-layout="list"] .naruto-favorite { width: 35px; }
+@media (max-width: 640px) {
+  .naruto-page .card-search-content h1 { padding-right: 65px; }
+  .naruto-page .card-search-art { right: -2px; bottom: 50%; opacity: .86; }
+  .naruto-set-hero .sets-hero-copy { padding-top: 17px; }
+  .naruto-set-hero .sets-hero-art { min-height: 104px; padding-inline: 0 8px; }
+  .naruto-set-hero .sets-back { margin-bottom: 7px; }
+  .naruto-set-hero .sets-progress { margin-top: 9px; }
+  .naruto-set-hero .sets-progress-label { font-size: .74rem; }
+}

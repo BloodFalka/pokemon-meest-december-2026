@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { BottomNav } from '../app/BottomNav';
 import { CatalogIcon } from '../app/CatalogIcon';
+import { CatalogSwitcher } from '../app/CatalogSwitcher';
+import type { Catalog } from '../app/CatalogSwitcher';
 import { Placeholder } from '../app/Placeholder';
 import { Header } from '../app/Shell';
 import { route, useLocationHash } from '../app/navigation';
 import { cardPhotos } from '../data/card-photos';
+import { NarutoCards } from '../naruto/NarutoCards';
+import type { NarutoProfileStats } from '../naruto/catalog';
 import { CardThumbnail } from '../viewer/CardThumbnail';
 import { usePrices } from '../app/currency';
 import { savedVariant } from '../cards/savedCardFilters';
@@ -21,7 +25,7 @@ import { CollectionPriceHistory, CollectionWeeklyChange, useCollectionHistory } 
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfilePreferences } from './ProfilePreferences';
 import { accountReturn, scanReturn, setsHome } from './navigation';
-import { authenticate, signOut, useAccount } from './store';
+import { authenticate, loadNarutoProfile, signOut, useAccount } from './store';
 import type { CollectorUser, SavedCard } from './store';
 
 const art = ['139/103', '132/103', '164/103'].map(number => cardPhotos['M6a ' + number]);
@@ -163,23 +167,48 @@ function useCollectionValue(owned: SavedCard[], catalog: ReturnType<typeof useSa
   return {priced, total, pending};
 }
 
-function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: ReadonlyMap<string, SavedCard>; returnPath: string}) {
-  const [view, setView] = useState<ProfileTab>('collection');
+function Profile({user, cards, returnPath, game, gameHref, setGame}: {
+  user?: CollectorUser; cards: ReadonlyMap<string, SavedCard>; returnPath: string;
+  game: Catalog; gameHref: (catalog: Catalog) => string; setGame: (catalog: Catalog) => void;
+}) {
+  const [requestedView, setView] = useState<ProfileTab>('collection');
+  const naruto = game === 'naruto';
+  const view = naruto && requestedView === 'value' ? 'collection' : requestedView;
+  const tabs = naruto ? profileTabs.slice(0, 2) : profileTabs;
+  const owner = naruto ? user?.id : undefined;
+  const [narutoSummary, setNarutoSummary] = useState<{owner: string; stats?: NarutoProfileStats}>();
+  const [narutoAttempt, setNarutoAttempt] = useState(0);
+  const narutoStats = narutoSummary?.owner === owner ? narutoSummary?.stats : undefined;
+  const narutoError = Boolean(owner && narutoSummary?.owner === owner && !narutoStats);
+  useEffect(() => {
+    if (!owner) return;
+    const controller = new AbortController();
+    void loadNarutoProfile(controller.signal).then(stats => {
+      if (!controller.signal.aborted) setNarutoSummary({owner, stats});
+    }).catch(() => {
+      if (!controller.signal.aborted) setNarutoSummary({owner});
+    });
+    return () => controller.abort();
+  }, [owner, narutoAttempt]);
+  const refreshNaruto = () => setNarutoAttempt(value => value + 1);
   const logoutDialog = useRef<HTMLDialogElement>(null);
   const [leaving, setLeaving] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const loading = !user;
   const layout = useCardLayout();
-  const entries = [...cards.values()];
+  const entries = naruto ? [] : [...cards.values()];
   const owned = entries.filter(entry => entry.quantity > 0);
   const favorites = entries.filter(entry => entry.favorite);
   const distinct = new Set(owned.map(({card}) => wishKey(card.lang, card.set, card.cardId))).size;
   const copies = owned.reduce((sum, entry) => sum + entry.quantity, 0);
-  const stats = [distinct, copies, new Set(owned.map(({card}) => card.lang + '/' + card.set)).size, favorites.length];
+  const stats = naruto ? [narutoStats?.owned, narutoStats?.copies, narutoStats?.sets, narutoStats?.favorites]
+    : [distinct, copies, new Set(owned.map(({card}) => card.lang + '/' + card.set)).size, favorites.length];
+  const countPending = loading || (naruto && !narutoStats && !narutoError);
+  const displayStat = (index: number) => countPending ? <Placeholder /> : stats[index] ?? '—';
   const catalog = useSavedCatalog(entries);
   const {priced, total, pending} = useCollectionValue(owned, catalog, loading);
   const coverage = copies ? 'Оцінено ' + priced + ' з ' + copies + ' копій' : 'У колекції поки немає карт';
-  const timeline = useCollectionHistory(owned, user?.id);
+  const timeline = useCollectionHistory(owned, naruto ? undefined : user?.id);
 
   async function logout() {
     setLeaving(true);
@@ -194,7 +223,8 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
     }
   }
 
-  return <div className="profile">
+  return <div className={'profile' + (naruto ? ' naruto-profile' : '')}>
+    {user?.naruto && <CatalogSwitcher current={game} href={gameHref} onSelect={setGame} />}
     <section className="profile-hero" aria-labelledby="profile-title" aria-busy={loading}>
       {user ? <ProfileAvatar user={user} /> : <div className="profile-avatar"><AvatarImage /></div>}
       <h1 className="profile-name" id="profile-title" title={user?.nickname}>{user ? user.nickname : <>
@@ -202,18 +232,18 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
       </>}</h1>
       <p className="profile-email">{user ? user.email : <Placeholder className="profile-email-placeholder" />}</p>
       <div className="profile-hero-actions">
-        {user && <CollectionShare />}
+        {user && !naruto && <CollectionShare />}
         <button type="button" className="profile-logout" disabled={loading || leaving} aria-hidden={loading || undefined}
           aria-haspopup="dialog" onClick={() => {
             setLogoutError('');
             logoutDialog.current?.showModal();
           }}>{loading ? <Placeholder className="profile-logout-placeholder" /> : 'Вийти'}</button>
       </div>
-      <dl className="profile-stats">
-        {statLabels.map((label, index) => <div key={label}><dt>{label}</dt>
-          <dd>{loading ? <Placeholder /> : stats[index]}</dd>
+      <dl className="profile-stats" aria-label={'Статистика ' + (naruto ? 'Naruto' : 'Pokémon')} aria-busy={countPending}>
+        {statLabels.map((label, index) => <div key={label}><dt>{naruto && index === 0 ? 'Варіантів карт' : label}</dt>
+          <dd>{displayStat(index)}</dd>
         </div>)}
-        <div className="profile-value-kpi" aria-busy={pending}>
+        {!naruto && <div className="profile-value-kpi" aria-busy={pending}>
           <dt>Вартість колекції</dt>
           <dd>
             <span className="profile-value-amount" aria-live="polite">
@@ -223,8 +253,12 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
             </span>
             <span className="profile-value-change"><CollectionWeeklyChange timeline={timeline} /></span>
           </dd>
-        </div>
+        </div>}
       </dl>
+      {narutoError && <div className="profile-naruto-error" role="status">
+        <span>Не вдалося завантажити статистику Naruto.</span>
+        <button type="button" className="collection-secondary" onClick={refreshNaruto}>Спробувати ще</button>
+      </div>}
     </section>
     <dialog ref={logoutDialog} className="avatar-dialog profile-logout-dialog" aria-labelledby="profile-logout-title"
       onCancel={event => { if (leaving) event.preventDefault(); }}>
@@ -247,44 +281,48 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
         </span>
         <span className="profile-settings-label">
           <strong>Налаштування</strong>
-          <span>Валюта, оформлення й експорт</span>
+          <span>{naruto ? 'Валюта й оформлення' : 'Валюта, оформлення й експорт'}</span>
         </span>
         <svg className="profile-settings-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none"
           stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="m4 6 4 4 4-4" />
         </svg>
       </summary>
-      <ProfilePreferences loadingAccount={loading} showCollectionExport={Boolean(user)} />
+      <ProfilePreferences loadingAccount={loading} showCollectionExport={Boolean(user) && !naruto} />
     </details>
-    <ProfileLinks returnPath={returnPath} />
-    <div className="profile-tabs" data-view={view} role="tablist" aria-label="Огляд колекції" onKeyDown={event => {
-      const index = profileTabs.findIndex(tab => tab.id === view);
-      const next = event.key === 'Home' ? 0 : event.key === 'End' ? profileTabs.length - 1
-        : event.key === 'ArrowRight' ? (index + 1) % profileTabs.length
-          : event.key === 'ArrowLeft' ? (index + profileTabs.length - 1) % profileTabs.length : undefined;
+    {!naruto && <ProfileLinks returnPath={returnPath} />}
+    <div className="profile-tabs" data-view={view} data-catalog={game} role="tablist"
+      aria-label={'Огляд колекції ' + (naruto ? 'Naruto' : 'Pokémon')} onKeyDown={event => {
+      const index = tabs.findIndex(tab => tab.id === view);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+        : event.key === 'ArrowRight' ? (index + 1) % tabs.length
+          : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : undefined;
       if (next === undefined) return;
       event.preventDefault();
-      const id = profileTabs[next].id;
+      const id = tabs[next].id;
       setView(id);
       event.currentTarget.querySelector<HTMLButtonElement>('#profile-tab-' + id)?.focus();
     }}>
-      {profileTabs.map(({id, label}) => <button className="profile-tab" type="button" role="tab" key={id}
+      {tabs.map(({id, label}) => <button className="profile-tab" type="button" role="tab" key={id}
         id={'profile-tab-' + id} aria-controls={'profile-panel-' + id} aria-selected={view === id}
         tabIndex={view === id ? 0 : -1} onClick={() => setView(id)}>
         {id === 'collection' ? <CatalogIcon page="cards" /> : id === 'favorites' ? <Heart filled={view === id} />
           : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"
             strokeLinejoin="round" aria-hidden="true"><path d="M4 4v16h16M7 15l4-4 3 2 5-6" /></svg>}
         <span className="profile-tab-label">{label}</span>{id !== 'value' && <span className="profile-list-count">
-          {loading ? <Placeholder /> : id === 'collection' ? distinct : favorites.length}
+          {displayStat(id === 'collection' ? 0 : 3)}
         </span>}
       </button>)}
     </div>
     <CollectorNotice />
-    {profileTabs.map(({id}) => {
+    {tabs.map(({id}) => {
       const list = id === 'collection' ? owned : favorites;
       return <section key={id} className="profile-library" id={'profile-panel-' + id} role="tabpanel"
         aria-labelledby={'profile-tab-' + id} hidden={view !== id} aria-busy={loading || undefined}>
-        {view === id && (id === 'value' ? <>
+        {view === id && (naruto ? <>
+          <div className="profile-library-header"><a href={route('naruto', '', {tab: 'sets'})}>Переглянути сети Naruto</a></div>
+          <NarutoCards key={id} view={id === 'favorites' ? 'favorites' : 'owned'} onPersonalChange={refreshNaruto} />
+        </> : id === 'value' ? <>
           <div className="collection-value-coverage" aria-busy={pending}>
             <div className="collection-coverage-summary">
               <span>{pending ? <Placeholder className="collection-coverage-placeholder" /> : coverage}</span>
@@ -318,19 +356,40 @@ export function AccountPage() {
   const {status, user, cards} = useAccount();
   const returnPath = accountReturn(useLocationHash());
   const {hash} = new URL(returnPath, location.origin);
+  const selectedCatalog = (): Catalog => new URLSearchParams(location.search).get('catalog') === 'naruto' ? 'naruto' : 'pokemon';
+  const [requestedGame, setRequestedGame] = useState(selectedCatalog);
+  const game = user?.naruto ? requestedGame : 'pokemon';
   const scan = new URLSearchParams(location.search).get('scan') === '1';
+  useEffect(() => {
+    const sync = () => setRequestedGame(selectedCatalog());
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+
+  function gameHref(catalog: Catalog) {
+    const url = new URL(location.href);
+    url.searchParams.set('catalog', catalog);
+    url.searchParams.delete('scan');
+    return url.pathname + url.search + url.hash;
+  }
+
+  function setGame(catalog: Catalog) {
+    if (catalog === game) return;
+    history.pushState(null, '', gameHref(catalog));
+    setRequestedGame(catalog);
+  }
   useEffect(() => {
     if (scan && status === 'ready') location.replace(scanReturn(returnPath));
   }, [scan, status, returnPath]);
   return <>
-    <Header active="account" hash={hash} />
+    <Header active="account" hash={hash} catalog={game} />
     <main className="shell account-main">
       {status === 'guest' ? <div className="account-guest-layout"><AccessForm returnPath={returnPath} scan={scan} /><ProfilePreferences /></div>
-        : status === 'ready' || status === 'loading' ? <Profile user={user} cards={cards} returnPath={returnPath} />
+        : status === 'ready' || status === 'loading' ? <Profile user={user} cards={cards} returnPath={returnPath} game={game} gameHref={gameHref} setGame={setGame} />
           : <section className="account-loading" aria-label="Акаунт">
             <CollectorNotice />
           </section>}
     </main>
-    <BottomNav hash={hash} />
+    <BottomNav hash={hash} catalog={game} inlineScan={game === 'pokemon'} />
   </>;
 }

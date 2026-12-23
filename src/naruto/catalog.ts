@@ -12,6 +12,7 @@ export interface NarutoSet {
   rarities: NarutoFacet[];
   total: number;
   owned: number;
+  backs: number;
 }
 
 export interface NarutoStats {
@@ -19,8 +20,16 @@ export interface NarutoStats {
   total: number;
   owned: number;
   copies: number;
+  backs: number;
   rarities: NarutoFacet[];
   finishes: NarutoFacet[];
+}
+
+export interface NarutoProfileStats {
+  owned: number;
+  copies: number;
+  sets: number;
+  favorites: number;
 }
 
 export interface NarutoImages {
@@ -36,11 +45,12 @@ export interface NarutoCard extends NarutoImages {
   rarity: string;
   releaseCode: string;
   quantity: number;
+  favorite: boolean;
 }
 
 export interface NarutoScanResult {
   code: string;
-  candidates: Omit<NarutoCard, 'back'>[];
+  candidates: Omit<NarutoCard, 'back' | 'favorite'>[];
 }
 
 export interface NarutoCardPage {

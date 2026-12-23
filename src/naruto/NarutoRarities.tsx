@@ -7,22 +7,22 @@ export function NarutoRarityBadge({code}: {code: string}) {
   return <span className="naruto-rarity" data-tone={tone} title={label}>{code}</span>;
 }
 
-export function NarutoRarities({facets, selected, onSelect, guide}: {
-  facets: NarutoFacet[]; selected: string; onSelect: (rarity: string) => void; guide?: boolean;
+export function NarutoRarities({facets, selected, onSelect, guide, quickFilters = true}: {
+  facets: NarutoFacet[]; selected: string; onSelect: (rarity: string) => void; guide?: boolean; quickFilters?: boolean;
 }) {
   const ordered = [...facets].sort((a, b) => narutoRarity(b.code).rank - narutoRarity(a.code).rank || a.code.localeCompare(b.code));
   const info = selected ? narutoRarity(selected) : undefined;
   const quickCodes = new Set(['R', 'SR', 'SSR', 'UR', 'AR', 'MR', 'SP', 'SE', selected]);
   const quick = guide && ordered.length > 16 ? ordered.filter(facet => quickCodes.has(facet.code)) : ordered;
   return <div className="naruto-rarities">
-    <div className="naruto-rarity-options" aria-label="Рідкість" role="group">
+    {quickFilters && <div className="naruto-rarity-options" aria-label="Рідкість" role="group">
       <button type="button" aria-pressed={!selected} onClick={() => onSelect('')}>Усі рідкості</button>
       {quick.map(({code, total}) => <button key={code} type="button" data-tone={narutoRarity(code).tone}
         aria-pressed={selected === code} aria-label={code + ', ' + count.format(total)} onClick={() => onSelect(code)}>
         {code} <small>{count.format(total)}</small>
       </button>)}
-    </div>
-    {quick.length !== ordered.length && <label className="naruto-all-rarities">
+    </div>}
+    {quickFilters && quick.length !== ordered.length && <label className="naruto-all-rarities">
       Усі коди рідкості
       <select value={selected} onChange={event => onSelect(event.currentTarget.value)}>
         <option value="">Усі рідкості</option>

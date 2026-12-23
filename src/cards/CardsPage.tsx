@@ -3,13 +3,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { FormEvent } from 'react';
 import { CollectorNotice } from '../account/CollectorControls';
 import { accountLink } from '../account/navigation';
-import { useOpenScan } from '../account/scan/ScanDialog';
 import { useAccount } from '../account/store';
 import { BottomNav } from '../app/BottomNav';
 import { Header } from '../app/Shell';
 import { Placeholder } from '../app/Placeholder';
 import { useLocationHash } from '../app/navigation';
-import { ScannerEmblem } from '../app/ScannerEmblem';
+import { CardSearchHero } from '../app/CardSearchHero';
 import { useLoadMoreOnScroll } from '../app/useInfiniteWindow';
 import { cardPhotos } from '../data/card-photos';
 import { publicAsset } from '../data/format';
@@ -164,7 +163,6 @@ function SearchResults({criteria, hash, onFacets, featured}: {
 }
 
 export function CardsPage() {
-  const openScan = useOpenScan();
   const hash = useLocationHash();
   const account = useAccount();
   const [criteria, setCriteria] = useState(() => readCardCriteria(location.search));
@@ -222,34 +220,13 @@ export function CardsPage() {
     <Header active="cards" hash={hash} language={criteria.language} />
     <main className="shell sets-main card-search-main">
       <CatalogSwitcher current="pokemon" section="cards" />
-      <section className="card-search-hero" aria-labelledby="cards-title">
-        <div className="card-search-content">
-          <h1 id="cards-title">Карти Pokémon</h1>
-          <form className="card-search-form" role="search" onSubmit={submit}>
-            <label className="search">
-              <span className="visually-hidden">Знайти карту в каталозі</span>
-              <span className="search-mark" aria-hidden="true" />
-              <input type="search" maxLength={100} placeholder="Назва, номер або сет" enterKeyHint="search"
-                autoComplete="off" value={input} onChange={event => setInput(event.currentTarget.value)} />
-            </label>
-            <a className="card-search-scan" href={accountLink('scan')} aria-label="Сканувати карти з ШІ"
-              aria-haspopup={accountId ? 'dialog' : undefined} onClick={event => {
-                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                if (openScan()) event.preventDefault();
-                else event.currentTarget.href = accountLink('scan');
-              }}>
-              <ScannerEmblem />
-              <span>ШІ-сканер</span>
-            </a>
-          </form>
-        </div>
-        <div className="card-search-art" aria-hidden="true">
-          {headerArt.map(key => {
-            const photo = cardPhotos[key];
-            return <img key={key} src={publicAsset(photo.thumb ?? photo.url)} alt="" width="110" height="154" decoding="async" />;
-          })}
-        </div>
-      </section>
+      <CardSearchHero id="cards-title" title="Карти Pokémon"
+        search={{value: input, placeholder: 'Назва, номер або сет', change: setInput, submit,
+          scanHref: accountLink('scan'), scanDialog: Boolean(accountId)}}
+        artwork={headerArt.map(key => {
+          const photo = cardPhotos[key];
+          return <img key={key} src={publicAsset(photo.thumb ?? photo.url)} alt="" width="110" height="154" decoding="async" />;
+        })} />
       <CollectorNotice />
       <div className="card-search-layout">
         <DesktopCardFilters {...filterProps} />

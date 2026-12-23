@@ -1,5 +1,30 @@
 const narutoPrintId = /^[a-f\d]{32}$/;
 const narutoPageSize = 36;
+const narutoAccess = (env, userId) => Boolean(env.NARUTO_COLLECTOR_IDS?.split(',').some(id => id.trim() === userId));
+
+function narutoProfile(db, userId) {
+  return db.prepare(`
+    SELECT count(*) AS owned, coalesce(sum(quantity), 0) AS copies,
+      (SELECT count(DISTINCT rp.release_id) FROM naruto_collection owned
+        JOIN naruto_release_prints rp ON rp.print_id = owned.print_id WHERE owned.user_id = ?) AS sets,
+      (SELECT count(*) FROM naruto_favorites WHERE user_id = ?) AS favorites
+    FROM naruto_collection WHERE user_id = ?
+  `).bind(userId, userId, userId).first();
+}
+
+function narutoWriteFavorite(db, userId, body, reply) {
+  const {id, favorite} = body ?? {};
+  if (typeof id !== 'string' || !narutoPrintId.test(id) || typeof favorite !== 'boolean') {
+    return reply(400, {error: 'invalid_naruto_favorite'});
+  }
+  if (!db.prepare('SELECT 1 FROM naruto_prints WHERE id = ?').bind(id).first()) return reply(404, {error: 'not_found'});
+  const change = favorite
+    ? 'INSERT INTO naruto_favorites (user_id, print_id) VALUES (?, ?) ON CONFLICT DO NOTHING'
+    : 'DELETE FROM naruto_favorites WHERE user_id = ? AND print_id = ?';
+  db.prepare(change).bind(userId, id).run();
+  return reply(200, {favorite});
+}
+
 
 async function narutoImageLinks(env) {
   if (!env.NARUTO_MEDIA_SECRET || !env.NARUTO_MEDIA_ORIGIN) return async () => null;
@@ -20,10 +45,11 @@ async function narutoImageLinks(env) {
 
 async function narutoSets(db, userId, env) {
   const {results: sets} = db.prepare(`
-    SELECT r.id, r.code, r.name, r.release_month AS month, count(rp.print_id) AS total, count(c.print_id) AS owned, cover.object_key
+    SELECT r.id, r.code, r.name, r.release_month AS month, count(rp.print_id) AS total, count(c.print_id) AS owned, count(p.back_key) AS backs, cover.object_key
     FROM naruto_releases r
     LEFT JOIN naruto_release_covers cover ON cover.release_id = r.id
     LEFT JOIN naruto_release_prints rp ON rp.release_id = r.id
+    LEFT JOIN naruto_prints p ON p.id = rp.print_id
     LEFT JOIN naruto_collection c ON c.print_id = rp.print_id AND c.user_id = ?
     GROUP BY r.id ORDER BY r.release_month DESC NULLS LAST, r.code, r.id
   `).bind(userId).all();
@@ -42,7 +68,7 @@ async function narutoSets(db, userId, env) {
   const {results: finishes} = db.prepare('SELECT finish AS code, count(*) AS total FROM naruto_prints GROUP BY finish').all();
   const counts = db.prepare(`
     SELECT (SELECT count(*) FROM naruto_prints) AS total,
-      count(*) AS owned, coalesce(sum(quantity), 0) AS copies
+      (SELECT count(back_key) FROM naruto_prints) AS backs, count(*) AS owned, coalesce(sum(quantity), 0) AS copies
     FROM naruto_collection WHERE user_id = ?
   `).bind(userId).first();
   const image = await narutoImageLinks(env);
@@ -57,12 +83,13 @@ async function narutoCards(db, userId, params, env, reply) {
   const view = params.get('view') ?? 'all';
   const rarity = params.get('rarity') ?? '';
   const finish = params.get('finish') ?? '';
+  const back = params.get('back') ?? '';
   const query = (params.get('q') ?? '').trim().slice(0, 100).toLowerCase();
   if ((set && !/^[a-z\d-]{1,80}$/.test(set)) || (after && !narutoPrintId.test(after))
-    || rarity.length > 24 || finish.length > 24 || !['all', 'owned', 'missing'].includes(view)) return reply(400, {error: 'invalid_naruto_filters'});
+    || (back && back !== '1') || rarity.length > 24 || finish.length > 24 || !['all', 'owned', 'missing', 'favorites'].includes(view)) return reply(400, {error: 'invalid_naruto_filters'});
 
   const where = [];
-  const values = [userId];
+  const values = [userId, userId];
   if (set) {
     where.push('EXISTS (SELECT 1 FROM naruto_release_prints WHERE release_id = ? AND print_id = p.id)');
     values.push(set);
@@ -75,8 +102,10 @@ async function narutoCards(db, userId, params, env, reply) {
     where.push('p.finish = ?');
     values.push(finish);
   }
+  if (back) where.push('p.back_key IS NOT NULL');
   if (view === 'owned') where.push('c.quantity IS NOT NULL');
   if (view === 'missing') where.push('c.quantity IS NULL');
+  if (view === 'favorites') where.push('f.print_id IS NOT NULL');
   for (const term of query.split(/\s+/).filter(Boolean)) {
     where.push(`(instr(lower(p.code), ?) OR instr(lower(p.source_code), ?) OR instr(lower(p.characters), ?)
       OR instr(lower(p.rarity), ?))`);
@@ -88,16 +117,17 @@ async function narutoCards(db, userId, params, env, reply) {
   }
   const {results} = db.prepare(`
     SELECT p.id, p.code, p.finish, p.rarity, p.characters, p.front_key, p.back_key,
-      r.code AS releaseCode, coalesce(c.quantity, 0) AS quantity
+      r.code AS releaseCode, coalesce(c.quantity, 0) AS quantity, f.print_id IS NOT NULL AS favorite
     FROM naruto_prints p
     JOIN naruto_releases r ON r.id = p.first_release_id
     LEFT JOIN naruto_collection c ON c.print_id = p.id AND c.user_id = ?
+    LEFT JOIN naruto_favorites f ON f.print_id = p.id AND f.user_id = ?
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
     ORDER BY p.code, p.id LIMIT ?
   `).bind(...values, narutoPageSize + 1).all();
   const image = await narutoImageLinks(env);
-  const cards = await Promise.all(results.slice(0, narutoPageSize).map(async ({front_key, back_key, ...card}) =>
-    ({...card, characters: JSON.parse(card.characters), front: await image(front_key), back: await image(back_key)})));
+  const cards = await Promise.all(results.slice(0, narutoPageSize).map(async ({front_key, back_key, favorite, ...card}) =>
+    ({...card, favorite: Boolean(favorite), characters: JSON.parse(card.characters), front: await image(front_key), back: await image(back_key)})));
   return reply(200, {cards, next: results.length > narutoPageSize ? cards.at(-1).id : null});
 }
 
@@ -122,10 +152,12 @@ function narutoWriteQuantity(db, userId, body, reply) {
 }
 
 async function narutoAccountRequest(request, url, env, userId, reply) {
-  if (!env.NARUTO_COLLECTOR_IDS?.split(',').map(id => id.trim()).includes(userId)) {
+  if (!narutoAccess(env, userId)) {
     return reply(403, {error: 'naruto_private'});
   }
   const db = env.DB;
+  if (url.pathname === '/account/naruto/profile') return reply(200, narutoProfile(db, userId));
+  if (url.pathname === '/account/naruto/favorite') return narutoWriteFavorite(db, userId, await readBody(request), reply);
   if (url.pathname === '/account/naruto/sets') return reply(200, await narutoSets(db, userId, env));
   if (url.pathname === '/account/naruto/cards') return narutoCards(db, userId, url.searchParams, env, reply);
   if (url.pathname === '/account/naruto/images') {

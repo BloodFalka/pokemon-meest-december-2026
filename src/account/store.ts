@@ -3,7 +3,7 @@ import { readBrowserCurrency } from '../app/currencyPreference';
 import type { Currency } from '../app/currencyPreference';
 import type { CardFilterCounts, CardPage } from '../cards/catalog';
 import { withRequestTimeout } from '../data/requestTimeout';
-import type { NarutoCardPage, NarutoImages, NarutoScanResult, NarutoStats } from '../naruto/catalog';
+import type { NarutoCardPage, NarutoImages, NarutoProfileStats, NarutoScanResult, NarutoStats } from '../naruto/catalog';
 import { collectorService } from '../data/service';
 import type { WishCard } from '../wishlist/store';
 import type { AvatarKey } from './avatars';
@@ -15,6 +15,7 @@ export interface CollectorUser {
   nickname: string;
   avatar?: AvatarKey;
   currency?: Currency | null;
+  naruto?: boolean;
 }
 
 export interface SavedCard {
@@ -263,11 +264,17 @@ async function sessionRequest<T>(path: string, payload?: unknown, signal?: Abort
 export const loadNarutoSets = (signal: AbortSignal) =>
   sessionRequest<NarutoStats>('/naruto/sets', undefined, signal, 12_000);
 
+export const loadNarutoProfile = (signal: AbortSignal) =>
+  sessionRequest<NarutoProfileStats>('/naruto/profile', undefined, signal, 12_000);
+
+export const saveNarutoFavorite = (id: string, favorite: boolean) =>
+  sessionRequest<{favorite: boolean}>('/naruto/favorite', {id, favorite});
+
 export const loadNarutoCards = (params: URLSearchParams, signal: AbortSignal) =>
   sessionRequest<NarutoCardPage>('/naruto/cards?' + params, undefined, signal, 12_000);
 
-export const loadNarutoImages = (id: string) =>
-  sessionRequest<NarutoImages>('/naruto/images?id=' + encodeURIComponent(id));
+export const loadNarutoImages = (id: string, signal?: AbortSignal) =>
+  sessionRequest<NarutoImages>('/naruto/images?id=' + encodeURIComponent(id), undefined, signal, 12_000);
 
 export const scanNarutoPhotos = (images: string[], signal: AbortSignal) =>
   sessionRequest<{cards: NarutoScanResult[]}>('/naruto/scan', {images}, signal);

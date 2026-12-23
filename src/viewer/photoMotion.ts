@@ -163,6 +163,7 @@ export function connectPhotoMotion(
 
   function setBackImage(element: HTMLImageElement, url?: string | null) {
     const source = url === undefined ? cardBackUrl() : url;
+    element.removeAttribute('data-landscape-scan');
     if (source) element.src = source;
     else element.removeAttribute('src');
   }

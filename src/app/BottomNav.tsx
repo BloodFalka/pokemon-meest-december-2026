@@ -17,6 +17,7 @@ const links: {id: NavAction; label: string}[] = [
 
 interface Props {
   catalog?: 'pokemon' | 'naruto';
+  inlineScan?: boolean;
   active?: Destination;
   hash: string;
   language?: string;
@@ -24,7 +25,7 @@ interface Props {
   action?: ReactNode;
 }
 
-export function BottomNav({active, hash, language, atSetIndex, action, catalog = 'pokemon'}: Props) {
+export function BottomNav({active, hash, language, atSetIndex, action, catalog = 'pokemon', inlineScan = true}: Props) {
   const nav = useRef<HTMLElement>(null);
   const openScan = useOpenScan();
   const pressedWhileCompact = useRef(false);
@@ -84,7 +85,7 @@ export function BottomNav({active, hash, language, atSetIndex, action, catalog =
       setExpanding(false);
       return;
     }
-    if (id === 'scan' && openScan()) {
+    if (id === 'scan' && inlineScan && openScan()) {
       event.preventDefault();
       return;
     }

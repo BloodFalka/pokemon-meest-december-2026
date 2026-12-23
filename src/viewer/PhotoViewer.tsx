@@ -6,6 +6,7 @@ import { VariantPicker, VariantPrice } from '../app/VariantPicker';
 import { WishButton } from '../wishlist/WishButton';
 import { CardThumbnail } from './CardThumbnail';
 import { cardBackUrl } from './cardBack';
+import { isLandscapeScan, orientCardScan } from './cardScan';
 import { PriceHistory } from '../cards/PriceHistory';
 import type { PhotoRequest, PhotoReview, ViewerState } from './models';
 import { connectPhotoMotion } from './photoMotion';
@@ -15,6 +16,13 @@ const openContext = createContext<(request: PhotoRequest) => void>(() => {});
 const initial: ViewerState = { label: '', card: false, face: 'back', photoState: 'idle' };
 
 export const useOpenPhoto = () => useContext(openContext);
+
+function clearScanTurn(photo: HTMLImageElement | null) {
+  if (!photo) return;
+  delete photo.dataset.scanTurns;
+  delete photo.dataset.scanAxis;
+  photo.style.removeProperty('--scan-rotation');
+}
 
 export function PhotoViewer({children}: {children: ReactNode}) {
   const motionRef = useRef<ReturnType<typeof connectPhotoMotion>>(null);
@@ -59,6 +67,8 @@ export function PhotoViewer({children}: {children: ReactNode}) {
 
   const open = useCallback((request: PhotoRequest) => {
     if (!motionRef.current || !dialog.current || dialog.current.open) return;
+    clearScanTurn(image.current);
+    clearScanTurn(backImage.current);
     setTab('card');
     setReview(request.review);
     setToolbar(request.toolbar);
@@ -74,6 +84,21 @@ export function PhotoViewer({children}: {children: ReactNode}) {
     if (!src) return;
     setEnlarged(false);
     setZoom({src, label});
+  }
+
+  function rotateScan() {
+    const photo = state.face === 'back' ? backImage.current : image.current;
+    if (!photo?.naturalWidth) return;
+    const turns = (Number(photo.dataset.scanTurns ?? 0) + 1) % 4;
+    if (turns === 0) {
+      clearScanTurn(photo);
+      return;
+    }
+    if (state.face === 'front') preview.current?.removeAttribute('src');
+    const angle = (isLandscapeScan(photo) ? -90 : 0) + 90 * turns;
+    photo.dataset.scanTurns = String(turns);
+    photo.dataset.scanAxis = Math.abs(angle / 90) % 2 ? 'sideways' : 'upright';
+    photo.style.setProperty('--scan-rotation', angle + 'deg');
   }
 
   function finishReview(action: () => void) {
@@ -106,6 +131,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
       {children}
       <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption" data-view={showPrices ? 'prices' : 'card'}
         data-photo-controls={hasControls || undefined} data-scan-comparing={comparing || undefined}
+        data-scan-controls={showFlipControl || undefined}
         onClose={closeReview} onKeyDownCapture={event => {
           if (comparing && event.key === 'Escape') {
             event.preventDefault();
@@ -184,7 +210,8 @@ export function PhotoViewer({children}: {children: ReactNode}) {
               <div ref={neighbor} className="photo-neighbor" hidden aria-hidden="true">
                 <div className="photo-turn photo-neighbor-turn">
                   <div className="photo-face photo-face-back">
-                    <img ref={neighborBack} alt="" draggable={false} width="400" height="559" referrerPolicy="no-referrer" />
+                    <img ref={neighborBack} alt="" draggable={false} width="400" height="559" referrerPolicy="no-referrer"
+                      onLoad={event => orientCardScan(event.currentTarget)} />
                     <span className="photo-back-placeholder">Скан звороту відсутній</span>
                   </div>
                   <div className="photo-face photo-face-front">
@@ -199,6 +226,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
                   <div ref={turn} className="photo-turn">
                     <div className="photo-face photo-face-back" aria-hidden={face !== 'back' || undefined}>
                       <img ref={backImage} alt={'Зворот карти · ' + label} draggable={false} width="400" height="559" referrerPolicy="no-referrer"
+                        onLoad={event => orientCardScan(event.currentTarget)}
                         onError={event => event.currentTarget.removeAttribute('src')} />
                       <span className="photo-back-placeholder">Скан звороту відсутній</span>
                     </div>
@@ -225,8 +253,17 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           </div>}
         </div>
         <div className="photo-toolbar" inert={showPrices}>
-          {showFlipControl && card && <button type="button" className="photo-flip-control" disabled={photoState !== 'ready'}
-            onClick={() => motionRef.current?.flip()}>{face === 'front' ? 'Показати зворот' : 'Показати лице'}</button>}
+          {showFlipControl && card && <div className="photo-scan-controls">
+            <button type="button" className="photo-flip-control" disabled={photoState !== 'ready'}
+              onClick={() => motionRef.current?.flip()}>{face === 'front' ? 'Показати зворот' : 'Показати лице'}</button>
+            <button type="button" className="photo-flip-control photo-rotate-control" aria-label="Повернути скан на 90 градусів"
+              disabled={photoState !== 'ready' || face === 'back' && !backImage.current?.getAttribute('src')} onClick={rotateScan}>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+                strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 11a8 8 0 1 1 3 7M4 11V5m0 6h6" />
+              </svg>
+            </button>
+          </div>}
           {toolbar}
           {!review && wish && <div className="photo-collector"><span>У колекції</span><CollectorQuantity card={wish} /><CollectorNotice /></div>}
           {!review && variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти" language={wish?.lang} printing={printing}

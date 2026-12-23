@@ -21,6 +21,11 @@ import '../styles/collection-scan.css';
 export function mount(page: ReactNode, catalog: 'pokemon' | 'naruto' = 'pokemon') {
   const root = document.getElementById('root');
   if (!root) throw new Error('Missing application root');
+  const url = new URL(location.href);
+  if (url.searchParams.has('_reload')) {
+    url.searchParams.delete('_reload');
+    history.replaceState(history.state, '', url.href);
+  }
   startTheme();
   startAccount();
   createRoot(root).render(<StrictMode><CurrencyProvider><PhotoViewer><ScanDialog catalog={catalog}>{page}</ScanDialog></PhotoViewer></CurrencyProvider></StrictMode>);

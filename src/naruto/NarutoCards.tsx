@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { loadNarutoCards, loadNarutoImages, saveNarutoQuantity } from '../account/store';
+import { loadNarutoCards, loadNarutoImages, saveNarutoFavorite, saveNarutoQuantity } from '../account/store';
+import { CardLayoutPicker, useCardLayout } from '../cards/libraryView';
 import { useLoadMoreOnScroll } from '../app/useInfiniteWindow';
 import { orientCardScan } from '../viewer/cardScan';
+import { Heart } from '../wishlist/WishButton';
 import { useOpenPhoto } from '../viewer/PhotoViewer';
 import { NarutoRarityBadge } from './NarutoRarities';
 import { finishName } from './catalog';
@@ -42,13 +44,27 @@ function Copies({card, busy, change}: {card: NarutoCard; busy: boolean; change: 
   </div>;
 }
 
+function Favorite({card, busy, toggle, label = false}: {
+  card: NarutoCard; busy: boolean; toggle: () => void; label?: boolean;
+}) {
+  const action = card.favorite ? 'Прибрати з обраного' : 'Додати в обране';
+  return <button type="button" className="wish-button naruto-favorite" aria-label={action + ' · ' + card.code}
+    title={action} aria-pressed={card.favorite} disabled={busy} onClick={toggle}>
+    <Heart filled={card.favorite} />
+    {label && <span>{card.favorite ? 'В обраному' : 'В обране'}</span>}
+  </button>;
+}
+
 type CopyResult = {quantity: number; conflict?: boolean};
 type CopyChange = (card: NarutoCard, delta: -1 | 1) => Promise<CopyResult | undefined>;
+type FavoriteChange = (card: NarutoCard) => Promise<boolean | undefined>;
+const favoriteFailed = 'Не вдалося зберегти обране. Спробуй ще раз.';
 const copyConflict = 'Кількість уже змінилась. Показую актуальне значення.';
 const copyFailed = 'Не вдалося підтвердити зміну. Спробуй ще раз.';
 
-function CardViewerToolbar({card, change}: {card: NarutoCard; change: CopyChange}) {
+function CardViewerToolbar({card, change, toggle}: {card: NarutoCard; change: CopyChange; toggle: FavoriteChange}) {
   const [quantity, setQuantity] = useState(card.quantity);
+  const [favorite, setFavorite] = useState(card.favorite);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function update(delta: -1 | 1) {
@@ -64,17 +80,29 @@ function CardViewerToolbar({card, change}: {card: NarutoCard; change: CopyChange
       setBusy(false);
     }
   }
+  async function updateFavorite() {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await toggle({...card, favorite});
+      if (result === undefined) setError(favoriteFailed);
+      else setFavorite(result);
+    } finally {
+      setBusy(false);
+    }
+  }
   return <div className="naruto-viewer-controls">
     <div>
       <span>{card.releaseCode} · {finishName(card.finish)}</span>
       <Copies card={{...card, quantity}} busy={busy} change={delta => void update(delta)} />
+      <Favorite card={{...card, favorite}} label busy={busy} toggle={() => void updateFavorite()} />
     </div>
     {error && <small role="alert">{error}</small>}
   </div>;
 }
 
-function CardDialog({card, busy, change, close}: {
-  card: NarutoCard; busy: boolean; change: (delta: -1 | 1) => void; close: () => void;
+function CardDialog({card, busy, change, toggle, close}: {
+  card: NarutoCard; busy: boolean; change: (delta: -1 | 1) => void; toggle: () => void; close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -89,14 +117,16 @@ function CardDialog({card, busy, change, close}: {
     <div className="naruto-dialog-controls">
       <span><NarutoRarityBadge code={card.rarity} />{card.finish !== 'STD' && ' · ' + finishName(card.finish)}</span>
       <Copies card={card} busy={busy} change={change} />
+      <Favorite card={card} busy={busy} toggle={toggle} />
     </div>
   </dialog>;
 }
 
-export function NarutoCards({release, view, query, rarity, finish, onQuantityChange}: {
-  release: string; view: 'all' | 'missing' | 'owned'; query: string; rarity: string; finish: string; onQuantityChange: () => void;
+export function NarutoCards({release = '', view, query = '', rarity = '', finish = '', back = '', onPersonalChange}: {
+  release?: string; view: 'all' | 'missing' | 'owned' | 'favorites'; query?: string; rarity?: string; finish?: string; back?: string; onPersonalChange: () => void;
 }) {
   const [cards, setCards] = useState<NarutoCard[]>([]);
+  const layout = useCardLayout();
   const [next, setNext] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -107,12 +137,12 @@ export function NarutoCards({release, view, query, rarity, finish, onQuantityCha
   const photoAttempt = useRef(0);
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   const pending = useRef<AbortController | null>(null);
-  const quantities = useRef(new Set<string>());
+  const changes = useRef(new Set<string>());
   const load = useCallback((after: string | null) => {
     if (pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
-    const filters = new URLSearchParams({view, ...(query && {q: query}), ...(release && {set: release}), ...(rarity && {rarity}), ...(finish && {finish}), ...(after && {after})});
+    const filters = new URLSearchParams({view, ...(query && {q: query}), ...(release && {set: release}), ...(rarity && {rarity}), ...(finish && {finish}), ...(back && {back}), ...(after && {after})});
     setLoading(true);
     setLoadError(false);
     void loadNarutoCards(filters, controller.signal).then(page => {
@@ -127,7 +157,7 @@ export function NarutoCards({release, view, query, rarity, finish, onQuantityCha
         setLoading(false);
       }
     });
-  }, [query, release, view, rarity, finish]);
+  }, [query, release, view, rarity, finish, back]);
 
   useEffect(() => {
     load(null);
@@ -140,7 +170,7 @@ export function NarutoCards({release, view, query, rarity, finish, onQuantityCha
   const loadMore = useCallback(() => load(next), [load, next]);
   const marker = useLoadMoreOnScroll(Boolean(next) && !loading && !loadError && !opened, loadMore);
   const selected = cards.find(card => card.id === opened);
-  const visible = cards.filter(card => view === 'all' || (view === 'owned' ? card.quantity > 0 : card.quantity === 0));
+  const visible = cards.filter(card => view === 'all' || (view === 'favorites' ? card.favorite : view === 'owned' ? card.quantity > 0 : card.quantity === 0));
 
   async function openCard(card: NarutoCard, thumbnail: HTMLButtonElement, input: 'pointer' | 'keyboard') {
     const attempt = ++photoAttempt.current;
@@ -174,31 +204,50 @@ export function NarutoCards({release, view, query, rarity, finish, onQuantityCha
       showFlipControl: true,
       thumbnail,
       input,
-      toolbar: <CardViewerToolbar card={card} change={change} />,
+      toolbar: <CardViewerToolbar card={card} change={change} toggle={toggleFavorite} />,
     });
   }
 
   async function change(card: NarutoCard, delta: -1 | 1): Promise<CopyResult | undefined> {
-    if (quantities.current.has(card.id)) return;
-    quantities.current.add(card.id);
-    setBusy(new Set(quantities.current));
+    if (changes.current.has(card.id)) return;
+    changes.current.add(card.id);
+    setBusy(new Set(changes.current));
     setUpdateError('');
     try {
       const result = await saveNarutoQuantity(card.id, card.quantity, card.quantity + delta);
       setCards(current => current.map(row => row.id === card.id ? {...row, quantity: result.quantity} : row));
       if (result.conflict) setUpdateError(copyConflict);
-      onQuantityChange();
+      onPersonalChange();
       return result;
     } catch {
       setUpdateError(copyFailed);
     } finally {
-      quantities.current.delete(card.id);
-      setBusy(new Set(quantities.current));
+      changes.current.delete(card.id);
+      setBusy(new Set(changes.current));
     }
   }
+  async function toggleFavorite(card: NarutoCard): Promise<boolean | undefined> {
+    if (changes.current.has(card.id)) return;
+    changes.current.add(card.id);
+    setBusy(new Set(changes.current));
+    setUpdateError('');
+    try {
+      const {favorite} = await saveNarutoFavorite(card.id, !card.favorite);
+      setCards(current => current.map(row => row.id === card.id ? {...row, favorite} : row));
+      onPersonalChange();
+      return favorite;
+    } catch {
+      setUpdateError(favoriteFailed);
+    } finally {
+      changes.current.delete(card.id);
+      setBusy(new Set(changes.current));
+    }
+  }
+
   return <section aria-label="Карти Naruto" aria-busy={loading}>
     {updateError && <p className="naruto-message" role="alert">{updateError}</p>}
-    {visible.length > 0 && <ul className="naruto-card-grid">
+    {(visible.length > 0 || loading) && <div className="naruto-layout"><CardLayoutPicker /></div>}
+    {visible.length > 0 && <ul className="naruto-card-grid" data-layout={layout}>
       {visible.map(card => <li className="naruto-card" key={card.id} data-owned={card.quantity > 0}>
         <button type="button" className="naruto-card-open" aria-haspopup="dialog" aria-busy={opening === card.id}
           aria-label={(card.front ? 'Відкрити 3D-перегляд · ' : 'Відкрити карту · ') + card.code}
@@ -212,17 +261,22 @@ export function NarutoCards({release, view, query, rarity, finish, onQuantityCha
               {card.back && <span>Є скан звороту</span>}</span>
           </span>
         </button>
-        <Copies card={card} busy={busy.has(card.id)} change={delta => void change(card, delta)} />
+        <div className="naruto-card-actions">
+          <Copies card={card} busy={busy.has(card.id)} change={delta => void change(card, delta)} />
+          <Favorite card={card} busy={busy.has(card.id)} toggle={() => void toggleFavorite(card)} />
+        </div>
       </li>)}
     </ul>}
     {!loading && !loadError && !visible.length && !next && <p className="naruto-message">
-      {view === 'owned' && !query && !release ? 'У колекції Naruto ще немає карт. Додай копії в розділі «Карти».' : 'За цими фільтрами карт немає.'}
+      {view === 'owned' && !query && !release ? 'У колекції Naruto ще немає карт. Додай копії в розділі «Карти».'
+        : view === 'favorites' && !query && !release ? 'В обраному Naruto ще немає карт. Натисни на серце біля карти, яку хочеш зберегти.'
+          : 'За цими фільтрами карт немає.'}
     </p>}
     {loading && <p className="naruto-loading" role="status">Завантажую карти…</p>}
     {loadError && <p className="naruto-loading" role="status">Не вдалося завантажити карти.</p>}
     {(next || loadError) && <button ref={marker} className="naruto-more" disabled={loading}
       onClick={loadMore}>{loadError ? 'Спробувати ще' : 'Показати ще'}</button>}
     {selected && <CardDialog key={selected.id} card={selected} busy={busy.has(selected.id)}
-      change={delta => void change(selected, delta)} close={() => setOpened('')} />}
+      change={delta => void change(selected, delta)} toggle={() => void toggleFavorite(selected)} close={() => setOpened('')} />}
   </section>;
 }
