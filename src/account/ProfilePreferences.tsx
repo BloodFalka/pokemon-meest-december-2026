@@ -3,17 +3,21 @@ import { ThemeModeOptions } from '../app/ThemeModeSwitch';
 import { selectTheme, themes, useThemePreferences } from '../app/theme';
 import type { Theme } from '../app/theme';
 import { publicAsset } from '../data/format';
+import { CollectionExport } from './CollectionActions';
 import { CurrencyPicker } from './CurrencyPicker';
 
 const emblem = publicAsset('./pokemon-30.svg');
 const groups = [{scheme: 'light', label: 'Світла тема'}, {scheme: 'dark', label: 'Темна тема'}] as const;
 const themeChoices = Object.keys(themes) as Theme[];
 
-export function ProfilePreferences({loadingAccount = false}: {loadingAccount?: boolean}) {
+export function ProfilePreferences({loadingAccount = false, showCollectionExport = false}: {
+  loadingAccount?: boolean; showCollectionExport?: boolean;
+}) {
   const preferences = useThemePreferences();
 
   return <section className="profile-preferences" aria-label="Налаштування профілю">
     <CurrencyPicker loadingAccount={loadingAccount} />
+    {showCollectionExport && <CollectionExport />}
     <div className="profile-theme-header">
       <h2 id="profile-appearance-title">Оформлення</h2>
       <ThemeModeOptions />

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { BottomNav } from '../app/BottomNav';
 import { CatalogIcon } from '../app/CatalogIcon';
@@ -14,7 +14,7 @@ import { useCardLayout } from '../cards/libraryView';
 import { preferredMarketPrice } from '../data/cardVariants';
 import { wishKey } from '../wishlist/store';
 import { Heart } from '../wishlist/WishButton';
-import { CollectionActions } from './CollectionActions';
+import { CollectionShare } from './CollectionActions';
 import { CollectorNotice } from './CollectorControls';
 import { AvatarImage } from './AvatarImage';
 import { CollectionPriceHistory, CollectionWeeklyChange, useCollectionHistory } from './CollectionPriceHistory';
@@ -165,8 +165,9 @@ function useCollectionValue(owned: SavedCard[], catalog: ReturnType<typeof useSa
 
 function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: ReadonlyMap<string, SavedCard>; returnPath: string}) {
   const [view, setView] = useState<ProfileTab>('collection');
+  const logoutDialog = useRef<HTMLDialogElement>(null);
   const [leaving, setLeaving] = useState(false);
-  const [error, setError] = useState('');
+  const [logoutError, setLogoutError] = useState('');
   const loading = !user;
   const layout = useCardLayout();
   const entries = [...cards.values()];
@@ -182,23 +183,32 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
 
   async function logout() {
     setLeaving(true);
-    setError('');
-    try { await signOut(); }
-    catch { setError('Не вдалося вийти. Спробуй ще раз.'); }
-    finally { setLeaving(false); }
+    setLogoutError('');
+    try {
+      await signOut();
+      logoutDialog.current?.close();
+    } catch {
+      setLogoutError('Не вдалося вийти. Спробуй ще раз.');
+    } finally {
+      setLeaving(false);
+    }
   }
 
   return <div className="profile">
     <section className="profile-hero" aria-labelledby="profile-title" aria-busy={loading}>
       {user ? <ProfileAvatar user={user} /> : <div className="profile-avatar"><AvatarImage /></div>}
-      <div className="profile-identity">
-        <h1 id="profile-title" title={user?.nickname}>{user ? user.nickname : <>
-          <span className="visually-hidden">Завантажую профіль</span><Placeholder className="profile-name-placeholder" />
-        </>}</h1>
-        <p title={user?.email}>{user ? user.email : <Placeholder className="profile-email-placeholder" />}</p>
+      <h1 className="profile-name" id="profile-title" title={user?.nickname}>{user ? user.nickname : <>
+        <span className="visually-hidden">Завантажую профіль</span><Placeholder className="profile-name-placeholder" />
+      </>}</h1>
+      <p className="profile-email">{user ? user.email : <Placeholder className="profile-email-placeholder" />}</p>
+      <div className="profile-hero-actions">
+        {user && <CollectionShare />}
+        <button type="button" className="profile-logout" disabled={loading || leaving} aria-hidden={loading || undefined}
+          aria-haspopup="dialog" onClick={() => {
+            setLogoutError('');
+            logoutDialog.current?.showModal();
+          }}>{loading ? <Placeholder className="profile-logout-placeholder" /> : 'Вийти'}</button>
       </div>
-      <button type="button" className="profile-logout" disabled={loading || leaving} aria-hidden={loading || undefined}
-        onClick={() => void logout()}>{loading ? <Placeholder className="profile-logout-placeholder" /> : 'Вийти'}</button>
       <dl className="profile-stats">
         {statLabels.map((label, index) => <div key={label}><dt>{label}</dt>
           <dd>{loading ? <Placeholder /> : stats[index]}</dd>
@@ -216,7 +226,17 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
         </div>
       </dl>
     </section>
-    {error && <p className="account-error" role="alert">{error}</p>}
+    <dialog ref={logoutDialog} className="avatar-dialog profile-logout-dialog" aria-labelledby="profile-logout-title"
+      onCancel={event => { if (leaving) event.preventDefault(); }}>
+      <h2 id="profile-logout-title">Вийти з акаунта?</h2>
+      {logoutError && <p className="account-error" role="alert">{logoutError}</p>}
+      <div className="profile-logout-dialog-actions">
+        <button className="collection-secondary" type="button" autoFocus disabled={leaving}
+          onClick={() => logoutDialog.current?.close()}>Скасувати</button>
+        <button className="profile-logout" type="button" disabled={leaving}
+          onClick={() => void logout()}>{leaving ? 'Виходжу…' : 'Вийти'}</button>
+      </div>
+    </dialog>
     <details className="profile-settings">
       <summary>
         <span className="profile-link-icon">
@@ -227,16 +247,15 @@ function Profile({user, cards, returnPath}: {user?: CollectorUser; cards: Readon
         </span>
         <span className="profile-settings-label">
           <strong>Налаштування</strong>
-          <span>Валюта й оформлення</span>
+          <span>Валюта, оформлення й експорт</span>
         </span>
         <svg className="profile-settings-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none"
           stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="m4 6 4 4 4-4" />
         </svg>
       </summary>
-      <ProfilePreferences loadingAccount={loading} />
+      <ProfilePreferences loadingAccount={loading} showCollectionExport={Boolean(user)} />
     </details>
-    {user && <CollectionActions />}
     <ProfileLinks returnPath={returnPath} />
     <div className="profile-tabs" data-view={view} role="tablist" aria-label="Огляд колекції" onKeyDown={event => {
       const index = profileTabs.findIndex(tab => tab.id === view);
