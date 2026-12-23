@@ -16,7 +16,7 @@ export function accountReturn(hash: string) {
   const value = new URLSearchParams(hash.slice(1)).get('return');
   if (!value || !value.startsWith('/') || /^\/[\\/]/.test(value)) return base;
   const url = new URL(value, location.origin);
-  const allowed = [base, ...['index.html', 'sets.html', 'cards.html', 'purchases.html'].map(page => base + page)];
+  const allowed = [base, ...['index.html', 'sets.html', 'cards.html', 'purchases.html', 'naruto.html'].map(page => base + page)];
   return url.origin === location.origin && allowed.includes(url.pathname)
     ? url.pathname + url.search + url.hash : base;
 }

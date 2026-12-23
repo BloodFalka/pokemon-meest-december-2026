@@ -10,13 +10,15 @@ import { HeaderThemeSwitch } from './ThemeModeSwitch';
 
 export const siteName = 'One Last Dep';
 
-export function Header({active, hash = '', language, atSetIndex}: {
-  active?: 'cards' | 'sets' | 'account'; hash?: string; language?: string; atSetIndex?: boolean;
+export function Header({active, hash = '', language, atSetIndex, catalog = 'pokemon'}: {
+  active?: 'cards' | 'sets' | 'account'; hash?: string; language?: string; atSetIndex?: boolean; catalog?: 'pokemon' | 'naruto';
 }) {
   const {user, status} = useAccount();
   const avatar = user?.avatar;
   const loadingAccount = status === 'loading';
   const isAccount = active === 'account';
+  const cardsLink = catalog === 'naruto' ? route('naruto', '') : route('cards', hash);
+  const setsLink = catalog === 'naruto' ? route('naruto', '', {tab: 'sets'}) : route('sets', hash, language ? {lang: language} : {});
   const profileLink = isAccount ? location.pathname + location.search + location.hash : accountLink();
   return (
     <header className="site-header">
@@ -29,8 +31,8 @@ export function Header({active, hash = '', language, atSetIndex}: {
           </span>
         </a>
         <nav className="masthead-nav" aria-label="Каталог">
-          <a href={route('cards', hash)} aria-current={active === 'cards' ? 'page' : undefined}><CatalogIcon page="cards" />Карти</a>
-          <a href={route('sets', hash, language ? {lang: language} : {})}
+          <a href={cardsLink} aria-current={active === 'cards' ? 'page' : undefined}><CatalogIcon page="cards" />Карти</a>
+          <a href={setsLink}
             onClick={event => { if (atSetIndex && isPlainLinkClick(event)) event.preventDefault(); }}
             aria-current={active === 'sets' ? 'page' : undefined}><CatalogIcon page="sets" />Сети</a>
         </nav>

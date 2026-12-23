@@ -9,6 +9,7 @@ import worker from '../dist/server/index.js';
 import {migrateCollectionShares} from './collection-shares.mjs';
 import {openCollectorDatabase} from './database.mjs';
 import {narutoAdmin} from './naruto-admin.mjs';
+import {migrateNarutoCollection} from './naruto-collection.mjs';
 
 const filename = process.env.COLLECTOR_DB_PATH || join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'collector.sqlite');
 const railwayDomain = process.env.RAILWAY_PUBLIC_DOMAIN;
@@ -20,7 +21,9 @@ let databasePromise;
 
 function currentDatabase() {
   if (!databasePromise && existsSync(filename)) {
-    databasePromise = migrateCollectionShares(filename).then(() => openCollectorDatabase(filename));
+    databasePromise = migrateCollectionShares(filename)
+      .then(() => migrateNarutoCollection(filename))
+      .then(() => openCollectorDatabase(filename));
   }
   return databasePromise;
 }

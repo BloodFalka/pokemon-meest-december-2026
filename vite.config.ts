@@ -31,6 +31,7 @@ export default defineConfig(({mode, command}) => {
         input: {
           home: fileURLToPath(new URL('./index.html', import.meta.url)),
           purchases: fileURLToPath(new URL('./purchases.html', import.meta.url)),
+          naruto: fileURLToPath(new URL('./naruto.html', import.meta.url)),
           cards: fileURLToPath(new URL('./cards.html', import.meta.url)),
           sets: fileURLToPath(new URL('./sets.html', import.meta.url)),
           collection: fileURLToPath(new URL('./collection.html', import.meta.url)),

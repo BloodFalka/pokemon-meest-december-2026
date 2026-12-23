@@ -135,3 +135,5 @@ try {
   else process.env.NARUTO_IMPORT_TOKEN = originalImportToken;
   narutoDatabase.close();
 }
+
+await import('./verify-naruto-collection.mjs');

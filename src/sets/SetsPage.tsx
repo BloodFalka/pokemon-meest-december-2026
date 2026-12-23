@@ -1,3 +1,4 @@
+import { CatalogSwitcher } from '../app/CatalogSwitcher';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import japaneseFlag from 'flag-icons/flags/4x3/jp.svg?url';
 import englishFlag from 'flag-icons/flags/4x3/gb.svg?url';
@@ -159,6 +160,7 @@ export function SetsPage() {
     <>
       <Header active="sets" hash={hash} language={languageGroup} atSetIndex={!setId} />
       <main className="shell sets-main">
+        <CatalogSwitcher current="pokemon" section="sets" />
         <section className={'sets-hero' + (setId ? ' sets-hero-detail' : '')} aria-labelledby="sets-title">
           <div className="sets-hero-copy">
             {setId && <a id="sets-back" className="sets-back" href={route('sets', hash, {lang: languageGroup})}>← Усі сети</a>}

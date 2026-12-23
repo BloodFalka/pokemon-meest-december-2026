@@ -99,6 +99,13 @@
       "when": 1797983986331,
       "tag": "0012_naruto_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797990000000,
+      "tag": "0013_naruto_collection",
+      "breakpoints": true
     }
   ]
 }

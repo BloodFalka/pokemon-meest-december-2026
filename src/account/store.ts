@@ -3,6 +3,7 @@ import { readBrowserCurrency } from '../app/currencyPreference';
 import type { Currency } from '../app/currencyPreference';
 import type { CardFilterCounts, CardPage } from '../cards/catalog';
 import { withRequestTimeout } from '../data/requestTimeout';
+import type { NarutoCardPage, NarutoImages, NarutoStats } from '../naruto/catalog';
 import { collectorService } from '../data/service';
 import type { WishCard } from '../wishlist/store';
 import type { AvatarKey } from './avatars';
@@ -79,6 +80,7 @@ const messages: Record<string, string> = {
   email_in_use: 'На цей імейл уже є акаунт. Спробуй увійти.',
   rate_limited: 'Забагато спроб. Спробуй ще раз через 15 хвилин.',
   collection_unavailable: 'Посилання на колекцію недоступне або відкликане.',
+  naruto_private: 'Цей каталог Naruto доступний лише запрошеним акаунтам.',
   unauthorized: 'Сесія завершилася. Увійди знову.',
   scan_unavailable: 'Сканування зараз недоступне. Спробуй пізніше.',
   scan_failed: 'Не вдалося розпізнати фото. Спробуй ще раз.',
@@ -256,6 +258,22 @@ async function sessionRequest<T>(path: string, payload?: unknown, signal?: Abort
     if (activeToken === token && error instanceof AccountError && error.status === 401) clearSession();
     throw error;
   }
+}
+
+export const loadNarutoSets = (signal: AbortSignal) =>
+  sessionRequest<NarutoStats>('/naruto/sets', undefined, signal, 12_000);
+
+export const loadNarutoCards = (params: URLSearchParams, signal: AbortSignal) =>
+  sessionRequest<NarutoCardPage>('/naruto/cards?' + params, undefined, signal, 12_000);
+
+export const loadNarutoImages = (id: string) =>
+  sessionRequest<NarutoImages>('/naruto/images?id=' + encodeURIComponent(id));
+
+export const saveNarutoQuantity = (id: string, before: number, quantity: number) =>
+  sessionRequest<{quantity: number; conflict?: boolean}>('/naruto/quantity', {id, before, quantity});
+
+export function isNarutoPrivate(error: unknown) {
+  return error instanceof AccountError && error.status === 403;
 }
 
 export interface CollectionEntry {

@@ -1,0 +1,35 @@
+.catalog-switcher {
+  display: flex;
+  align-self: start;
+  gap: 3px;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 0 12px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.catalog-switcher a {
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--quiet);
+  font-size: .86rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+.catalog-switcher a:hover { color: var(--ink); }
+.catalog-switcher a[aria-current] {
+  border-color: var(--line);
+  background: var(--surface-raised);
+  color: var(--ink);
+}
+.catalog-switcher a:last-child[aria-current] {
+  border-color: var(--naruto-line);
+  background: var(--naruto-accent-bg);
+  color: var(--naruto-accent);
+}

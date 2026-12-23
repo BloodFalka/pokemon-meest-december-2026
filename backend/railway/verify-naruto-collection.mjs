@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {mkdtempSync, readdirSync, readFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import worker from '../dist/server/index.js';
+import mediaWorker from '../worker/naruto-media-gateway.js';
+import {openCollectorDatabase} from './database.mjs';
+import {migrateNarutoCollection} from './naruto-collection.mjs';
+import {installLegacySchema} from './schema.mjs';
+
+const staging = mkdtempSync(join(tmpdir(), 'collector-naruto-test-'));
+const filename = join(staging, 'collector.sqlite');
+const owner = 'a'.repeat(64);
+const other = 'b'.repeat(64);
+const printId = index => index.toString(16).padStart(32, '0');
+const asset = 'photos/naruto/kayou-cn/11111111-2222-3333-4444-555555555555.webp';
+let db;
+
+try {
+  const setup = new DatabaseSync(filename);
+  installLegacySchema(setup);
+  for (const migration of ['0010_price_history_spans', '0012_naruto_catalog']) {
+    setup.exec(readFileSync(new URL('../drizzle/' + migration + '.sql', import.meta.url), 'utf8'));
+  }
+  setup.exec(`
+    PRAGMA user_version = 10;
+    INSERT INTO collector_users (id, nickname, email, password_salt, password_hash)
+    VALUES ('owner', 'Owner', 'owner@example.test', 'test', 'test'),
+      ('other', 'Other', 'other@example.test', 'test', 'test');
+    INSERT INTO naruto_releases VALUES
+      ('tier-1-wave-1', 'T1W1', 'First wave', '2020-01', 'https://example.test/wave'),
+      ('promo', 'Promo', 'Promos', NULL, 'https://example.test/promo');
+  `);
+  const session = setup.prepare('INSERT INTO collector_sessions VALUES (?, ?, ?)');
+  for (const [id, token] of [['owner', owner], ['other', other]]) {
+    session.run(createHash('sha256').update(token).digest('hex'), id, Date.now() + 60_000);
+  }
+  const print = setup.prepare('INSERT INTO naruto_prints VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const member = setup.prepare('INSERT INTO naruto_release_prints VALUES (?, ?)');
+  for (let index = 1; index <= 38; index++) {
+    const code = 'NR-' + String(Math.max(1, index - 1)).padStart(3, '0');
+    print.run(printId(index), code, code, index === 2 ? 'GOLD' : 'STD', 'SR', 'tier-1-wave-1',
+      '["Naruto Uzumaki"]', asset, index === 2 ? asset : null);
+    member.run('tier-1-wave-1', printId(index));
+  }
+  member.run('promo', printId(2));
+  setup.close();
+
+  await migrateNarutoCollection(filename);
+  await migrateNarutoCollection(filename);
+  assert.equal(readdirSync(staging).filter(name => name.startsWith('before-naruto-collection-')).length, 1);
+  db = openCollectorDatabase(filename);
+  const environment = {
+    DB: db, NARUTO_COLLECTOR_IDS: 'owner',
+    NARUTO_MEDIA_ORIGIN: 'https://media.example.test', NARUTO_MEDIA_SECRET: 'fixture-media-secret',
+  };
+  const request = (path, bearer, body, overrides) => worker.fetch(new Request('https://api.example.test/account/naruto/' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: {
+      Origin: 'https://bloodfalka.github.io',
+      ...(bearer && {Authorization: 'Bearer ' + bearer}), ...(body && {'Content-Type': 'application/json'}),
+    },
+    body: body && JSON.stringify(body),
+  }), {...environment, ...overrides});
+  assert.equal((await request('sets')).status, 401);
+  assert.equal((await request('cards', other)).status, 403);
+  assert.equal((await request('images?id=' + printId(2), other)).status, 403);
+  assert.equal((await request('quantity', other, {id: printId(2), before: 0, quantity: 1})).status, 403);
+  const signedPage = await request('cards?set=tier-1-wave-1&q=uzumaki', owner);
+  assert.equal(signedPage.headers.get('Cache-Control'), 'no-store');
+  assert.equal(signedPage.headers.get('Access-Control-Allow-Origin'), 'https://bloodfalka.github.io');
+  const {cards, next} = await signedPage.json();
+  assert.equal(cards.length, 36);
+  assert.equal(cards[0].code, cards[1].code);
+  assert.notEqual(cards[0].finish, cards[1].finish);
+  assert.equal(cards[0].front, cards[1].front);
+  const rest = await (await request('cards?set=tier-1-wave-1&after=' + next, owner)).json();
+  assert.deepEqual(rest.cards.map(card => card.id), [printId(37), printId(38)]);
+  assert.equal(rest.next, null);
+  const promo = await (await request('cards?set=promo&view=missing', owner)).json();
+  assert.equal(promo.cards[0].id, printId(2));
+
+  const quantity = (before, value) => request('quantity', owner, {id: printId(2), before, quantity: value})
+    .then(response => response.json());
+  assert.deepEqual(await quantity(0, 1), {quantity: 1});
+  assert.deepEqual(await quantity(0, 1), {quantity: 1, conflict: false});
+  assert.deepEqual(await quantity(1, 2), {quantity: 2});
+  assert.deepEqual(await quantity(1, 0), {quantity: 2, conflict: true});
+  const stats = await (await request('sets', owner)).json();
+  assert.deepEqual(stats.sets.map(set => [set.id, set.owned, set.total]), [['tier-1-wave-1', 1, 38], ['promo', 1, 1]]);
+  assert.equal(stats.owned, 1);
+  assert.equal(stats.copies, 2);
+  const personal = await (await request('cards?view=owned', owner)).json();
+  assert.deepEqual(personal.cards.map(card => [card.id, card.quantity]), [[printId(2), 2]]);
+  const separate = await (await request('cards?view=owned', other, undefined, {NARUTO_COLLECTOR_IDS: 'owner,other'})).json();
+  assert.deepEqual(separate.cards, []);
+  assert.equal(db.prepare('SELECT count(*) AS total FROM collector_cards').first().total, 0);
+  assert.deepEqual(await quantity(2, 1), {quantity: 1});
+  assert.deepEqual(await quantity(1, 0), {quantity: 0});
+
+  let r2Reads = 0;
+  const mediaEnv = {...environment, NARUTO_MEDIA: {
+    async get(name) {
+      assert.equal(name, asset);
+      r2Reads++;
+      return {size: 1, body: 'x'};
+    },
+    async head(name) {
+      assert.equal(name, asset);
+      return {size: 1};
+    },
+  }};
+  const signed = new URL(cards[1].back);
+  const headersOnly = await mediaWorker.fetch(new Request(signed, {method: 'HEAD'}), mediaEnv);
+  assert.equal(headersOnly.status, 200);
+  assert.equal(headersOnly.body, null);
+  const picture = await mediaWorker.fetch(new Request(signed), mediaEnv);
+  assert.equal(picture.headers.get('Content-Type'), 'image/webp');
+  assert.equal(await picture.text(), 'x');
+  signed.pathname = signed.pathname.replace('11111111', '22222222');
+  assert.equal((await mediaWorker.fetch(new Request(signed), mediaEnv)).status, 403);
+  signed.search = '';
+  assert.equal((await mediaWorker.fetch(new Request(signed), mediaEnv)).status, 403);
+  assert.equal(r2Reads, 1);
+  console.log('Verified Naruto account access, set relationships, isolated print quantities, paging, and private R2 links.');
+} finally {
+  db?.close();
+  rmSync(staging, {recursive: true, force: true});
+}

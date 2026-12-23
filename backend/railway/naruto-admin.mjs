@@ -45,12 +45,13 @@ export async function narutoAdmin(request, filename, db) {
   if (request.method === 'GET') {
     const exists = database.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'naruto_prints'").first();
     if (!exists) return reply({imported: false});
-    return reply({imported: true, ...database.prepare(`SELECT
+    const counts = database.prepare(`SELECT
       (SELECT count(*) FROM naruto_releases) AS releases,
       (SELECT count(*) FROM naruto_release_prints) AS memberships,
       count(*) AS prints, count(DISTINCT code) AS codes,
       count(front_key) AS fronts, count(back_key) AS backs
-      FROM naruto_prints`).first()});
+      FROM naruto_prints`).first();
+    return reply(counts.prints ? {imported: true, ...counts} : {imported: false});
   }
   if (request.method !== 'POST') return reply({error: 'method_not_allowed'}, 405);
   if (importing) return reply({error: 'import_in_progress'}, 409);

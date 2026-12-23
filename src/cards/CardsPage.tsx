@@ -1,3 +1,4 @@
+import { CatalogSwitcher } from '../app/CatalogSwitcher';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CollectorNotice } from '../account/CollectorControls';
@@ -220,6 +221,7 @@ export function CardsPage() {
   return <>
     <Header active="cards" hash={hash} language={criteria.language} />
     <main className="shell sets-main card-search-main">
+      <CatalogSwitcher current="pokemon" section="cards" />
       <section className="card-search-hero" aria-labelledby="cards-title">
         <div className="card-search-content">
           <h1 id="cards-title">Карти Pokémon</h1>

@@ -1,0 +1,10 @@
+{
+  "name": "one-last-dep-naruto-media",
+  "main": "worker/naruto-media-gateway.js",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "r2_buckets": [
+    {"binding": "NARUTO_MEDIA", "bucket_name": "one-last-dep-naruto-private"}
+  ]
+}

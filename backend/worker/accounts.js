@@ -12,6 +12,8 @@ const accountRoutes = new Map([
   ['/account/session', 'GET'], ['/account/avatar', 'POST'], ['/account/currency', 'POST'],
   ['/account/cards', 'GET'], ['/account/collection/history', 'GET'], ['/account/collection', 'POST'], ['/account/favorites', 'POST'],
   ['/account/collection/share', 'GET'], ['/account/collection/share/update', 'POST'],
+  ['/account/naruto/sets', 'GET'], ['/account/naruto/cards', 'GET'], ['/account/naruto/images', 'GET'],
+  ['/account/naruto/quantity', 'POST'],
   ['/account/collection/public', 'GET'], ['/account/collection/export', 'GET'],
   ['/account/scan/detect', 'POST'], ['/account/scan/read', 'POST'], ['/account/scan/compare', 'POST'], ['/account/scan/collection', 'POST'],
 ]);
@@ -253,6 +255,7 @@ async function accountRequest(request, url, env) {
       JOIN collector_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?
     `).bind(hash, Date.now()).first();
     if (!user) return reply(401, {error: 'unauthorized'});
+    if (url.pathname.startsWith('/account/naruto/')) return await narutoAccountRequest(request, url, env, user.id, reply);
     if (url.pathname === '/account/avatar') {
       const body = await readBody(request);
       if (!accountAvatars.includes(body?.avatar)) return reply(400, {error: 'invalid_avatar'});
