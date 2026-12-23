@@ -274,7 +274,7 @@ export const loadNarutoCards = (params: URLSearchParams, signal: AbortSignal) =>
   sessionRequest<NarutoCardPage>('/naruto/cards?' + params, undefined, signal, 12_000);
 
 export const loadNarutoImages = (id: string, signal?: AbortSignal) =>
-  sessionRequest<NarutoImages>('/naruto/images?id=' + encodeURIComponent(id), undefined, signal, 12_000);
+  sessionRequest<NarutoImages & Pick<NarutoCardPage, 'previewBack' | 'previewBackThumb'>>('/naruto/images?id=' + encodeURIComponent(id), undefined, signal, 12_000);
 
 export const scanNarutoPhotos = (images: string[], signal: AbortSignal) =>
   sessionRequest<{cards: NarutoScanResult[]}>('/naruto/scan', {images}, signal);

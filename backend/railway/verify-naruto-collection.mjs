@@ -196,6 +196,20 @@ try {
   signed.search = '';
   assert.equal((await mediaWorker.fetch(new Request(signed), mediaEnv)).status, 403);
   assert.equal(r2Reads, 1);
+
+  const classicBack = 'photos/naruto/kayou-cn/8730d342-e6b1-4240-8ac7-d6158115c622.webp';
+  db.prepare('UPDATE naruto_prints SET code = ?, back_key = ? WHERE id = ?')
+    .bind('NR-HR-130', classicBack, printId(2)).run();
+  const previews = await (await request('cards?set=promo', owner)).json();
+  const classic = previews.cards.find(card => card.id === printId(2));
+  assert.equal(new URL(previews.previewBack).pathname, '/' + classicBack);
+  assert.equal(previews.previewBack, classic.back);
+  assert.equal(previews.previewBackThumb, classic.backThumb);
+  assert.notEqual(classic.backThumb, classic.back);
+  assert.equal(cards[0].backThumb, null);
+  const refreshed = await (await request('images?id=' + printId(2), owner)).json();
+  assert.equal(refreshed.previewBackThumb, refreshed.backThumb);
+  assert.equal((await (await request('cards?back=1', owner)).json()).cards.length, 1);
   console.log('Verified Naruto accounts, release covers, rarity and finish filters, cached scan candidates, isolated Favorites and copy counts, and R2 links.');
 } finally {
   db?.close();

@@ -3,7 +3,8 @@ import type { GalleryPhoto, PhotoGallery, PhotoRequest, ViewerState } from './mo
 import { galleryImages, galleryVariant, wishForVariant } from './models';
 import { isPaperVariant } from '../data/cardVariants';
 import { cardBackUrl } from './cardBack';
-import { isLandscapeScan, orientCardScan } from './cardScan';
+import { clearScanTurn, isLandscapeScan, orientCardScan } from './cardScan';
+import { prepareLenticular } from './lenticular';
 import { connectPhotoCarousel } from './photoCarousel';
 import type { CarouselDirection } from './photoCarousel';
 import { fullScanUrls, photoScans } from './photoScans';
@@ -22,17 +23,19 @@ interface ViewerElements {
   frame: HTMLDivElement;
   neighbor: HTMLDivElement;
   neighborImage: HTMLImageElement;
+  neighborLens: HTMLCanvasElement;
   neighborBack: HTMLImageElement;
   surface: HTMLDivElement;
   turn: HTMLDivElement;
   preview: HTMLImageElement;
   image: HTMLImageElement;
+  lensCanvas: HTMLCanvasElement;
   backImage: HTMLImageElement;
   form: HTMLFormElement;
 }
 
 export function connectPhotoMotion(
-  {dialog, stage, frame, neighbor, neighborImage, neighborBack, surface, turn, preview, image, backImage, form}: ViewerElements,
+  {dialog, stage, frame, neighbor, neighborImage, neighborLens, neighborBack, surface, turn, preview, image, lensCanvas, backImage, form}: ViewerElements,
   publish: (state: ViewerState) => void,
   syncPageScroll: () => void,
 ) {
@@ -81,12 +84,17 @@ export function connectPhotoMotion(
   let resetTilt: Animation | null = null;
   let photoState: PhotoState = "idle";
   let photoFace: Face = "back";
+  let lensFrames: PhotoRequest['lenticularFrames'];
+  let drawLens: ReturnType<typeof prepareLenticular>;
+  let lensIndex = 0;
+  let manualLensAt: number | undefined;
   let label = "";
   let labelLanguage: GalleryPhoto['labelLanguage'];
   let originalName: GalleryPhoto['originalName'];
   let rarity: string | undefined;
   let closing = false;
   let gallery: PhotoGallery | undefined;
+  let galleryPaging: {controller: AbortController; pending?: Promise<boolean>} | undefined;
   let sliding = false;
   let queuedDirection: CarouselDirection | undefined;
   let neighborDirection: CarouselDirection | undefined;
@@ -103,7 +111,7 @@ export function connectPhotoMotion(
 
   function thumbnailTransform() {
     if (!origin?.isConnected) return null;
-    const thumbnail = (origin.querySelector("[data-photo-preview]")?.parentElement ?? origin).getBoundingClientRect();
+    const thumbnail = (origin.querySelector("[data-photo-preview], [data-lenticular-thumb]:not([hidden])")?.parentElement ?? origin).getBoundingClientRect();
     const container = origin.closest(".included")?.getBoundingClientRect();
     const middleX = thumbnail.left + thumbnail.width/2;
     const middleY = thumbnail.top + thumbnail.height/2;
@@ -161,11 +169,35 @@ export function connectPhotoMotion(
     faceTurn = null;
   }
 
-  function setBackImage(element: HTMLImageElement, url?: string | null) {
+  function setBackImage(element: HTMLImageElement, url?: string | null, example?: string, thumb?: string) {
     const source = url === undefined ? cardBackUrl() : url;
+    const display = source ?? example;
     element.removeAttribute('data-landscape-scan');
-    if (source) element.src = source;
+    if (thumb) element.style.setProperty('--photo-back-thumb', 'url("' + thumb + '")');
+    else element.style.removeProperty('--photo-back-thumb');
+    element.removeAttribute('data-back-ready');
+    element.toggleAttribute('data-back-example', !source && Boolean(example));
+    if (source && example && source !== example) element.dataset.exampleSrc = example;
+    else delete element.dataset.exampleSrc;
+    if (display) element.src = display;
     else element.removeAttribute('src');
+  }
+
+  function setLenticular(source?: HTMLImageElement) {
+    drawLens = source && lensFrames ? prepareLenticular(lensCanvas, source, lensFrames) : undefined;
+    lensIndex = 0;
+    manualLensAt = 0;
+    drawLens?.(0);
+    surface.toggleAttribute('data-lenticular', Boolean(drawLens));
+    return Boolean(drawLens);
+  }
+
+  function stepLenticular(delta: -1 | 1) {
+    if (!drawLens || !lensFrames || photoFace !== 'front' || photoState !== 'ready' || closing) return;
+    manualLensAt = pose.x;
+    lensIndex = (lensIndex + delta + lensFrames.length) % lensFrames.length;
+    drawLens(lensIndex);
+    publishState();
   }
 
   function loadThumbPreview(thumbnail: HTMLElement | null) {
@@ -266,6 +298,16 @@ export function connectPhotoMotion(
     surface.style.setProperty("--shadow-y", 24 + energy*9 - y*10 + "px");
     surface.style.setProperty("--foil-opacity", String(.12 + energy*.60));
     surface.style.setProperty("--glare-opacity", String(.08 + energy*.31));
+    if (!drawLens || !lensFrames || photoFace !== 'front' || photoState !== 'ready' || closing) return;
+    if (manualLensAt !== undefined && Math.abs(x - manualLensAt) < .17) return;
+    manualLensAt = undefined;
+    const position = (clamp(x / .85) + 1) / 2 * (lensFrames.length - 1);
+    drawLens(position);
+    const index = Math.round(position);
+    if (lensIndex !== index) {
+      lensIndex = index;
+      publishState();
+    }
   }
 
   function stopAnimation() {
@@ -510,11 +552,15 @@ export function connectPhotoMotion(
     preview.removeAttribute("src");
     image.removeAttribute("src");
     backImage.removeAttribute('src');
+    lensFrames = undefined;
+    setLenticular();
     label = "";
     labelLanguage = undefined;
     originalName = undefined;
     rarity = undefined;
     gallery = undefined;
+    galleryPaging?.controller.abort();
+    galleryPaging = undefined;
     scans.clear();
     window.clearTimeout(navTimer);
     resetWheel();
@@ -548,8 +594,10 @@ export function connectPhotoMotion(
     const variant = gallery && galleryVariant(gallery);
     stage.dataset.photoPaper = String(isPaperVariant(variant));
     publish({label, labelLanguage, originalName, rarity, photoState, card: isCard(), face: photoFace,
+      galleryItem: item,
       wish: item && wishForVariant(item, variant), printing: item?.printing, variants: item?.variants, defaultVariant: item?.defaultVariant, variant,
-      position: gallery ? {index: gallery.index, length: gallery.items.length} : undefined });
+      lenticular: drawLens && lensFrames ? {index: lensIndex, length: lensFrames.length} : undefined,
+      position: gallery ? {index: gallery.index, length: gallery.items.length, more: Boolean(gallery.loadMore)} : undefined });
   }
 
   function showFace(face: Face) {
@@ -595,6 +643,17 @@ export function connectPhotoMotion(
   async function loadPhoto(photos: GalleryPhoto['photos'], sequence: number) {
     const current = () => dialog.open && sequence === openSequence && !closing;
     const index = gallery?.index;
+    const item = index === undefined ? undefined : gallery?.items[index];
+    if (item?.refreshMedia && galleryPaging) {
+      const refresh = await item.refreshMedia(galleryPaging.controller.signal).catch(() => undefined);
+      if (!current()) return;
+      if (refresh) {
+        Object.assign(item, refresh);
+        photos = refresh.photos;
+        if (index !== undefined) scans.forget(index);
+        setBackImage(backImage, refresh.back, refresh.backExample, refresh.backThumb);
+      }
+    }
     const ready = index === undefined ? undefined : scans.get(index);
     const full = fullScanUrls(photos);
     const miniatures = photos.flatMap(({thumb}) => thumb ? [publicAsset(thumb)] : []);
@@ -610,6 +669,7 @@ export function connectPhotoMotion(
       if (current()) {
         const landscape = isCard() && isLandscapeScan(image);
         orientCardScan(image, landscape);
+        if (lensFrames) setLenticular(image);
         if (index !== undefined && full.includes(url)) scans.remember(index, {src: url, landscape});
         setPhotoState("ready");
         revealPhoto();
@@ -643,6 +703,8 @@ export function connectPhotoMotion(
   function clearNeighbor() {
     delete neighbor.dataset.photoFace;
     delete neighbor.dataset.photoPaper;
+    delete neighbor.dataset.lenticular;
+    delete neighbor.dataset.photoLandscape;
     neighborImage.removeAttribute('src');
     neighborBack.removeAttribute('src');
   }
@@ -675,11 +737,22 @@ export function connectPhotoMotion(
     clearNeighbor();
     const index = gallery.index + direction;
     const adjacent = gallery.items[index];
-    if (adjacent) setBackImage(neighborBack, adjacent.back);
+    if (adjacent) setBackImage(neighborBack, adjacent.back, adjacent.backExample, adjacent.backThumb);
+    neighbor.toggleAttribute('data-photo-landscape', Boolean(adjacent?.lenticularFrames));
     carousel.start(direction, Boolean(adjacent));
     neighbor.dataset.photoPaper = String(isPaperVariant(galleryVariant(gallery, index)));
     const cached = scans.get(index);
     if (cached) {
+      if (adjacent?.lenticularFrames) {
+        const decoded = scans.decoded(index);
+        const draw = decoded && prepareLenticular(neighborLens, decoded, adjacent.lenticularFrames);
+        if (draw) {
+          draw(0);
+          neighbor.dataset.lenticular = '';
+          neighbor.dataset.photoFace = 'front';
+        }
+        return;
+      }
       orientCardScan(neighborImage, cached.landscape);
       neighborImage.src = cached.src;
       neighbor.dataset.photoFace = 'front';
@@ -714,6 +787,21 @@ export function connectPhotoMotion(
     revealPhoto();
   }
 
+  function prepareGalleryPage() {
+    const active = gallery;
+    const paging = galleryPaging;
+    if (!active?.loadMore || !paging || closing || active.index < active.items.length - 3) return;
+    paging.pending ??= active.loadMore(paging.controller.signal).then(page => {
+      if (!dialog.open || closing || gallery !== active) return false;
+      active.items = [...active.items, ...page.items];
+      if (!page.more) active.loadMore = undefined;
+      if (!carousel.active) scans.prepare(active);
+      publishState();
+      return Boolean(page.items.length);
+    }, () => false).finally(() => { paging.pending = undefined; });
+    return paging.pending;
+  }
+
   function settleGallery(direction: CarouselDirection, commit: boolean) {
     if (!gallery) return;
     const index = gallery.index + direction;
@@ -736,8 +824,15 @@ export function connectPhotoMotion(
         origin?.classList.remove('is-photo-origin');
         origin = null;
         image.removeAttribute('src');
-        setBackImage(backImage, next.back);
-        if (featured) {
+        clearScanTurn(image);
+        clearScanTurn(lensCanvas);
+        clearScanTurn(backImage);
+        lensFrames = next.lenticularFrames;
+        frame.toggleAttribute('data-photo-landscape', Boolean(lensFrames));
+        const decoded = featured && lensFrames ? scans.decoded(index) : undefined;
+        setLenticular(decoded);
+        setBackImage(backImage, next.back, next.backExample, next.backThumb);
+        if (featured && !lensFrames) {
           orientCardScan(preview, featured.landscape);
           preview.src = featured.src;
         } else preview.removeAttribute('src');
@@ -748,6 +843,7 @@ export function connectPhotoMotion(
         void loadPhoto(galleryImages(gallery), sequence);
         if (!sensorListening) void enableSensor(sequence);
         scans.prepare(gallery);
+        void prepareGalleryPage();
       }
       finishArrival();
     });
@@ -759,7 +855,10 @@ export function connectPhotoMotion(
       queuedDirection = direction;
       return;
     }
-    if (!gallery.items[gallery.index + direction]) return;
+    if (!gallery.items[gallery.index + direction]) {
+      if (direction === 1) void prepareGalleryPage()?.then(added => { if (added) navigate(direction); });
+      return;
+    }
     armCarousel(direction);
     settleGallery(direction, true);
   }
@@ -793,7 +892,8 @@ export function connectPhotoMotion(
     finishArrival();
   }
 
-  function open({photos, label: caption, labelLanguage: language, originalName: original, rarity: cardRarity, card, back, thumbnail, input, gallery: requestGallery, review, showFlipControl}: PhotoRequest) {
+  function open({photos, label: caption, labelLanguage: language, originalName: original, rarity: cardRarity,
+    card, back, backExample, backThumb, thumbnail, input, gallery: requestGallery, review, showFlipControl, lenticularFrames}: PhotoRequest) {
     if (dialog.open) return;
     const sequence = ++openSequence;
     revealAfter = 0;
@@ -806,10 +906,17 @@ export function connectPhotoMotion(
     originalName = original;
     rarity = cardRarity;
     gallery = requestGallery && {...requestGallery};
-    const chosenBack = gallery?.items[gallery.index]?.back;
-    if (card) setBackImage(backImage, chosenBack === undefined ? back : chosenBack);
+    galleryPaging = gallery ? {controller: new AbortController()} : undefined;
+    const currentCard = gallery?.items[gallery.index];
+    const chosenBack = currentCard?.back;
+    if (card) setBackImage(backImage, chosenBack === undefined ? back : chosenBack,
+      currentCard?.backExample ?? backExample, currentCard?.backThumb ?? backThumb);
     else backImage.removeAttribute('src');
-    const hasThumbPreview = card && !review && loadThumbPreview(thumbnail);
+    lensFrames = card && !review ? currentCard?.lenticularFrames ?? lenticularFrames : undefined;
+    frame.toggleAttribute('data-photo-landscape', Boolean(lensFrames));
+    const lensThumb = lensFrames ? thumbnail.querySelector<HTMLImageElement>('[data-lenticular-source]') ?? undefined : undefined;
+    const hasLensPreview = setLenticular(lensThumb);
+    const hasThumbPreview = card && !review && (hasLensPreview || loadThumbPreview(thumbnail));
     const startsFront = Boolean((gallery || showFlipControl) && (hasThumbPreview || review));
     centerViewer();
     awaitingReveal = card && !startsFront;
@@ -836,11 +943,13 @@ export function connectPhotoMotion(
     if (card) void enableSensor(sequence);
     void loadPhoto(photos, sequence);
     if (gallery) scans.prepare(gallery);
+    void prepareGalleryPage();
   }
 
   return {
     open,
     navigate,
+    stepLenticular,
     selectVariant,
     flip: flipCard,
     close: closePhoto,
@@ -853,6 +962,7 @@ export function connectPhotoMotion(
       stopFaceTurn();
       resetCarousel();
       scans.clear();
+      galleryPaging?.controller.abort();
       resetTilt?.cancel();
       stopAnimation();
       stopSensor();

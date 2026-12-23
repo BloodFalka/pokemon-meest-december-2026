@@ -157,8 +157,10 @@
   border-radius: 8px;
   background: radial-gradient(ellipse at 50% 65%, var(--naruto-accent-bg), var(--surface-raised));
 }
-.naruto-art { position: relative; aspect-ratio: 63 / 88; }
-.naruto-art img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.naruto-art { position: relative; aspect-ratio: 63 / 88; background-image: var(--card-back, radial-gradient(ellipse at 50% 65%, var(--naruto-accent-bg), var(--surface-raised))); background-size: contain; background-position: center; background-repeat: no-repeat; }
+.naruto-art :is(img, canvas) { display: block; width: 100%; height: 100%; object-fit: contain; }
+.naruto-art :is(img, canvas)[hidden] { display: none; }
+.naruto-art[style] .naruto-image-placeholder { align-self: end; background: var(--surface-raised); }
 .naruto-image-placeholder { display: grid; place-items: center; padding: 8px; color: var(--quiet); font-size: .83rem; text-align: center; }
 .naruto-card-info { display: grid; gap: 5px; width: 100%; padding: 8px 3px; overflow-wrap: anywhere; font-size: .88rem; }
 .naruto-card-info strong { line-height: 1.22; }
@@ -205,17 +207,12 @@
   color: var(--ink);
 }
 .naruto-dialog p.naruto-no-scan { padding-block: 14px; }
-.naruto-viewer-controls { color: var(--on-photo); font-size: .83rem; text-align: center; }
-.naruto-viewer-controls > div { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 12px; }
-:is(.naruto-dialog-controls, .naruto-viewer-controls) .naruto-copies {
+.naruto-dialog-controls .naruto-copies {
   overflow: hidden;
   min-width: 130px;
   border: 1px solid var(--line);
   border-radius: 8px;
 }
-.naruto-viewer-controls .naruto-copies { border-color: var(--photo-line); background: var(--photo-panel); }
-.naruto-viewer-controls .naruto-copies button { min-height: 34px; color: inherit; background: var(--photo-control); }
-.naruto-viewer-controls .naruto-copies button:hover:not(:disabled) { background: var(--photo-control-hover); }
 
 @media (max-width: 420px) {
   .naruto-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
@@ -291,8 +288,6 @@
   background: var(--surface-raised);
 }
 .naruto-favorite[aria-pressed="true"] { color: var(--naruto-accent); }
-.naruto-viewer-controls .naruto-favorite { color: var(--on-photo); }
-.naruto-viewer-controls .naruto-favorite[aria-pressed="true"] { color: #ffb783; }
 .naruto-dialog-controls { flex-wrap: wrap; }
 
 .naruto-page :is(.card-search-hero, .naruto-set-hero) {

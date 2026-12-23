@@ -26,6 +26,29 @@ function narutoWriteFavorite(db, userId, body, reply) {
 }
 
 
+// Verified WebP thumbnails (176 px maximum), keyed by the original R2 filename.
+const narutoBackThumbs = new Map([
+  ['e220f11c-9fcc-4be5-8dee-0b79610fb7f7.webp', 'd76d05c2-7f44-c9d0-d544-d42b54ea9d26.webp'],
+  ['a3e61fdd-9748-47c4-9770-36530b266e83.webp', 'daff005e-519b-8580-9b66-25b13991d1a0.webp'],
+  ['83fcb266-1b22-4f01-a16f-74f59a922afd.webp', 'eff86ea2-b051-ea7f-ca37-d6291f57b152.webp'],
+  ['3ab58e5f-03f0-42b3-ab84-05e2df4638a1.webp', '45434398-6d81-6ef2-09a6-e605bdb26f7a.webp'],
+  ['81b514a7-79bb-4820-9319-707344054254.webp', 'ed8e6237-264e-c51e-74df-0f4d06402664.webp'],
+  ['70adeac6-68ba-4446-aca8-9fdda958c70d.webp', 'e9397faa-7ebc-77cd-82cb-4ea186675ecc.webp'],
+  ['31d0b1cf-cdd7-4db4-9867-477a95427b39.webp', '04d1ad10-041a-876c-1aca-363c781d814a.webp'],
+  ['07f345b7-4eba-4545-8a7a-d2e3f2e92f87.webp', '35e42e03-fbcd-f771-0677-bc38a5957ee8.webp'],
+  ['2dc1e4e9-5241-43a7-96ad-f444237b68f2.webp', '4bcfc4b0-a5d2-2a19-3b4b-397cfd47c08b.webp'],
+  ['218232d6-a005-4e27-a4ad-5abb5cbce738.webp', '77099f6a-3ab0-49e2-4705-627004115ab3.webp'],
+  ['e1502ee7-fc7c-4d74-99a7-3f367f0be2b4.webp', '789edb33-5817-803f-586d-7817343a2cb6.webp'],
+  ['17fcfba1-d71b-482b-9ff5-022ccfda060e.webp', '0549a8be-37aa-8de2-c083-b44dce1912ad.webp'],
+  ['80574430-cb58-43b4-be5d-a2051f832090.webp', 'a23537aa-77a3-dd47-eeed-67fef8fe6469.webp'],
+  ['da0d9b4f-511b-47f4-897b-49a97519897e.webp', '19074969-e3e7-a79c-7750-20d8ab23174d.webp'],
+  ['44e453ae-d18a-4e15-bb99-9a4c0a3a8914.webp', '507f3146-c49e-6926-0981-280577b2aacb.webp'],
+  ['2f57dd1a-3e83-4b65-a660-ea38f34b2d65.webp', '33505585-1cf8-5efe-b605-793245937f95.webp'],
+  ['52972ae3-1a9b-4a34-9caa-65f62bb37168.webp', '0f931d5d-d5ef-1b04-1214-ed60d401c91e.webp'],
+  ['53e3f4dd-956e-4202-8342-565c57f047cd.webp', '64e17815-e96f-30c0-19b3-92858d2fcaa0.webp'],
+  ['8730d342-e6b1-4240-8ac7-d6158115c622.webp', 'bec5cd08-960a-e952-f68f-5a024200fb28.webp'],
+]);
+
 async function narutoImageLinks(env) {
   if (!env.NARUTO_MEDIA_SECRET || !env.NARUTO_MEDIA_ORIGIN) return async () => null;
   const key = await narutoMediaKey(env.NARUTO_MEDIA_SECRET, 'sign');
@@ -41,6 +64,19 @@ async function narutoImageLinks(env) {
     }
     return links.get(path);
   };
+}
+
+function narutoBackThumb(image, key) {
+  const name = narutoBackThumbs.get(key?.split('/').at(-1));
+  return name ? image('photos/naruto/kayou-cn/' + name) : null;
+}
+
+async function narutoPreviewBack(db, image) {
+  // Prefer the classic HR design and keep the T4W9 AR scan available as an alternate.
+  const sample = db.prepare(`SELECT back_key FROM naruto_prints
+    WHERE code IN ('NR-HR-130', 'NRZ09-AR-001L4') AND back_key IS NOT NULL ORDER BY code, id LIMIT 1`).first();
+  const key = sample?.back_key;
+  return {previewBack: await image(key), previewBackThumb: await narutoBackThumb(image, key)};
 }
 
 async function narutoSets(db, userId, env) {
@@ -127,8 +163,9 @@ async function narutoCards(db, userId, params, env, reply) {
   `).bind(...values, narutoPageSize + 1).all();
   const image = await narutoImageLinks(env);
   const cards = await Promise.all(results.slice(0, narutoPageSize).map(async ({front_key, back_key, favorite, ...card}) =>
-    ({...card, favorite: Boolean(favorite), characters: JSON.parse(card.characters), front: await image(front_key), back: await image(back_key)})));
-  return reply(200, {cards, next: results.length > narutoPageSize ? cards.at(-1).id : null});
+    ({...card, favorite: Boolean(favorite), characters: JSON.parse(card.characters), front: await image(front_key),
+      back: await image(back_key), backThumb: await narutoBackThumb(image, back_key)})));
+  return reply(200, {cards, ...await narutoPreviewBack(db, image), next: results.length > narutoPageSize ? cards.at(-1).id : null});
 }
 
 function narutoWriteQuantity(db, userId, body, reply) {
@@ -165,7 +202,8 @@ async function narutoAccountRequest(request, url, env, userId, reply) {
     const card = narutoPrintId.test(id) && db.prepare('SELECT front_key, back_key FROM naruto_prints WHERE id = ?').bind(id).first();
     if (!card) return reply(404, {error: 'not_found'});
     const image = await narutoImageLinks(env);
-    return reply(200, {front: await image(card.front_key), back: await image(card.back_key)});
+    return reply(200, {front: await image(card.front_key), back: await image(card.back_key),
+      backThumb: await narutoBackThumb(image, card.back_key), ...await narutoPreviewBack(db, image)});
   }
   if (url.pathname === '/account/naruto/scan') return scanNarutoCards(request, env, userId, reply);
   return narutoWriteQuantity(db, userId, await readBody(request), reply);

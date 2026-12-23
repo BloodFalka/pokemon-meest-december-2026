@@ -52,6 +52,10 @@ export function photoScans() {
 
   return {
     get(index: number) { return entries.get(index)?.scan; },
+    decoded(index: number) {
+      const entry = entries.get(index);
+      return entry?.scan ? entry.image : undefined;
+    },
     prepare(gallery: PhotoGallery) {
       const {index, items} = gallery;
       for (const key of entries.keys()) if (Math.abs(key - index) > 1) forget(key);

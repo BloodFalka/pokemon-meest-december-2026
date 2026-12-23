@@ -6,7 +6,7 @@ import { VariantPicker, VariantPrice } from '../app/VariantPicker';
 import { WishButton } from '../wishlist/WishButton';
 import { CardThumbnail } from './CardThumbnail';
 import { cardBackUrl } from './cardBack';
-import { isLandscapeScan, orientCardScan } from './cardScan';
+import { clearScanTurn, isLandscapeScan, orientCardScan } from './cardScan';
 import { PriceHistory } from '../cards/PriceHistory';
 import type { PhotoRequest, PhotoReview, ViewerState } from './models';
 import { connectPhotoMotion } from './photoMotion';
@@ -17,11 +17,19 @@ const initial: ViewerState = { label: '', card: false, face: 'back', photoState:
 
 export const useOpenPhoto = () => useContext(openContext);
 
-function clearScanTurn(photo: HTMLImageElement | null) {
-  if (!photo) return;
-  delete photo.dataset.scanTurns;
-  delete photo.dataset.scanAxis;
-  photo.style.removeProperty('--scan-rotation');
+function showBack(photo: HTMLImageElement) {
+  orientCardScan(photo);
+  photo.setAttribute('data-back-ready', '');
+}
+
+function retryBack(photo: HTMLImageElement) {
+  const example = photo.dataset.exampleSrc;
+  delete photo.dataset.exampleSrc;
+  if (example) {
+    clearScanTurn(photo);
+    photo.setAttribute('data-back-example', '');
+    photo.src = example;
+  } else photo.removeAttribute('src');
 }
 
 export function PhotoViewer({children}: {children: ReactNode}) {
@@ -31,11 +39,13 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const frame = useRef<HTMLDivElement>(null);
   const neighbor = useRef<HTMLDivElement>(null);
   const neighborImage = useRef<HTMLImageElement>(null);
+  const neighborLens = useRef<HTMLCanvasElement>(null);
   const neighborBack = useRef<HTMLImageElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const turn = useRef<HTMLDivElement>(null);
   const preview = useRef<HTMLImageElement>(null);
   const image = useRef<HTMLImageElement>(null);
+  const lensCanvas = useRef<HTMLCanvasElement>(null);
   const backImage = useRef<HTMLImageElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const [state, setState] = useState(initial);
@@ -51,12 +61,13 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const sync = useModalScroll();
 
   useLayoutEffect(() => {
-    if (!dialog.current || !stage.current || !frame.current || !neighbor.current || !neighborImage.current || !neighborBack.current
-      || !surface.current || !turn.current || !preview.current || !image.current || !backImage.current || !form.current) return;
+    if (!dialog.current || !stage.current || !frame.current || !neighbor.current || !neighborImage.current || !neighborLens.current || !neighborBack.current
+      || !surface.current || !turn.current || !preview.current || !image.current || !lensCanvas.current || !backImage.current || !form.current) return;
     const motion = connectPhotoMotion({
       dialog: dialog.current, stage: stage.current, frame: frame.current, surface: surface.current,
-      neighbor: neighbor.current, neighborImage: neighborImage.current, neighborBack: neighborBack.current,
-      turn: turn.current, preview: preview.current, image: image.current, backImage: backImage.current, form: form.current,
+      neighbor: neighbor.current, neighborImage: neighborImage.current, neighborLens: neighborLens.current, neighborBack: neighborBack.current,
+      turn: turn.current, preview: preview.current, image: image.current, lensCanvas: lensCanvas.current,
+      backImage: backImage.current, form: form.current,
     }, setState, sync);
     motionRef.current = motion;
     return () => {
@@ -68,6 +79,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const open = useCallback((request: PhotoRequest) => {
     if (!motionRef.current || !dialog.current || dialog.current.open) return;
     clearScanTurn(image.current);
+    clearScanTurn(lensCanvas.current);
     clearScanTurn(backImage.current);
     setTab('card');
     setReview(request.review);
@@ -87,15 +99,18 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   }
 
   function rotateScan() {
-    const photo = state.face === 'back' ? backImage.current : image.current;
-    if (!photo?.naturalWidth) return;
+    const photo = state.face === 'back' ? backImage.current : state.lenticular ? lensCanvas.current : image.current;
+    if (!photo || photo instanceof HTMLImageElement && !photo.naturalWidth) return;
     const turns = (Number(photo.dataset.scanTurns ?? 0) + 1) % 4;
     if (turns === 0) {
       clearScanTurn(photo);
       return;
     }
     if (state.face === 'front') preview.current?.removeAttribute('src');
-    const angle = (isLandscapeScan(photo) ? -90 : 0) + 90 * turns;
+    const landscapeViewer = frame.current?.hasAttribute('data-photo-landscape');
+    const autoTurn = photo instanceof HTMLImageElement &&
+      (landscapeViewer ? state.face === 'back' && !isLandscapeScan(photo) : isLandscapeScan(photo));
+    const angle = (autoTurn ? -90 : 0) + 90 * turns;
     photo.dataset.scanTurns = String(turns);
     photo.dataset.scanAxis = Math.abs(angle / 90) % 2 ? 'sideways' : 'upright';
     photo.style.setProperty('--scan-rotation', angle + 'deg');
@@ -117,10 +132,10 @@ export function PhotoViewer({children}: {children: ReactNode}) {
     zoomDialog.current?.close();
     action?.();
   }
-  const {label, labelLanguage, originalName, card, face, photoState, position, rarity, variant, variants, wish, defaultVariant, printing} = state;
+  const {label, labelLanguage, originalName, card, face, photoState, position, lenticular, galleryItem, rarity, variant, variants, wish, defaultVariant, printing} = state;
   const loading = photoState === 'loading';
   const hasHistory = Boolean(!review && printing && variant);
-  const hasControls = hasHistory || Boolean(!review && wish);
+  const hasControls = hasHistory || Boolean(!review && (wish || galleryItem?.favoriteControl));
   const showPrices = hasHistory && tab === 'prices';
   const showAllScanVariants = review?.showAll;
   const scanVariantLabel = review ? variant?.label : undefined;
@@ -151,7 +166,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
             {review && <p className="scan-compare-progress">{review.progress}</p>}
             <div className="photo-title">
               <h2 id="photo-caption" lang={labelLanguage}>{label.replace(/^(Зображення карти |Фото (лота )?Mercari [—–-] )/u, '')}</h2>
-              {rarity && <RarityBadge rarity={rarity} />}
+              {galleryItem?.rarityBadge ?? (rarity && <RarityBadge rarity={rarity} />)}
             </div>
             {!comparing && originalName && <p className="photo-translated" lang={originalName.language}>{originalName.text}</p>}
           </div>
@@ -189,6 +204,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
             </button>
           </div>}
           {!review && wish && <WishButton card={wish} showLabel />}
+          {!review && galleryItem?.favoriteControl}
         </div>}
         <div className="scan-comparison" id="scan-comparison" inert={showPrices}
           role={hasHistory ? 'tabpanel' : undefined} aria-labelledby={hasHistory ? 'photo-tab-card' : undefined}>
@@ -211,11 +227,12 @@ export function PhotoViewer({children}: {children: ReactNode}) {
                 <div className="photo-turn photo-neighbor-turn">
                   <div className="photo-face photo-face-back">
                     <img ref={neighborBack} alt="" draggable={false} width="400" height="559" referrerPolicy="no-referrer"
-                      onLoad={event => orientCardScan(event.currentTarget)} />
+                      onLoad={event => showBack(event.currentTarget)} onError={event => retryBack(event.currentTarget)} />
                     <span className="photo-back-placeholder">Скан звороту відсутній</span>
                   </div>
                   <div className="photo-face photo-face-front">
                     <img ref={neighborImage} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer" />
+                    <canvas ref={neighborLens} className="photo-lenticular" aria-hidden="true" />
                   </div>
                 </div>
               </div>
@@ -226,13 +243,16 @@ export function PhotoViewer({children}: {children: ReactNode}) {
                   <div ref={turn} className="photo-turn">
                     <div className="photo-face photo-face-back" aria-hidden={face !== 'back' || undefined}>
                       <img ref={backImage} alt={'Зворот карти · ' + label} draggable={false} width="400" height="559" referrerPolicy="no-referrer"
-                        onLoad={event => orientCardScan(event.currentTarget)}
-                        onError={event => event.currentTarget.removeAttribute('src')} />
+                        onLoad={event => showBack(event.currentTarget)}
+                        onError={event => retryBack(event.currentTarget)} />
                       <span className="photo-back-placeholder">Скан звороту відсутній</span>
+                      <span className="photo-back-example">Типовий задник</span>
                     </div>
                     <div className="photo-face photo-face-front">
                       <img ref={preview} className="photo-preview" alt="" aria-hidden="true" draggable={false} />
                       <img ref={image} id="large-photo" alt={label} decoding="async" fetchPriority="high" draggable={false} referrerPolicy="no-referrer" aria-hidden={card && face === 'back' || undefined} />
+                      <canvas ref={lensCanvas} className="photo-lenticular" role="img" aria-label={label}
+                        aria-hidden={face !== 'front' || undefined} />
                     </div>
                   </div>
                 </div>
@@ -253,6 +273,14 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           </div>}
         </div>
         <div className="photo-toolbar" inert={showPrices}>
+          {lenticular && face === 'front' && photoState === 'ready' &&
+            <div className="photo-scan-controls photo-lenticular-controls" role="group" aria-label="Кадри лентикулярної карти">
+              <button type="button" className="photo-flip-control" aria-label="Попередній кадр"
+                onClick={() => motionRef.current?.stepLenticular(-1)}>‹</button>
+              <span>Кадр {lenticular.index + 1} / {lenticular.length}</span>
+              <button type="button" className="photo-flip-control" aria-label="Наступний кадр"
+                onClick={() => motionRef.current?.stepLenticular(1)}>›</button>
+            </div>}
           {showFlipControl && card && <div className="photo-scan-controls">
             <button type="button" className="photo-flip-control" disabled={photoState !== 'ready'}
               onClick={() => motionRef.current?.flip()}>{face === 'front' ? 'Показати зворот' : 'Показати лице'}</button>
@@ -266,6 +294,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           </div>}
           {toolbar}
           {!review && wish && <div className="photo-collector"><span>У колекції</span><CollectorQuantity card={wish} /><CollectorNotice /></div>}
+          {!review && galleryItem?.collectionControl}
           {!review && variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти" language={wish?.lang} printing={printing}
             onSelect={id => motionRef.current?.selectVariant(id)} />}
           {position && (!review || position.length > 1) && <div className={scanVariantLabel ? "photo-gallery-nav scan-variant-nav" : "photo-gallery-nav"}
@@ -277,7 +306,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
               {scanVariantLabel && <strong className="scan-variant-value">{scanVariantLabel}</strong>}
               {position.index + 1} / {position.length}<span className="visually-hidden"> · {label}{rarity ? ' · ' + rarity : ''}</span>
             </span>
-            <button type="button" aria-label={review ? "Наступний варіант" : "Наступна карта"} aria-disabled={position.index >= position.length - 1}
+            <button type="button" aria-label={review ? "Наступний варіант" : "Наступна карта"} aria-disabled={!position.more && position.index >= position.length - 1}
               onClick={() => motionRef.current?.navigate(1)}><span aria-hidden="true" /></button>
           </div>}
           {scanVariantLabel && (!position || position.length === 1) &&

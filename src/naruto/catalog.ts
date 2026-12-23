@@ -35,6 +35,7 @@ export interface NarutoProfileStats {
 export interface NarutoImages {
   front: string | null;
   back: string | null;
+  backThumb?: string | null;
 }
 
 export interface NarutoCard extends NarutoImages {
@@ -55,6 +56,8 @@ export interface NarutoScanResult {
 
 export interface NarutoCardPage {
   cards: NarutoCard[];
+  previewBack?: string | null;
+  previewBackThumb?: string | null;
   next: string | null;
 }
 

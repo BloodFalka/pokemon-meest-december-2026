@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { loadNarutoCards, loadNarutoImages, saveNarutoFavorite, saveNarutoQuantity } from '../account/store';
+import { CollectionCounter } from '../account/CollectorControls';
 import { CardLayoutPicker, useCardLayout } from '../cards/libraryView';
 import { useLoadMoreOnScroll } from '../app/useInfiniteWindow';
 import { orientCardScan } from '../viewer/cardScan';
-import { Heart } from '../wishlist/WishButton';
+import { cardBackStyle } from '../viewer/cardBack';
+import { prepareLenticular } from '../viewer/lenticular';
+import { FavoriteButton } from '../wishlist/WishButton';
 import { useOpenPhoto } from '../viewer/PhotoViewer';
+import type { GalleryPhoto } from '../viewer/models';
 import { NarutoRarityBadge } from './NarutoRarities';
 import { finishName } from './catalog';
 import type { NarutoCard } from './catalog';
+import { lenticularFrames } from './lenticularScans';
 
 type Side = 'front' | 'back';
 const cardTitle = (card: NarutoCard) => card.characters.join(' · ') || card.code;
@@ -16,11 +21,26 @@ function needsNewLink(url: string | null) {
   return !!url && Number(new URL(url).searchParams.get('expires')) * 1000 <= Date.now() + 30_000;
 }
 
-function CardImage({card, side}: {card: NarutoCard; side: Side}) {
+function CardImage({card, side, previewBack}: {card: NarutoCard; side: Side; previewBack: string | null}) {
   const initial = card[side];
   const [source, setSource] = useState(initial);
+  const [loaded, setLoaded] = useState(false);
+  const [split, setSplit] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null);
   const renewed = useRef(false);
+  const frames = side === 'front' ? lenticularFrames(source) : undefined;
+
+  function show(image: HTMLImageElement) {
+    const draw = frames && canvas.current && prepareLenticular(canvas.current, image, frames);
+    draw?.(0);
+    setSplit(Boolean(draw));
+    orientCardScan(image);
+    setLoaded(true);
+  }
+
   async function renew() {
+    setLoaded(false);
+    setSplit(false);
     setSource(null);
     if (renewed.current || !source) return;
     renewed.current = true;
@@ -29,9 +49,14 @@ function CardImage({card, side}: {card: NarutoCard; side: Side}) {
       setSource(links?.[side] ?? null);
     }
   }
-  return source ? <img src={source} alt="" data-photo-preview loading="lazy" decoding="async"
-    referrerPolicy="no-referrer" onLoad={event => orientCardScan(event.currentTarget)} onError={() => void renew()} />
-    : <span className="naruto-image-placeholder">{initial ? 'Фото недоступне' : 'Без фото'}</span>;
+  const placeholder = card.backThumb ?? previewBack;
+  return <span className="naruto-art" style={!loaded && placeholder ? cardBackStyle(placeholder) : undefined}>
+    {source ? <img src={source} alt="" data-photo-preview={!frames || loaded && !split || undefined}
+      data-lenticular-source={split || undefined} hidden={split} loading="lazy" decoding="async"
+      referrerPolicy="no-referrer" onLoad={event => show(event.currentTarget)} onError={() => void renew()} />
+      : <span className="naruto-image-placeholder">{initial ? 'Фото недоступне' : 'Без фото'}</span>}
+    {frames && <canvas ref={canvas} data-lenticular-thumb hidden={!split} aria-hidden="true" />}
+  </span>;
 }
 
 function Copies({card, busy, change}: {card: NarutoCard; busy: boolean; change: (delta: -1 | 1) => void}) {
@@ -48,11 +73,8 @@ function Favorite({card, busy, toggle, label = false}: {
   card: NarutoCard; busy: boolean; toggle: () => void; label?: boolean;
 }) {
   const action = card.favorite ? 'Прибрати з обраного' : 'Додати в обране';
-  return <button type="button" className="wish-button naruto-favorite" aria-label={action + ' · ' + card.code}
-    title={action} aria-pressed={card.favorite} disabled={busy} onClick={toggle}>
-    <Heart filled={card.favorite} />
-    {label && <span>{card.favorite ? 'В обраному' : 'В обране'}</span>}
-  </button>;
+  return <FavoriteButton className={label ? 'wish-button' : 'wish-button naruto-favorite'}
+    wished={card.favorite} name={action + ' · ' + card.code} disabled={busy} toggle={toggle} showLabel={label} />;
 }
 
 type CopyResult = {quantity: number; conflict?: boolean};
@@ -62,9 +84,11 @@ const favoriteFailed = 'Не вдалося зберегти обране. Сп�
 const copyConflict = 'Кількість уже змінилась. Показую актуальне значення.';
 const copyFailed = 'Не вдалося підтвердити зміну. Спробуй ще раз.';
 
-function CardViewerToolbar({card, change, toggle}: {card: NarutoCard; change: CopyChange; toggle: FavoriteChange}) {
-  const [quantity, setQuantity] = useState(card.quantity);
-  const [favorite, setFavorite] = useState(card.favorite);
+type GalleryPersonalProps = {current: () => NarutoCard; subscribe: (callback: () => void) => () => void};
+
+function GalleryCollection({current, subscribe, change}: GalleryPersonalProps & {change: CopyChange}) {
+  const quantity = useSyncExternalStore(subscribe, () => current().quantity);
+  const card = current();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function update(delta: -1 | 1) {
@@ -72,33 +96,38 @@ function CardViewerToolbar({card, change, toggle}: {card: NarutoCard; change: Co
     setError('');
     try {
       const result = await change({...card, quantity}, delta);
-      if (result) {
-        setQuantity(result.quantity);
-        if (result.conflict) setError(copyConflict);
-      } else setError(copyFailed);
+      if (!result) setError(copyFailed);
+      else if (result.conflict) setError(copyConflict);
     } finally {
       setBusy(false);
     }
   }
-  async function updateFavorite() {
+  return <div className="photo-collector">
+    <span>У колекції</span>
+    <CollectionCounter quantity={quantity} label={card.code} busy={busy} max={999} change={delta => void update(delta)} />
+    {error && <span className="collector-notice" role="alert">{error}</span>}
+  </div>;
+}
+
+function GalleryFavorite({current, subscribe, toggle}: GalleryPersonalProps & {toggle: FavoriteChange}) {
+  const favorite = useSyncExternalStore(subscribe, () => current().favorite);
+  const card = current();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function update() {
     setBusy(true);
     setError('');
     try {
       const result = await toggle({...card, favorite});
       if (result === undefined) setError(favoriteFailed);
-      else setFavorite(result);
     } finally {
       setBusy(false);
     }
   }
-  return <div className="naruto-viewer-controls">
-    <div>
-      <span>{card.releaseCode} · {finishName(card.finish)}</span>
-      <Copies card={{...card, quantity}} busy={busy} change={delta => void update(delta)} />
-      <Favorite card={{...card, favorite}} label busy={busy} toggle={() => void updateFavorite()} />
-    </div>
-    {error && <small role="alert">{error}</small>}
-  </div>;
+  return <>
+    <Favorite card={{...card, favorite}} label busy={busy} toggle={() => void update()} />
+    {error && <span className="collector-notice" role="alert">{error}</span>}
+  </>;
 }
 
 function CardDialog({card, busy, change, toggle, close}: {
@@ -126,6 +155,8 @@ export function NarutoCards({release = '', view, query = '', rarity = '', finish
   release?: string; view: 'all' | 'missing' | 'owned' | 'favorites'; query?: string; rarity?: string; finish?: string; back?: string; onPersonalChange: () => void;
 }) {
   const [cards, setCards] = useState<NarutoCard[]>([]);
+  const [previewBack, setPreviewBack] = useState<string | null>(null);
+  const [previewBackThumb, setPreviewBackThumb] = useState<string | null>(null);
   const layout = useCardLayout();
   const [next, setNext] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -138,16 +169,31 @@ export function NarutoCards({release = '', view, query = '', rarity = '', finish
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   const pending = useRef<AbortController | null>(null);
   const changes = useRef(new Set<string>());
+  const personal = useRef(new Map<string, Partial<Pick<NarutoCard, 'quantity' | 'favorite'>>>());
+  const personalListeners = useRef(new Set<() => void>());
+  const subscribePersonal = useCallback((callback: () => void) => {
+    personalListeners.current.add(callback);
+    return () => { personalListeners.current.delete(callback); };
+  }, []);
+  function updatePersonal(id: string, update: Partial<Pick<NarutoCard, 'quantity' | 'favorite'>>) {
+    personal.current.set(id, {...personal.current.get(id), ...update});
+    personalListeners.current.forEach(listener => listener());
+  }
+  const filterParams = useCallback((after: string | null) =>
+    new URLSearchParams({view, ...(query && {q: query}), ...(release && {set: release}), ...(rarity && {rarity}), ...(finish && {finish}), ...(back && {back}), ...(after && {after})}),
+  [query, release, view, rarity, finish, back]);
   const load = useCallback((after: string | null) => {
     if (pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
-    const filters = new URLSearchParams({view, ...(query && {q: query}), ...(release && {set: release}), ...(rarity && {rarity}), ...(finish && {finish}), ...(back && {back}), ...(after && {after})});
+    if (!after) setNext(null);
     setLoading(true);
     setLoadError(false);
-    void loadNarutoCards(filters, controller.signal).then(page => {
+    void loadNarutoCards(filterParams(after), controller.signal).then(page => {
       if (controller.signal.aborted) return;
       setCards(current => after ? [...current, ...page.cards] : page.cards);
+      setPreviewBack(page.previewBack ?? null);
+      setPreviewBackThumb(page.previewBackThumb ?? null);
       setNext(page.next);
     }, () => {
       if (!controller.signal.aborted) setLoadError(true);
@@ -157,7 +203,7 @@ export function NarutoCards({release = '', view, query = '', rarity = '', finish
         setLoading(false);
       }
     });
-  }, [query, release, view, rarity, finish, back]);
+  }, [filterParams]);
 
   useEffect(() => {
     load(null);
@@ -180,8 +226,10 @@ export function NarutoCards({release = '', view, query = '', rarity = '', finish
       return;
     }
     let links = card;
+    let backExample = previewBack;
+    let exampleThumb = previewBackThumb;
     setUpdateError('');
-    if (needsNewLink(card.front) || needsNewLink(card.back)) {
+    if (needsNewLink(card.front) || needsNewLink(card.back) || needsNewLink(previewBack)) {
       setOpening(card.id);
       const refreshed = await loadNarutoImages(card.id).catch(() => undefined);
       if (attempt !== photoAttempt.current || !thumbnail.isConnected) return;
@@ -191,20 +239,64 @@ export function NarutoCards({release = '', view, query = '', rarity = '', finish
         return;
       }
       links = {...card, ...refreshed};
+      backExample = refreshed.previewBack ?? null;
+      exampleThumb = refreshed.previewBackThumb ?? null;
+      setPreviewBack(backExample);
+      setPreviewBackThumb(exampleThumb);
     }
     const url = links.front ?? links.back;
     if (!url) return;
-    const name = cardTitle(card);
+    function makeItem(row: NarutoCard, sample: string | null, sampleThumb: string | null): GalleryPhoto {
+      const name = cardTitle(row);
+      const title = name === row.code ? name : name + ' · ' + row.code;
+      const current = () => ({...row, ...personal.current.get(row.id)});
+      let media = row;
+      let example = sample;
+      return {
+        label: title, photos: row.front ? [{url: row.front}] : [],
+        back: row.back, backExample: sample ?? undefined, backThumb: row.backThumb ?? sampleThumb ?? undefined,
+        refreshMedia: async signal => {
+          if (!needsNewLink(media.front) && !needsNewLink(media.back) && !needsNewLink(example)) return;
+          const fresh = await loadNarutoImages(row.id, signal);
+          if (!fresh.front) return;
+          media = {...media, ...fresh};
+          example = fresh.previewBack ?? null;
+          return {photos: [{url: fresh.front}], back: fresh.back, backExample: example ?? undefined,
+            backThumb: fresh.backThumb ?? fresh.previewBackThumb ?? undefined};
+        },
+        lenticularFrames: lenticularFrames(row.front),
+        rarityBadge: <NarutoRarityBadge code={row.rarity} />,
+        originalName: {text: row.releaseCode + ' · ' + finishName(row.finish), language: 'uk'},
+        favoriteControl: <GalleryFavorite key={row.id} current={current} subscribe={subscribePersonal} toggle={toggleFavorite} />,
+        collectionControl: <GalleryCollection key={row.id} current={current} subscribe={subscribePersonal} change={change} />,
+      };
+    }
+
+    const item = makeItem(links, backExample, exampleThumb);
+    const items = visible.filter(row => row.front || row.id === card.id).map(row => row.id === card.id ?
+      item : makeItem(row, backExample, exampleThumb));
+    let cursor = next;
+    const gallery = links.front ? {
+      items, index: items.indexOf(item),
+      loadMore: cursor ? async (signal: AbortSignal) => {
+        let entries: GalleryPhoto[] = [];
+        while (cursor && !entries.length) {
+          const page = await loadNarutoCards(filterParams(cursor), signal);
+          entries = page.cards.filter(row => row.front).map(row =>
+            makeItem(row, page.previewBack ?? null, page.previewBackThumb ?? null));
+          cursor = page.next;
+        }
+        return {items: entries, more: Boolean(cursor)};
+      } : undefined,
+    } : undefined;
     openPhoto({
-      label: name === card.code ? name : name + ' · ' + card.code,
-      rarity: card.rarity,
+      ...item,
       photos: [{url}],
       card: !!links.front,
-      back: links.back,
       showFlipControl: true,
       thumbnail,
       input,
-      toolbar: <CardViewerToolbar card={card} change={change} toggle={toggleFavorite} />,
+      gallery,
     });
   }
 
@@ -215,6 +307,7 @@ export function NarutoCards({release = '', view, query = '', rarity = '', finish
     setUpdateError('');
     try {
       const result = await saveNarutoQuantity(card.id, card.quantity, card.quantity + delta);
+      updatePersonal(card.id, {quantity: result.quantity});
       setCards(current => current.map(row => row.id === card.id ? {...row, quantity: result.quantity} : row));
       if (result.conflict) setUpdateError(copyConflict);
       onPersonalChange();
@@ -233,6 +326,7 @@ export function NarutoCards({release = '', view, query = '', rarity = '', finish
     setUpdateError('');
     try {
       const {favorite} = await saveNarutoFavorite(card.id, !card.favorite);
+      updatePersonal(card.id, {favorite});
       setCards(current => current.map(row => row.id === card.id ? {...row, favorite} : row));
       onPersonalChange();
       return favorite;
@@ -252,7 +346,7 @@ export function NarutoCards({release = '', view, query = '', rarity = '', finish
         <button type="button" className="naruto-card-open" aria-haspopup="dialog" aria-busy={opening === card.id}
           aria-label={(card.front ? 'Відкрити 3D-перегляд · ' : 'Відкрити карту · ') + card.code}
           onClick={event => void openCard(card, event.currentTarget, event.detail ? 'pointer' : 'keyboard')}>
-          <span className="naruto-art"><CardImage side={card.front || !card.back ? 'front' : 'back'} card={card} /></span>
+          <CardImage key={card.front ?? card.back} side={card.front || !card.back ? 'front' : 'back'} card={card} previewBack={previewBackThumb} />
           <span className="naruto-card-info">
             <strong>{cardTitle(card)}</strong>
             <span className="naruto-code">{card.code}</span>

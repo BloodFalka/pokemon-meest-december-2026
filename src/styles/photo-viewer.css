@@ -253,6 +253,31 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   object-fit: cover;
   border-radius: inherit;
 }
+.photo-lenticular, .photo-back-example { display: none; }
+.photo-face-back img[src]:not([data-back-ready]) {
+  background: var(--photo-back-thumb) center / contain no-repeat;
+}
+#photo-dialog.is-card [data-lenticular] #large-photo { display: none; }
+#photo-dialog.is-card [data-lenticular] .photo-lenticular {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.photo-face-back img[src][data-back-example] ~ .photo-back-example {
+  position: absolute;
+  z-index: 2;
+  inset: auto 10px 12px;
+  justify-self: center;
+  display: block;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #211822ed;
+  color: #fff4df;
+  font-size: .78rem;
+}
 #photo-dialog.is-card .photo-surface[data-photo-state="ready"] #large-photo { animation: photo-develop 240ms ease-out; }
 @keyframes photo-develop {
   from { opacity: 0; }
@@ -300,6 +325,8 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   gap: 6px;
 }
 .photo-scan-controls { display: flex; justify-content: center; gap: 6px; }
+.photo-lenticular-controls { align-items: center; font-size: .83rem; font-variant-numeric: tabular-nums; }
+.photo-lenticular-controls span { min-width: 6em; text-align: center; }
 .photo-rotate-control { display: grid; place-items: center; min-width: 42px; }
 .photo-flip-control {
   min-height: 42px;
@@ -564,16 +591,36 @@ main button[data-photo-returned]:focus-visible { outline: none; }
 }
 
 #photo-dialog.is-card[data-scan-controls] .photo-face img { object-fit: contain; }
-#photo-dialog.is-card[data-scan-controls] .photo-face img[data-scan-turns] {
+#photo-dialog.is-card[data-scan-controls] .photo-face { background: #211926; }
+#photo-dialog.is-card[data-scan-controls] .photo-face :is(img, canvas)[data-scan-turns] {
   position: absolute;
   inset: 50% auto auto 50%;
   width: 100%;
   height: 100%;
   transform: translate(-50%, -50%) rotate(var(--scan-rotation));
 }
-#photo-dialog.is-card[data-scan-controls] .photo-face img[data-scan-axis="sideways"] {
+#photo-dialog.is-card[data-scan-controls] .photo-face :is(img, canvas)[data-scan-axis="sideways"] {
   width: calc(100% * 88 / 63);
   height: calc(100% * 63 / 88);
+}
+#photo-dialog.is-card :is(.photo-frame, .photo-neighbor)[data-photo-landscape] {
+  width: min(calc(100cqw - 28px), calc((100cqh - 36px) * 1.397), 450px);
+  aspect-ratio: 88 / 63;
+}
+#photo-dialog.is-card [data-photo-landscape] .photo-face img[data-landscape-scan]:not([data-scan-turns]) {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  transform: none;
+}
+#photo-dialog.is-card [data-photo-landscape] .photo-face-back img:not([data-landscape-scan], [data-scan-turns]),
+#photo-dialog.is-card[data-scan-controls] [data-photo-landscape] .photo-face :is(img, canvas)[data-scan-axis="sideways"] {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: calc(100% * 63 / 88);
+  height: calc(100% * 88 / 63);
+  transform: translate(-50%, -50%) rotate(var(--scan-rotation, -90deg));
 }
 
 .photo-price-thumb {

@@ -5,11 +5,19 @@ import type { CardVariant, PricePrinting } from '../data/cardVariants';
 import { firstPhotoThumbnail } from '../data/photoPreviews';
 import { wishKey } from '../wishlist/store';
 import type { WishCard } from '../wishlist/store';
+import type { LenticularFrame } from './lenticular';
 
 export interface GalleryPhoto {
   label: string;
   photos: Photo[];
   back?: string | null;
+  backExample?: string;
+  backThumb?: string;
+  refreshMedia?: (signal: AbortSignal) => Promise<Pick<GalleryPhoto, 'photos' | 'back' | 'backThumb' | 'backExample'> | undefined>;
+  lenticularFrames?: readonly LenticularFrame[];
+  rarityBadge?: ReactNode;
+  favoriteControl?: ReactNode;
+  collectionControl?: ReactNode;
   labelLanguage?: string;
   originalName?: {text: string; language: string};
   rarity?: string;
@@ -25,6 +33,7 @@ export interface PhotoGallery {
   index: number;
   readVariant?: (key: string) => string | undefined;
   writeVariant?: (key: string, variant: string) => void;
+  loadMore?: (signal: AbortSignal) => Promise<{items: GalleryPhoto[]; more: boolean}>;
 }
 
 export function galleryVariant(gallery: PhotoGallery, index = gallery.index) {
@@ -79,7 +88,9 @@ export interface ViewerState {
   card: boolean;
   face: 'front' | 'back';
   photoState: 'idle' | 'loading' | 'ready' | 'failed';
-  position?: {index: number; length: number};
+  position?: {index: number; length: number; more?: boolean};
+  galleryItem?: GalleryPhoto;
+  lenticular?: {index: number; length: number};
   rarity?: string;
   wish?: WishCard;
   printing?: PricePrinting;

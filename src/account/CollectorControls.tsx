@@ -2,6 +2,22 @@ import { accountLink } from './navigation';
 import { clearAccountError, refreshAccount, saveCard, useAccount, useCardBusy, useSavedCard } from './store';
 import type { WishCard } from '../wishlist/store';
 
+export function CollectionCounter({label, quantity, busy, disabled = busy, max, change, signIn}: {
+  label: string; quantity: number; busy: boolean; max: number;
+  change: (delta: -1 | 1) => void; signIn?: string; disabled?: boolean;
+}) {
+  return <div className="collector-counter" role="group" aria-label={'Копії в колекції · ' + label}
+    aria-busy={busy || undefined} data-owned={quantity > 0}>
+    <button type="button" aria-label={'Прибрати копію · ' + label} disabled={!quantity || disabled}
+      onClick={() => change(-1)}>−</button>
+    <span role="status" aria-label="Кількість копій">{quantity}</span>
+    {signIn
+      ? <a aria-label={'Увійти, щоб додати копію · ' + label} title="Увійти, щоб додати" href={signIn}>+</a>
+      : <button type="button" aria-label={'Додати копію · ' + label} disabled={disabled || quantity >= max}
+        onClick={() => change(1)}>+</button>}
+  </div>;
+}
+
 export function CollectorQuantity({card, compact = false}: {card: WishCard; compact?: boolean}) {
   const {status} = useAccount();
   const quantity = useSavedCard(card.key)?.quantity ?? 0;
@@ -13,16 +29,8 @@ export function CollectorQuantity({card, compact = false}: {card: WishCard; comp
     return <button type="button" className="collector-add" aria-label={'Додати копію · ' + card.label}
       disabled={status !== 'ready' || busy} onClick={() => void saveCard(card, {delta: 1})}>{add}</button>;
   }
-  return <div className="collector-counter" role="group" aria-label={'Копії в колекції · ' + card.label}
-    aria-busy={busy || undefined} data-owned={quantity > 0}>
-    <button type="button" aria-label={'Прибрати копію · ' + card.label}
-      disabled={!quantity || busy || status !== 'ready'} onClick={() => void saveCard(card, {delta: -1})}>−</button>
-    <span role="status" aria-label="Кількість копій">{quantity}</span>
-    {status === 'guest'
-      ? <a aria-label={'Увійти, щоб додати копію · ' + card.label} title="Увійти, щоб додати" href={accountLink()}>+</a>
-      : <button type="button" aria-label={'Додати копію · ' + card.label} disabled={status !== 'ready' || busy || quantity >= 9999}
-        onClick={() => void saveCard(card, {delta: 1})}>+</button>}
-  </div>;
+  return <CollectionCounter label={card.label} quantity={quantity} busy={busy} disabled={busy || status !== 'ready'} max={9999}
+    change={delta => void saveCard(card, {delta})} signIn={status === 'guest' ? accountLink() : undefined} />;
 }
 
 export function CollectorNotice() {
