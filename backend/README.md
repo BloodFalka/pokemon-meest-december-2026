@@ -1,11 +1,11 @@
 # Бекенд Покі Колектора
 
-Продакшен API працює в Railway в проєкті `one-last-dep`, сервісі `api`, середовищі `production`. Фронтенд на GitHub Pages та імпортер каталогу викликають [API Railway](https://api-production-aa2e4444.up.railway.app/healthz). Зображення зберігаються в Cloudflare R2. ChatGPT Sites і його D1 збережені як резерв після міграції.
+Продакшен API працює в Railway в проєкті `one-last-dep`, сервісі `api`, середовищі `production`. Фронтенд на GitHub Pages та імпортер каталогу викликають [API Railway](https://api-production-aa2e4444.up.railway.app/healthz). Зображення зберігаються в Cloudflare R2. Єдине робоче сховище структурованих даних — SQLite на диску Railway.
 
 - `railway/` — HTTP-сервер Node.js, адаптер SQLite, перенесення даних і перевірки бази.
 - `worker/` — спільні обробники запитів та авторизація імпорту з GitHub Actions.
 - `drizzle/` — SQL-міграції та журнал їхнього порядку.
-- `.openai/hosting.json` — конфігурація резервного Worker для ChatGPT Sites.
+- `.openai/hosting.json` — історичний маніфест формату артефакту Worker.
 - `../scripts/sync-catalog.mjs` — завдання GitHub Actions для імпорту каталогу, цін і зображень.
 
 ## Перевірка й реліз

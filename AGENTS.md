@@ -18,16 +18,16 @@
 1. Розробку веди в `backend/`. З кореня запусти `npm --prefix backend run build`, `npm --prefix backend run validate` і `node backend/railway/verify.mjs`. Нові зміни схеми додавай окремою міграцією в `backend/drizzle/` із записом у журналі міграцій.
 2. Продакшен працює в Railway, проєкт `one-last-dep` у персональному workspace поруч із `bisyky`, сервіс `api`, середовище `production`. Корінь розгортання — `backend/` з його Dockerfile. Звір проєкт, середовище й сервіс перед змінами. Для CLI використовуй окрему авторизацію цього проєкту.
 3. SQLite зберігається на диску Railway, змонтованому в `/data`. Шлях задає `COLLECTOR_DB_PATH`. API запускається одним інстансом. Перед зміною схеми перевір резервну копію й застосуй міграцію до окремої копії до заміни активного файлу.
-4. Після деплою перевір `https://api-production-aa2e4444.up.railway.app/healthz` і `/catalog/ja/sets/M6a`. ChatGPT Sites і D1 лишаються резервом після міграції. Звичайні релізи API публікуй лише в Railway. Деталі розгортання є в `backend/README.md`. Зображення обслуговує R2.
+4. Після деплою перевір `https://api-production-aa2e4444.up.railway.app/healthz` і `/catalog/ja/sets/M6a`. SQLite на диску Railway є єдиним робочим сховищем структурованих даних. Імпорт, API та його релізи працюють через Railway. Деталі розгортання є в `backend/README.md`. Зображення обслуговує R2.
 
 ## Імпорт каталогу
 
-`.github/workflows/catalog.yml` запускає `scripts/sync-catalog.mjs` для оновлення чеклістів, історії цін та зображень. Імпортер авторизується в бекенді через GitHub Actions OIDC. Для змін контракту імпорту спочатку опублікуй сумісний Worker, потім перевір успішний запуск імпортера.
+`.github/workflows/catalog.yml` запускає `scripts/sync-catalog.mjs` для оновлення чеклістів, історії цін та зображень. Імпортер авторизується в бекенді через GitHub Actions OIDC. Для змін контракту імпорту спочатку опублікуй сумісний API в Railway, потім перевір успішний запуск імпортера.
 
 CardCorpus постачає нові сети, картки, варіанти, скани та ціни. Чеклісти зберігаються в SQLite. Сканами TCGdex і CardCorpus займається R2. Імпортер поповнює мініатюри CardCorpus пакетами, Worker зберігає більші скани під час першого запиту. Railway передає їх клієнтам, які користуються його API. Для ручної інвентаризації сховища запусти `catalog.yml` зі значенням `image_batch: 0`.
 
 ## Окреме сховище Cloudflare R2
 
 1. Створи бакет Standard `one-last-dep-media` у власному акаунті Cloudflare. Збери воркер командою `npm --prefix backend run build:media` і опублікуй через `wrangler deploy --config backend/wrangler.media.jsonc`.
-2. Воркера `https://one-last-dep-media.poki-collector.workers.dev` використовує завдання `images` у GitHub Actions. Імпортер копіює фото з `public/photos/` та звіряє розміри й контрольні суми. Для запису він використовує чинну авторизацію GitHub Actions OIDC. Для нового бакета задай `CATALOG_R2_ORIGIN` з його адресою та `CATALOG_R2_COPY_SOURCE=true` на час копіювання дзеркала зі сховища Sites.
-3. GitHub Pages бере зображення з адреси воркера із суфіксом `/media`. Після перенесення в інший бакет прибери `CATALOG_R2_COPY_SOURCE` і онови `VITE_CATALOG_MEDIA_BASE_URL`. Після публікації перевір мініатюри, логотипи сетів та 3D-переглядач. Для повернення до сховища Sites задай `VITE_CATALOG_MEDIA_BASE_URL=https://pokemon-meest-shared.abiboblf.chatgpt.site/media` і повтори збірку.
+2. Воркера `https://one-last-dep-media.poki-collector.workers.dev` використовує завдання `images` у GitHub Actions. Імпортер копіює фото з `public/photos/` та звіряє розміри й контрольні суми. Для запису він використовує чинну авторизацію GitHub Actions OIDC. Для нового бакета задай `CATALOG_R2_ORIGIN` з його адресою та `CATALOG_R2_COPY_SOURCE=true` і `CATALOG_R2_COPY_ORIGIN` з HTTPS-адресою попереднього власного R2-воркера.
+3. GitHub Pages бере зображення з адреси воркера із суфіксом `/media`. Після перенесення в інший бакет прибери `CATALOG_R2_COPY_SOURCE` і онови `VITE_CATALOG_MEDIA_BASE_URL`. Після публікації перевір мініатюри, логотипи сетів та 3D-переглядач.

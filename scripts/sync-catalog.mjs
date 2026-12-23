@@ -9,7 +9,6 @@ import { omittedCatalogSet, retiredCatalogSetIds } from '../src/data/catalog-set
 import { universalSetArtworkKey } from '../src/data/setArtwork.ts';
 import { setReleases } from '../src/data/set-releases.ts';
 
-const sitesOrigin = 'https://pokemon-meest-shared.abiboblf.chatgpt.site';
 const backend = process.env.CATALOG_API_ORIGIN ? new URL(process.env.CATALOG_API_ORIGIN).origin
   : 'https://api-production-aa2e4444.up.railway.app';
 const audience = 'pokemon-meest-shared:catalog-import';
@@ -273,7 +272,7 @@ async function metadata() {
   const [addMarketProducts, legacyIds] = await Promise.all([cardCorpusMarketProducts(json), cardCorpusLegacyIds(json)]);
   const measure = () => write('/catalog/import', {language: 'ja', sets: []});
   const before = await measure();
-  if (Number.isSafeInteger(before.databaseBytes)) console.log('D1 before catalog import: ' + before.databaseBytes + ' bytes');
+  if (Number.isSafeInteger(before.databaseBytes)) console.log('SQLite before catalog import: ' + before.databaseBytes + ' bytes');
   let totalPriceWrites = 0;
   for (const language of languages) {
     const [corpus, previous] = await Promise.all([
@@ -371,7 +370,7 @@ async function metadata() {
     if (withoutChecklist.length) console.log(language + ' unavailable checklists: ' + withoutChecklist.join(', '));
   }
   const after = await measure();
-  if (Number.isSafeInteger(after.databaseBytes)) console.log('D1 after catalog import: ' + after.databaseBytes + ' bytes; price rows changed: ' + totalPriceWrites);
+  if (Number.isSafeInteger(after.databaseBytes)) console.log('SQLite after catalog import: ' + after.databaseBytes + ' bytes; price rows changed: ' + totalPriceWrites);
 }
 
 function assetKey(base, suffix) {
@@ -520,8 +519,8 @@ async function waitForMediaOrigin(origin) {
   throw new Error('The new media origin is unavailable over HTTPS');
 }
 
-async function copyMedia(origin, copyPrevious) {
-  if (copyPrevious) await waitForMediaOrigin(origin);
+async function copyMedia(origin, sourceOrigin) {
+  if (sourceOrigin) await waitForMediaOrigin(origin);
   const shards = Number(process.env.CATALOG_R2_COPY_SHARDS ?? 1);
   const shard = Number(process.env.CATALOG_R2_COPY_SHARD ?? 0);
   if (!Number.isSafeInteger(shards) || shards < 1 || !Number.isSafeInteger(shard) || shard < 0 || shard >= shards) {
@@ -531,8 +530,8 @@ async function copyMedia(origin, copyPrevious) {
   const root = new URL('../public/photos/', import.meta.url);
   const [paths, source, current, photos] = await Promise.all([
     shard === 0 ? readdir(root, {recursive: true}) : [],
-    copyPrevious ? listMedia(sitesOrigin) : new Map(),
-    copyPrevious ? listMedia(origin) : new Map(),
+    sourceOrigin ? listMedia(sourceOrigin) : new Map(),
+    sourceOrigin ? listMedia(origin) : new Map(),
     shard === 0 ? listMedia(origin, {photos: true}) : new Map(),
   ]);
   const previous = new Map([...source].filter(([key]) => owns(key)));
@@ -540,7 +539,7 @@ async function copyMedia(origin, copyPrevious) {
     const target = current.get(key);
     return target?.size !== file.size || (file.etag && target.etag !== file.etag);
   }).map(([key, file]) => ({key, read: async () => {
-    const bytes = await readImage(sitesOrigin + '/media/' + key, 30000);
+    const bytes = await readImage(sourceOrigin + '/media/' + key, 30000);
     if (bytes?.length !== file.size) throw new Error('Source image missing or size changed: ' + key);
     return bytes;
   }}));
@@ -679,7 +678,12 @@ async function mirrorMedia() {
   const origin = mediaOrigin();
   if (origin === backend) throw new Error('Set CATALOG_R2_ORIGIN to sync media to the project bucket');
   const copyingPrevious = process.env.CATALOG_R2_COPY_SOURCE === 'true';
-  await copyMedia(origin, copyingPrevious);
+  const sourceOrigin = copyingPrevious ? new URL(process.env.CATALOG_R2_COPY_ORIGIN || origin) : null;
+  if (sourceOrigin && (sourceOrigin.protocol !== 'https:' || sourceOrigin.origin === origin
+    || sourceOrigin.hostname.endsWith('.chatgpt.site'))) {
+    throw new Error('Set CATALOG_R2_COPY_ORIGIN to the previous R2 Worker origin');
+  }
+  await copyMedia(origin, sourceOrigin?.origin);
   if (copyingPrevious) return;
 
   const batch = Number(process.env.CARD_CORPUS_IMAGE_BATCH ?? 6000);

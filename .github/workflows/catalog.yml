@@ -117,6 +117,7 @@ jobs:
         env:
           CATALOG_R2_ORIGIN: ${{ vars.CATALOG_R2_ORIGIN || 'https://one-last-dep-media.poki-collector.workers.dev' }}
           CATALOG_R2_COPY_SOURCE: 'true'
+          CATALOG_R2_COPY_ORIGIN: ${{ vars.CATALOG_R2_COPY_ORIGIN }}
           CATALOG_R2_COPY_SHARDS: '8'
           CATALOG_R2_COPY_SHARD: ${{ matrix.shard }}
 

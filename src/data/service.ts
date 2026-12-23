@@ -1,12 +1,13 @@
-const sitesService = 'https://pokemon-meest-shared.abiboblf.chatgpt.site';
 export const collectorService = (import.meta.env.VITE_COLLECTOR_API_URL
   || 'https://api-production-aa2e4444.up.railway.app').replace(/\/$/, '');
 
-const sitesMedia = sitesService + '/media';
+const retiredMedia = 'https://pokemon-meest-shared.abiboblf.chatgpt.site/media';
 const relayMedia = collectorService + '/media';
 const r2Media = 'https://one-last-dep-media.poki-collector.workers.dev/media';
-const mediaBase = (import.meta.env.VITE_CATALOG_MEDIA_BASE_URL || relayMedia).replace(/\/$/, '');
-const mediaMirrors = [...new Set([mediaBase, relayMedia, r2Media, sitesMedia])];
+const configuredMedia = import.meta.env.VITE_CATALOG_MEDIA_BASE_URL?.replace(/\/$/, '');
+const mediaBase = configuredMedia && configuredMedia !== retiredMedia ? configuredMedia : relayMedia;
+const mediaMirrors = [...new Set([mediaBase, relayMedia, r2Media])];
+const mediaAliases = [...mediaMirrors, retiredMedia];
 const cardCorpusImages = 'https://img.cardcorpus.com';
 const cardCorpusRelay = relayMedia + '/cardcorpus';
 type CardCorpusSize = '240' | '480' | '960';
@@ -30,12 +31,12 @@ export function catalogMirrorUrls(source: string) {
 }
 
 export function originalCatalogImage(source: string) {
-  const mirror = mediaMirrors.find(base => source.startsWith(base + '/tcgdex/'));
+  const mirror = mediaAliases.find(base => source.startsWith(base + '/tcgdex/'));
   return mirror ? 'https://assets.tcgdex.net/' + source.slice(mirror.length + '/tcgdex/'.length) : source;
 }
 
 export function collectionMediaPath(source: string) {
-  const mirror = mediaMirrors.find(base => source.startsWith(base + '/photos/'));
+  const mirror = mediaAliases.find(base => source.startsWith(base + '/photos/'));
   const relative = mirror ? source.slice(mirror.length + 1)
     : source.startsWith(import.meta.env.BASE_URL + 'photos/') ? source.slice(import.meta.env.BASE_URL.length)
       : source.replace(/^\.\//, '');
@@ -44,5 +45,5 @@ export function collectionMediaPath(source: string) {
 
 export function collectionMediaUrls(path: string) {
   const local = import.meta.env.BASE_URL + path;
-  return mediaBase === sitesMedia ? [local] : [mediaBase + '/' + path, local];
+  return [mediaBase + '/' + path, local];
 }
