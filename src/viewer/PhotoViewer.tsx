@@ -33,6 +33,8 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const [state, setState] = useState(initial);
   const [tab, setTab] = useState<'card' | 'prices'>('card');
   const [review, setReview] = useState<PhotoReview>();
+  const [toolbar, setToolbar] = useState<ReactNode>();
+  const [showFlipControl, setShowFlipControl] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [zoom, setZoom] = useState<{src: string; label: string}>();
   const [enlarged, setEnlarged] = useState(false);
@@ -59,6 +61,8 @@ export function PhotoViewer({children}: {children: ReactNode}) {
     if (!motionRef.current || !dialog.current || dialog.current.open) return;
     setTab('card');
     setReview(request.review);
+    setToolbar(request.toolbar);
+    setShowFlipControl(Boolean(request.showFlipControl));
     motionRef.current.open(request);
   }, []);
 
@@ -82,6 +86,8 @@ export function PhotoViewer({children}: {children: ReactNode}) {
     const action = reviewAction.current;
     reviewAction.current = undefined;
     setReview(undefined);
+    setToolbar(undefined);
+    setShowFlipControl(false);
     setComparing(false);
     zoomDialog.current?.close();
     action?.();
@@ -178,7 +184,8 @@ export function PhotoViewer({children}: {children: ReactNode}) {
               <div ref={neighbor} className="photo-neighbor" hidden aria-hidden="true">
                 <div className="photo-turn photo-neighbor-turn">
                   <div className="photo-face photo-face-back">
-                    <img ref={neighborBack} alt="" draggable={false} width="400" height="559" />
+                    <img ref={neighborBack} alt="" draggable={false} width="400" height="559" referrerPolicy="no-referrer" />
+                    <span className="photo-back-placeholder">Скан звороту відсутній</span>
                   </div>
                   <div className="photo-face photo-face-front">
                     <img ref={neighborImage} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer" />
@@ -190,8 +197,10 @@ export function PhotoViewer({children}: {children: ReactNode}) {
                 aria-pressed={card && !review ? face === 'back' : undefined} aria-disabled={card && !review ? photoState !== 'ready' : undefined}>
                 <div ref={surface} className="photo-surface">
                   <div ref={turn} className="photo-turn">
-                    <div className="photo-face photo-face-back" aria-hidden="true">
-                      <img ref={backImage} alt="" draggable={false} width="400" height="559" />
+                    <div className="photo-face photo-face-back" aria-hidden={face !== 'back' || undefined}>
+                      <img ref={backImage} alt={'Зворот карти · ' + label} draggable={false} width="400" height="559" referrerPolicy="no-referrer"
+                        onError={event => event.currentTarget.removeAttribute('src')} />
+                      <span className="photo-back-placeholder">Скан звороту відсутній</span>
                     </div>
                     <div className="photo-face photo-face-front">
                       <img ref={preview} className="photo-preview" alt="" aria-hidden="true" draggable={false} />
@@ -216,6 +225,9 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           </div>}
         </div>
         <div className="photo-toolbar" inert={showPrices}>
+          {showFlipControl && card && <button type="button" className="photo-flip-control" disabled={photoState !== 'ready'}
+            onClick={() => motionRef.current?.flip()}>{face === 'front' ? 'Показати зворот' : 'Показати лице'}</button>}
+          {toolbar}
           {!review && wish && <div className="photo-collector"><span>У колекції</span><CollectorQuantity card={wish} /><CollectorNotice /></div>}
           {!review && variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти" language={wish?.lang} printing={printing}
             onSelect={id => motionRef.current?.selectVariant(id)} />}

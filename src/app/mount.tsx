@@ -18,10 +18,10 @@ import '../styles/card-library.css';
 import '../styles/card-filters.css';
 import '../styles/collection-scan.css';
 
-export function mount(page: ReactNode) {
+export function mount(page: ReactNode, catalog: 'pokemon' | 'naruto' = 'pokemon') {
   const root = document.getElementById('root');
   if (!root) throw new Error('Missing application root');
   startTheme();
   startAccount();
-  createRoot(root).render(<StrictMode><CurrencyProvider><PhotoViewer><ScanDialog>{page}</ScanDialog></PhotoViewer></CurrencyProvider></StrictMode>);
+  createRoot(root).render(<StrictMode><CurrencyProvider><PhotoViewer><ScanDialog catalog={catalog}>{page}</ScanDialog></PhotoViewer></CurrencyProvider></StrictMode>);
 }

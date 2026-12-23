@@ -103,7 +103,7 @@ export function connectPhotoMotion(
 
   function thumbnailTransform() {
     if (!origin?.isConnected) return null;
-    const thumbnail = origin.getBoundingClientRect();
+    const thumbnail = (origin.querySelector("[data-photo-preview]")?.parentElement ?? origin).getBoundingClientRect();
     const container = origin.closest(".included")?.getBoundingClientRect();
     const middleX = thumbnail.left + thumbnail.width/2;
     const middleY = thumbnail.top + thumbnail.height/2;
@@ -161,8 +161,14 @@ export function connectPhotoMotion(
     faceTurn = null;
   }
 
+  function setBackImage(element: HTMLImageElement, url?: string | null) {
+    const source = url === undefined ? cardBackUrl() : url;
+    if (source) element.src = source;
+    else element.removeAttribute('src');
+  }
+
   function loadThumbPreview(thumbnail: HTMLElement | null) {
-    const thumbImage = thumbnail?.querySelector<HTMLImageElement>("img.set-card-retained")
+    const thumbImage = thumbnail?.querySelector<HTMLImageElement>("img.set-card-retained, img[data-photo-preview]")
       ?? (thumbnail?.classList.contains("image-ready") ? thumbnail.querySelector("img") : null);
     if (!thumbImage?.naturalWidth) return false;
     orientCardScan(preview, isLandscapeScan(thumbImage));
@@ -668,7 +674,7 @@ export function connectPhotoMotion(
     clearNeighbor();
     const index = gallery.index + direction;
     const adjacent = gallery.items[index];
-    if (adjacent) neighborBack.src = adjacent.back ?? cardBackUrl();
+    if (adjacent) setBackImage(neighborBack, adjacent.back);
     carousel.start(direction, Boolean(adjacent));
     neighbor.dataset.photoPaper = String(isPaperVariant(galleryVariant(gallery, index)));
     const cached = scans.get(index);
@@ -729,7 +735,7 @@ export function connectPhotoMotion(
         origin?.classList.remove('is-photo-origin');
         origin = null;
         image.removeAttribute('src');
-        backImage.src = next.back ?? cardBackUrl();
+        setBackImage(backImage, next.back);
         if (featured) {
           orientCardScan(preview, featured.landscape);
           preview.src = featured.src;
@@ -786,7 +792,7 @@ export function connectPhotoMotion(
     finishArrival();
   }
 
-  function open({photos, label: caption, labelLanguage: language, originalName: original, rarity: cardRarity, card, back, thumbnail, input, gallery: requestGallery, review}: PhotoRequest) {
+  function open({photos, label: caption, labelLanguage: language, originalName: original, rarity: cardRarity, card, back, thumbnail, input, gallery: requestGallery, review, showFlipControl}: PhotoRequest) {
     if (dialog.open) return;
     const sequence = ++openSequence;
     revealAfter = 0;
@@ -799,10 +805,11 @@ export function connectPhotoMotion(
     originalName = original;
     rarity = cardRarity;
     gallery = requestGallery && {...requestGallery};
-    if (card) backImage.src = gallery?.items[gallery.index]?.back ?? back ?? cardBackUrl();
+    const chosenBack = gallery?.items[gallery.index]?.back;
+    if (card) setBackImage(backImage, chosenBack === undefined ? back : chosenBack);
     else backImage.removeAttribute('src');
     const hasThumbPreview = card && !review && loadThumbPreview(thumbnail);
-    const startsFront = Boolean(gallery && (hasThumbPreview || review));
+    const startsFront = Boolean((gallery || showFlipControl) && (hasThumbPreview || review));
     centerViewer();
     awaitingReveal = card && !startsFront;
     if (card) showFace(startsFront ? 'front' : 'back');
@@ -834,6 +841,7 @@ export function connectPhotoMotion(
     open,
     navigate,
     selectVariant,
+    flip: flipCard,
     close: closePhoto,
     dispose() {
       listeners.abort();

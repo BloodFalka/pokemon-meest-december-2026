@@ -15,6 +15,7 @@ const filename = join(staging, 'collector.sqlite');
 const owner = 'a'.repeat(64);
 const other = 'b'.repeat(64);
 const printId = index => index.toString(16).padStart(32, '0');
+const cover = 'photos/naruto/kayou-cn/products/t1w1-111111111111.webp';
 const asset = 'photos/naruto/kayou-cn/11111111-2222-3333-4444-555555555555.webp';
 let db;
 
@@ -52,6 +53,8 @@ try {
   await migrateNarutoCollection(filename);
   assert.equal(readdirSync(staging).filter(name => name.startsWith('before-naruto-collection-')).length, 1);
   db = openCollectorDatabase(filename);
+  db.prepare("INSERT INTO naruto_release_covers VALUES ('tier-1-wave-1', ?, 'https://example.test/box')")
+    .bind(cover).run();
   const environment = {
     DB: db, NARUTO_COLLECTOR_IDS: 'owner',
     NARUTO_MEDIA_ORIGIN: 'https://media.example.test', NARUTO_MEDIA_SECRET: 'fixture-media-secret',
@@ -67,11 +70,18 @@ try {
   assert.equal((await request('sets')).status, 401);
   assert.equal((await request('cards', other)).status, 403);
   assert.equal((await request('images?id=' + printId(2), other)).status, 403);
+  assert.equal((await request('scan', other, {images: []})).status, 403);
+  assert.equal((await request('scan', owner, {images: []})).status, 503);
+  assert.equal((await request('scan', owner, {images: []}, {OPENAI_API_KEY: 'fixture'})).status, 400);
   assert.equal((await request('quantity', other, {id: printId(2), before: 0, quantity: 1})).status, 403);
   const signedPage = await request('cards?set=tier-1-wave-1&q=uzumaki', owner);
   assert.equal(signedPage.headers.get('Cache-Control'), 'no-store');
   assert.equal(signedPage.headers.get('Access-Control-Allow-Origin'), 'https://bloodfalka.github.io');
   const {cards, next} = await signedPage.json();
+  const filtered = await (await request('cards?set=tier-1-wave-1&rarity=SR&finish=GOLD', owner)).json();
+  assert.deepEqual(filtered.cards.map(card => card.id), [printId(2)]);
+  const empty = await (await request('cards?set=tier-1-wave-1&rarity=UR', owner)).json();
+  assert.deepEqual(empty.cards, []);
   assert.equal(cards.length, 36);
   assert.equal(cards[0].code, cards[1].code);
   assert.notEqual(cards[0].finish, cards[1].finish);
@@ -89,6 +99,10 @@ try {
   assert.deepEqual(await quantity(1, 2), {quantity: 2});
   assert.deepEqual(await quantity(1, 0), {quantity: 2, conflict: true});
   const stats = await (await request('sets', owner)).json();
+  assert.equal(new URL(stats.sets[0].cover).pathname, '/' + cover);
+  assert.equal(stats.sets[1].cover, null);
+  assert.deepEqual(stats.sets[0].rarities, [{code: 'SR', total: 38}]);
+  assert.deepEqual(stats.finishes, [{code: 'GOLD', total: 1}, {code: 'STD', total: 37}]);
   assert.deepEqual(stats.sets.map(set => [set.id, set.owned, set.total]), [['tier-1-wave-1', 1, 38], ['promo', 1, 1]]);
   assert.equal(stats.owned, 1);
   assert.equal(stats.copies, 2);
@@ -99,6 +113,30 @@ try {
   assert.equal(db.prepare('SELECT count(*) AS total FROM collector_cards').first().total, 0);
   assert.deepEqual(await quantity(2, 1), {quantity: 1});
   assert.deepEqual(await quantity(1, 0), {quantity: 0});
+
+  const originalFetch = globalThis.fetch;
+  let providerCalls = 0;
+  try {
+    globalThis.fetch = async (url, options) => {
+      providerCalls++;
+      assert.equal(url, 'https://api.openai.com/v1/responses');
+      const body = JSON.parse(options.body);
+      assert.equal(body.text.format.name, 'naruto_printed_code');
+      return Response.json({status: 'completed', output: [{type: 'message', content: [{
+        type: 'output_text', text: JSON.stringify({cards: [{index: 0, code: 'NR-001', finish: 'unknown'}]}),
+      }]}]});
+    };
+    const photo = {images: ['data:image/jpeg;base64,/9j/AAAA']};
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const scanned = await (await request('scan', owner, photo, {OPENAI_API_KEY: 'fixture'})).json();
+      assert.deepEqual(scanned.cards[0].candidates.map(card => card.id), [printId(1), printId(2)]);
+      assert(scanned.cards[0].candidates.every(card => card.quantity === 0));
+    }
+    assert.equal(providerCalls, 1);
+    assert.equal(db.prepare('SELECT count(*) AS total FROM naruto_collection').first().total, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 
   let r2Reads = 0;
   const mediaEnv = {...environment, NARUTO_MEDIA: {
@@ -124,7 +162,7 @@ try {
   signed.search = '';
   assert.equal((await mediaWorker.fetch(new Request(signed), mediaEnv)).status, 403);
   assert.equal(r2Reads, 1);
-  console.log('Verified Naruto account access, set relationships, isolated print quantities, paging, and private R2 links.');
+  console.log('Verified Naruto accounts, release covers, rarity and finish filters, cached scan candidates, copy counts, and R2 links.');
 } finally {
   db?.close();
   rmSync(staging, {recursive: true, force: true});

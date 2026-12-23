@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Photo } from '../data/models';
 import { imagesForVariant, selectedCardVariant } from '../data/cardVariants';
 import type { CardVariant, PricePrinting } from '../data/cardVariants';
@@ -8,7 +9,7 @@ import type { WishCard } from '../wishlist/store';
 export interface GalleryPhoto {
   label: string;
   photos: Photo[];
-  back?: string;
+  back?: string | null;
   labelLanguage?: string;
   originalName?: {text: string; language: string};
   rarity?: string;
@@ -63,6 +64,8 @@ export interface PhotoReview {
 
 export interface PhotoRequest extends GalleryPhoto {
   review?: PhotoReview;
+  toolbar?: ReactNode;
+  showFlipControl?: boolean;
   card: boolean;
   thumbnail: HTMLElement;
   input: 'pointer' | 'keyboard';

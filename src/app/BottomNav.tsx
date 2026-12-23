@@ -16,6 +16,7 @@ const links: {id: NavAction; label: string}[] = [
 ];
 
 interface Props {
+  catalog?: 'pokemon' | 'naruto';
   active?: Destination;
   hash: string;
   language?: string;
@@ -23,7 +24,7 @@ interface Props {
   action?: ReactNode;
 }
 
-export function BottomNav({active, hash, language, atSetIndex, action}: Props) {
+export function BottomNav({active, hash, language, atSetIndex, action, catalog = 'pokemon'}: Props) {
   const nav = useRef<HTMLElement>(null);
   const openScan = useOpenScan();
   const pressedWhileCompact = useRef(false);
@@ -115,9 +116,11 @@ export function BottomNav({active, hash, language, atSetIndex, action}: Props) {
             <span />
           </span>}
           {links.map(({id, label}) => {
-            const href = id === 'scan' ? accountLink('scan')
-              : id === 'sets' ? route('sets', hash, language ? {lang: language} : {})
-              : route('cards', hash);
+            const href = catalog === 'naruto'
+              ? route('naruto', '', id === 'scan' ? {scan: '1'} : id === 'sets' ? {tab: 'sets'} : {})
+              : id === 'scan' ? accountLink('scan')
+                : id === 'sets' ? route('sets', hash, language ? {lang: language} : {})
+                : route('cards', hash);
             return (
               <a className="bottom-nav-link" key={id} href={href} aria-label={label} title={label} data-view={id}
                 aria-current={id === active ? 'page' : undefined} data-selected={id === selected}

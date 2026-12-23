@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
 import {join} from 'node:path';
 import {backup, DatabaseSync} from 'node:sqlite';
+import {seedNarutoCovers} from './naruto-collection.mjs';
 import {checkedTransaction} from './schema.mjs';
 
 const migration = await readFile(new URL('../drizzle/0012_naruto_catalog.sql', import.meta.url), 'utf8');
@@ -86,6 +87,9 @@ export async function importNarutoCatalog(catalog, media, filename, backupDirect
         linkRelease.run(print.release, print.id);
       }
       for (const [release, id] of promoMemberships) linkRelease.run(release, id);
+      if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'naruto_release_covers'").get()) {
+        seedNarutoCovers(db);
+      }
       const summary = db.prepare(`SELECT
         (SELECT count(*) FROM naruto_releases) AS releases,
         count(*) AS prints, count(DISTINCT code) AS codes,

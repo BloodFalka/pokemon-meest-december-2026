@@ -3,11 +3,14 @@ import type { ReactNode } from 'react';
 import { useAccount } from '../store';
 const CollectionScanner = lazy(() => import('./CollectionScanner').then(module => ({default: module.CollectionScanner})));
 
+const NarutoScanner = lazy(() => import('../../naruto/NarutoScanner').then(module => ({default: module.NarutoScanner})));
+
 const OpenScan = createContext<() => boolean>(() => false);
 
 export const useOpenScan = () => useContext(OpenScan);
 
-export function ScanDialog({children}: {children: ReactNode}) {
+export function ScanDialog({children, catalog = 'pokemon'}: {children: ReactNode; catalog?: 'pokemon' | 'naruto'}) {
+  const Scanner = catalog === 'naruto' ? NarutoScanner : CollectionScanner;
   const {status} = useAccount();
   const dialog = useRef<HTMLDialogElement>(null);
   const requested = useRef(new URLSearchParams(location.search).get('scan') === '1');
@@ -55,7 +58,7 @@ export function ScanDialog({children}: {children: ReactNode}) {
           </header>
           <p className="scan-working" role="status">Відкриваємо сканер…</p>
         </section>
-      }><CollectionScanner onClose={() => dialog.current?.close()} /></Suspense>}
+      }><Scanner onClose={() => dialog.current?.close()} /></Suspense>}
     </dialog>
   </OpenScan.Provider>;
 }

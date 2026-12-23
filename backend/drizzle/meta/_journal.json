@@ -106,6 +106,13 @@
       "when": 1797990000000,
       "tag": "0013_naruto_collection",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797992130000,
+      "tag": "0014_naruto_release_covers",
+      "breakpoints": true
     }
   ]
 }

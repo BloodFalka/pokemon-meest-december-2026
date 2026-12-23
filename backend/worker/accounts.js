@@ -13,7 +13,7 @@ const accountRoutes = new Map([
   ['/account/cards', 'GET'], ['/account/collection/history', 'GET'], ['/account/collection', 'POST'], ['/account/favorites', 'POST'],
   ['/account/collection/share', 'GET'], ['/account/collection/share/update', 'POST'],
   ['/account/naruto/sets', 'GET'], ['/account/naruto/cards', 'GET'], ['/account/naruto/images', 'GET'],
-  ['/account/naruto/quantity', 'POST'],
+  ['/account/naruto/quantity', 'POST'], ['/account/naruto/scan', 'POST'],
   ['/account/collection/public', 'GET'], ['/account/collection/export', 'GET'],
   ['/account/scan/detect', 'POST'], ['/account/scan/read', 'POST'], ['/account/scan/compare', 'POST'], ['/account/scan/collection', 'POST'],
 ]);

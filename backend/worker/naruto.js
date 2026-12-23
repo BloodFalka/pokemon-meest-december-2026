@@ -18,35 +18,62 @@ async function narutoImageLinks(env) {
   };
 }
 
-function narutoSets(db, userId) {
+async function narutoSets(db, userId, env) {
   const {results: sets} = db.prepare(`
-    SELECT r.id, r.code, r.name, r.release_month AS month, count(rp.print_id) AS total, count(c.print_id) AS owned
+    SELECT r.id, r.code, r.name, r.release_month AS month, count(rp.print_id) AS total, count(c.print_id) AS owned, cover.object_key
     FROM naruto_releases r
+    LEFT JOIN naruto_release_covers cover ON cover.release_id = r.id
     LEFT JOIN naruto_release_prints rp ON rp.release_id = r.id
     LEFT JOIN naruto_collection c ON c.print_id = rp.print_id AND c.user_id = ?
     GROUP BY r.id ORDER BY r.release_month DESC NULLS LAST, r.code, r.id
   `).bind(userId).all();
+  const {results: releaseRarities} = db.prepare(`
+    SELECT rp.release_id, p.rarity AS code, count(*) AS total
+    FROM naruto_release_prints rp JOIN naruto_prints p ON p.id = rp.print_id
+    GROUP BY rp.release_id, p.rarity
+  `).all();
+  const byRelease = new Map();
+  for (const {release_id, ...facet} of releaseRarities) {
+    const values = byRelease.get(release_id);
+    if (values) values.push(facet);
+    else byRelease.set(release_id, [facet]);
+  }
+  const {results: rarities} = db.prepare('SELECT rarity AS code, count(*) AS total FROM naruto_prints GROUP BY rarity').all();
+  const {results: finishes} = db.prepare('SELECT finish AS code, count(*) AS total FROM naruto_prints GROUP BY finish').all();
   const counts = db.prepare(`
     SELECT (SELECT count(*) FROM naruto_prints) AS total,
       count(*) AS owned, coalesce(sum(quantity), 0) AS copies
     FROM naruto_collection WHERE user_id = ?
   `).bind(userId).first();
-  return {sets, ...counts};
+  const image = await narutoImageLinks(env);
+  const releases = await Promise.all(sets.map(async ({object_key, ...set}) =>
+    ({...set, rarities: byRelease.get(set.id) ?? [], cover: await image(object_key)})));
+  return {sets: releases, rarities, finishes, ...counts};
 }
 
 async function narutoCards(db, userId, params, env, reply) {
   const set = params.get('set') ?? '';
   const after = params.get('after') ?? '';
   const view = params.get('view') ?? 'all';
+  const rarity = params.get('rarity') ?? '';
+  const finish = params.get('finish') ?? '';
   const query = (params.get('q') ?? '').trim().slice(0, 100).toLowerCase();
   if ((set && !/^[a-z\d-]{1,80}$/.test(set)) || (after && !narutoPrintId.test(after))
-    || !['all', 'owned', 'missing'].includes(view)) return reply(400, {error: 'invalid_naruto_filters'});
+    || rarity.length > 24 || finish.length > 24 || !['all', 'owned', 'missing'].includes(view)) return reply(400, {error: 'invalid_naruto_filters'});
 
   const where = [];
   const values = [userId];
   if (set) {
     where.push('EXISTS (SELECT 1 FROM naruto_release_prints WHERE release_id = ? AND print_id = p.id)');
     values.push(set);
+  }
+  if (rarity) {
+    where.push('p.rarity = ?');
+    values.push(rarity);
+  }
+  if (finish) {
+    where.push('p.finish = ?');
+    values.push(finish);
   }
   if (view === 'owned') where.push('c.quantity IS NOT NULL');
   if (view === 'missing') where.push('c.quantity IS NULL');
@@ -99,7 +126,7 @@ async function narutoAccountRequest(request, url, env, userId, reply) {
     return reply(403, {error: 'naruto_private'});
   }
   const db = env.DB;
-  if (url.pathname === '/account/naruto/sets') return reply(200, narutoSets(db, userId));
+  if (url.pathname === '/account/naruto/sets') return reply(200, await narutoSets(db, userId, env));
   if (url.pathname === '/account/naruto/cards') return narutoCards(db, userId, url.searchParams, env, reply);
   if (url.pathname === '/account/naruto/images') {
     const id = url.searchParams.get('id') ?? '';
@@ -108,5 +135,72 @@ async function narutoAccountRequest(request, url, env, userId, reply) {
     const image = await narutoImageLinks(env);
     return reply(200, {front: await image(card.front_key), back: await image(card.back_key)});
   }
+  if (url.pathname === '/account/naruto/scan') return scanNarutoCards(request, env, userId, reply);
   return narutoWriteQuantity(db, userId, await readBody(request), reply);
+}
+
+const narutoScanCard = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['index', 'code', 'finish'],
+  properties: {
+    index: {type: 'integer'},
+    code: {type: 'string'},
+    finish: {type: 'string', enum: ['GOLD', 'SILVER', 'LEN', 'NONFOIL', '+', '-', 'unknown']},
+  },
+};
+const narutoScanPrompt = 'Read the exact printed card codes on the face of Chinese Kayou Naruto cards, one separately indexed card per image. '
+  + 'Look carefully at the tiny footer or the side on landscape cards. Copy each complete printed code, including the NR prefix, rarity, '
+  + 'leading zeroes, any diamond mark ◇ and trailing L or YL level, e.g. NR-SSR-021, NRB08-AR-005L4, NRZ09-◇SP-001L5, NRCC-◇QR-001 or NRH-H01. '
+  + 'Do not infer a code from the illustration, the subject or the rarity badge. Use an empty code if the number or prefix cannot be read. '
+  + 'Return a finish only if physically evident. Normal foil, scan glare or an illustration with gold or silver colors is not sufficient. '
+  + 'Return one record for every supplied index in the same order.';
+
+const scanNarutoCode = value => String(value ?? '').normalize('NFKC').toUpperCase().replace(/[♦◈♢]/g, '◇')
+  .replace(/[^A-Z0-9◇+]/g, '');
+
+async function scanNarutoCards(request, env, userId, reply) {
+  if (!env.OPENAI_API_KEY) return reply(503, {error: 'scan_unavailable'});
+  const body = await readBody(request, 1_600_000);
+  const images = body?.images;
+  if (!Array.isArray(images) || images.length < 1 || images.length > scanReadLimit
+    || !images.every(image => scanJpeg(image, 250_000))) return reply(400, {error: 'invalid_scan_photo'});
+  const db = env.DB;
+  try {
+    const readings = await scanCachedVision(db, userId, scanIdentityModel, 'naruto-code-v1', images, async uncached => {
+      await requireScanAllowance(request, env, userId);
+      const result = await scanVision(env.OPENAI_API_KEY, scanIdentityModel, 'naruto_printed_code',
+        uncached.map((image, index) => ({image, index, detail: 'original'})), narutoScanPrompt,
+        {type: 'object', additionalProperties: false, required: ['cards'], properties: {cards: {type: 'array', items: narutoScanCard}}}, 1100);
+      if (!Array.isArray(result?.cards)) return null;
+      const byIndex = new Map(result.cards.map(card => [card.index, card]));
+      return uncached.map((_, index) => byIndex.get(index) ?? {code: '', finish: 'unknown'});
+    });
+    if (!readings) return reply(502, {error: 'scan_failed'});
+    const {results} = db.prepare(`
+      SELECT p.id, p.code, p.source_code, p.finish, p.rarity, p.characters, p.front_key,
+        r.code AS releaseCode, coalesce(c.quantity, 0) AS quantity
+      FROM naruto_prints p JOIN naruto_releases r ON r.id = p.first_release_id
+      LEFT JOIN naruto_collection c ON c.print_id = p.id AND c.user_id = ?
+      ORDER BY p.code, p.id
+    `).bind(userId).all();
+    const image = await narutoImageLinks(env);
+    const cards = await Promise.all(readings.map(async reading => {
+      const code = scanNarutoCode(reading.code);
+      const eligible = /^(?:NR|HAE)[A-Z0-9◇+-]{3,34}$/.test(code) ? results.filter(card =>
+        [card.code, card.source_code].map(scanNarutoCode).some(value =>
+          value === code || (!code.includes('◇') && value.replaceAll('◇', '') === code))) : [];
+      eligible.sort((a, b) =>
+        Number(b.finish === reading.finish) - Number(a.finish === reading.finish)
+        || Number(scanNarutoCode(b.code) === code) - Number(scanNarutoCode(a.code) === code));
+      const candidates = await Promise.all(eligible.slice(0, 12).map(async ({source_code, front_key, ...card}) =>
+        ({...card, characters: JSON.parse(card.characters), front: await image(front_key)})));
+      return {code: String(reading.code ?? '').slice(0, 45), candidates};
+    }));
+    return reply(200, {cards});
+  } catch (error) {
+    if (error instanceof ScanRateLimit) return reply(429, {error: 'rate_limited'});
+    console.warn('Naruto scan failed', error.name);
+    return reply(502, {error: 'scan_failed'});
+  }
 }

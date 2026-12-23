@@ -11,8 +11,10 @@
   background: var(--surface);
 }
 .catalog-switcher a {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   min-height: 36px;
   padding: 4px 14px;
   border: 1px solid transparent;
@@ -32,4 +34,37 @@
   border-color: var(--naruto-line);
   background: var(--naruto-accent-bg);
   color: var(--naruto-accent);
+}
+
+.catalog-switcher img { display: block; flex: none; object-fit: contain; }
+.naruto-switch-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 23px;
+  height: 20px;
+  border: 1px solid #ffa373;
+  border-radius: 6px 3px;
+  background: linear-gradient(150deg, #7f371b, #ab4419 50%, #672715);
+  color: #fff1ce;
+  position: relative;
+  transform: rotate(-10deg);
+}
+.naruto-switch-icon::before, .naruto-switch-icon::after {
+  position: absolute;
+  inset-block: 2px;
+  width: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #ffcb85, #f27b36);
+  content: '';
+}
+.naruto-switch-icon::before { left: -2px; }
+.naruto-switch-icon::after { right: -2px; }
+.naruto-switch-icon i {
+  width: 9px;
+  height: 9px;
+  border: 1px solid #ffe6b9;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px #8d391a;
+  background: #ffe6b9;
 }

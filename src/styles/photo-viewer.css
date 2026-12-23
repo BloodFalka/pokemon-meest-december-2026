@@ -188,7 +188,19 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   pointer-events: none;
   will-change: transform;
 }
-.photo-face-back { display: none; }
+.photo-face-back, .photo-back-placeholder { display: none; }
+#photo-dialog.is-card .photo-face-back img:not([src]) { display: none; }
+.photo-face-back img:not([src]) + .photo-back-placeholder {
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  height: 100%;
+  background: radial-gradient(ellipse at top, #49373c, #211b2a 80%);
+  color: #fff2dc;
+  font-size: clamp(.9rem, 3.5vw, 1.2rem);
+  font-weight: 700;
+  text-align: center;
+}
 .photo-preview { position: absolute; inset: 0; }
 #photo-dialog .photo-face .photo-preview:not([src]) { display: none; }
 #photo-dialog.is-card .photo-turn {
@@ -287,6 +299,18 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   align-items: center;
   gap: 6px;
 }
+.photo-flip-control {
+  min-height: 42px;
+  padding: 5px 12px;
+  border: 1px solid var(--photo-line);
+  border-radius: 100px;
+  color: var(--on-photo);
+  background: var(--photo-panel);
+  font-size: .86rem;
+  font-weight: 700;
+}
+.photo-flip-control:hover:not(:disabled) { background: var(--photo-control-hover); }
+.photo-flip-control:disabled { opacity: .5; cursor: default; }
 .photo-gallery-nav {
   display: grid;
   grid-template-columns: auto minmax(56px, 1fr) auto;
@@ -524,6 +548,7 @@ main button[data-photo-returned]:focus-visible { outline: none; }
 
 /* Match the physical portrait orientation, with the scan's title edge on the left. */
 .set-card-visual img[data-landscape-scan],
+.naruto-art img[data-landscape-scan],
 .thumbnail.card-art img[data-landscape-scan],
 #photo-dialog.is-card .photo-face-front img[data-landscape-scan] {
   position: absolute;

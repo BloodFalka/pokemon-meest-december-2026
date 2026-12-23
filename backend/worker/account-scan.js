@@ -310,6 +310,14 @@ async function scanCachedVision(db, userId, model, scope, images, recognize) {
   return keys.map(key => values.get(key));
 }
 
+async function requireScanAllowance(request, env, userId) {
+  const now = Date.now();
+  const ip = await accountTokenHash(accountClientAddress(request, env));
+  if (!await accountAllowed(env.DB, 'scan-user:' + userId, now, 45)
+    || !await accountAllowed(env.DB, 'scan-address:' + ip, now, 65)
+    || !await accountAllowed(env.DB, 'scan-global', now, 360)) throw new ScanRateLimit();
+}
+
 async function scanPhotoRequest(request, path, env, userId, reply) {
   if (!env.OPENAI_API_KEY) return reply(503, {error: 'scan_unavailable'});
   const body = await readBody(request, path === '/account/scan/detect' ? 950_000 : 1_600_000);
@@ -327,11 +335,7 @@ async function scanPhotoRequest(request, path, env, userId, reply) {
   const input = compare ? [JSON.stringify(images)] : images;
   try {
     const result = await scanCachedVision(env.DB, userId, model, stage, input, async uncached => {
-      const now = Date.now();
-      const ip = await accountTokenHash(accountClientAddress(request, env));
-      if (!await accountAllowed(env.DB, 'scan-user:' + userId, now, 45)
-        || !await accountAllowed(env.DB, 'scan-address:' + ip, now, 65)
-        || !await accountAllowed(env.DB, 'scan-global', now, 360)) throw new ScanRateLimit();
+      await requireScanAllowance(request, env, userId);
       if (compare) {
         const matched = await scanCompare(env.OPENAI_API_KEY, images);
         return matched === null ? null : [matched];

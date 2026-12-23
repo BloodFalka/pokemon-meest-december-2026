@@ -3,7 +3,7 @@ import { readBrowserCurrency } from '../app/currencyPreference';
 import type { Currency } from '../app/currencyPreference';
 import type { CardFilterCounts, CardPage } from '../cards/catalog';
 import { withRequestTimeout } from '../data/requestTimeout';
-import type { NarutoCardPage, NarutoImages, NarutoStats } from '../naruto/catalog';
+import type { NarutoCardPage, NarutoImages, NarutoScanResult, NarutoStats } from '../naruto/catalog';
 import { collectorService } from '../data/service';
 import type { WishCard } from '../wishlist/store';
 import type { AvatarKey } from './avatars';
@@ -268,6 +268,9 @@ export const loadNarutoCards = (params: URLSearchParams, signal: AbortSignal) =>
 
 export const loadNarutoImages = (id: string) =>
   sessionRequest<NarutoImages>('/naruto/images?id=' + encodeURIComponent(id));
+
+export const scanNarutoPhotos = (images: string[], signal: AbortSignal) =>
+  sessionRequest<{cards: NarutoScanResult[]}>('/naruto/scan', {images}, signal);
 
 export const saveNarutoQuantity = (id: string, before: number, quantity: number) =>
   sessionRequest<{quantity: number; conflict?: boolean}>('/naruto/quantity', {id, before, quantity});
