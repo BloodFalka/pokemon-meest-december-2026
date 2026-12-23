@@ -587,7 +587,7 @@ async function copyMedia(origin, sourceOrigin) {
   }
   if (retry.size) throw new Error(retry.size + ' objects still need copying on the next run');
   const [verifiedCatalog, verifiedPhotos] = await Promise.all([
-    copyPrevious ? listMedia(origin) : current,
+    sourceOrigin ? listMedia(origin) : current,
     shard === 0 ? listMedia(origin, {photos: true}) : photos,
   ]);
   for (const [key, file] of expected) {
