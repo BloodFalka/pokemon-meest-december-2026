@@ -197,19 +197,26 @@ try {
   assert.equal((await mediaWorker.fetch(new Request(signed), mediaEnv)).status, 403);
   assert.equal(r2Reads, 1);
 
-  const classicBack = 'photos/naruto/kayou-cn/8730d342-e6b1-4240-8ac7-d6158115c622.webp';
-  db.prepare('UPDATE naruto_prints SET code = ?, back_key = ? WHERE id = ?')
-    .bind('NR-HR-130', classicBack, printId(2)).run();
+  const silverBack = 'photos/naruto/kayou-cn/e1502ee7-fc7c-4d74-99a7-3f367f0be2b4.webp';
+  const whiteBack = 'photos/naruto/kayou-cn/31d0b1cf-cdd7-4db4-9867-477a95427b39.webp';
+  const updateBack = db.prepare('UPDATE naruto_prints SET code = ?, back_key = ? WHERE id = ?');
+  updateBack.bind('NRZ09-SSR-001L3', silverBack, printId(2)).run();
+  updateBack.bind('NRZ09-PU-001L4', whiteBack, printId(3)).run();
   const previews = await (await request('cards?set=promo', owner)).json();
-  const classic = previews.cards.find(card => card.id === printId(2));
-  assert.equal(new URL(previews.previewBack).pathname, '/' + classicBack);
-  assert.equal(previews.previewBack, classic.back);
-  assert.equal(previews.previewBackThumb, classic.backThumb);
-  assert.notEqual(classic.backThumb, classic.back);
+  const silver = previews.cards.find(card => card.id === printId(2));
+  assert.equal(new URL(previews.previewBack).pathname, '/' + silverBack);
+  assert.equal(previews.previewBack, silver.back);
+  assert.equal(previews.previewBackThumb, silver.backThumb);
+  assert.equal(new URL(silver.backThumb).pathname, '/photos/naruto/kayou-cn/789edb33-5817-803f-586d-7817343a2cb6.webp');
   assert.equal(cards[0].backThumb, null);
-  const refreshed = await (await request('images?id=' + printId(2), owner)).json();
-  assert.equal(refreshed.previewBackThumb, refreshed.backThumb);
-  assert.equal((await (await request('cards?back=1', owner)).json()).cards.length, 1);
+  const refreshed = await (await request('images?id=' + printId(3), owner)).json();
+  assert.equal(new URL(refreshed.back).pathname, '/' + whiteBack);
+  assert.equal(new URL(refreshed.previewBack).pathname, '/' + silverBack);
+  assert.equal((await (await request('cards?back=1', owner)).json()).cards.length, 2);
+  updateBack.bind('NRZ09-SSR-001L3', null, printId(2)).run();
+  const alternate = await (await request('cards?set=promo', owner)).json();
+  assert.equal(new URL(alternate.previewBack).pathname, '/' + whiteBack);
+  assert.equal(alternate.cards[0].back, null);
   console.log('Verified Naruto accounts, release covers, rarity and finish filters, cached scan candidates, isolated Favorites and copy counts, and R2 links.');
 } finally {
   db?.close();

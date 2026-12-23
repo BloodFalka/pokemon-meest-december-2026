@@ -391,6 +391,8 @@ main button[data-photo-returned]:focus-visible { outline: none; }
   #photo-dialog.is-card::backdrop,
   #photo-dialog.is-card :is(.photo-header, .photo-view-controls, .photo-toolbar) { transition: none; }
   #photo-dialog.is-card .photo-surface { transform: none; will-change: auto; }
+  #photo-dialog.is-card[data-scan-controls] .photo-surface[data-photo-face="front"] .photo-face-back,
+  #photo-dialog.is-card[data-scan-controls] .photo-surface[data-photo-face="back"] .photo-face-front { visibility: hidden; }
   #photo-dialog.is-card .photo-surface[data-photo-state="ready"] #large-photo { animation: none; }
   .photo-stage[data-photo-carousel]::before { display: none; }
   #photo-dialog.is-card .photo-neighbor .photo-face-front::after { display: none; }
@@ -591,6 +593,7 @@ main button[data-photo-returned]:focus-visible { outline: none; }
 }
 
 #photo-dialog.is-card[data-scan-controls] .photo-face img { object-fit: contain; }
+#photo-dialog.is-card[data-scan-controls] .photo-face-back img[data-back-example] { object-fit: cover; }
 #photo-dialog.is-card[data-scan-controls] .photo-face { background: #211926; }
 #photo-dialog.is-card[data-scan-controls] .photo-face :is(img, canvas)[data-scan-turns] {
   position: absolute;

@@ -72,9 +72,10 @@ function narutoBackThumb(image, key) {
 }
 
 async function narutoPreviewBack(db, image) {
-  // Prefer the classic HR design and keep the T4W9 AR scan available as an alternate.
+  // Use a flat, edge-cropped scan. Prefer the silver T4W9 back with the color logo.
   const sample = db.prepare(`SELECT back_key FROM naruto_prints
-    WHERE code IN ('NR-HR-130', 'NRZ09-AR-001L4') AND back_key IS NOT NULL ORDER BY code, id LIMIT 1`).first();
+    WHERE code IN ('NRZ09-SSR-001L3', 'NRZ09-PU-001L4') AND back_key IS NOT NULL
+    ORDER BY code = 'NRZ09-SSR-001L3' DESC, id LIMIT 1`).first();
   const key = sample?.back_key;
   return {previewBack: await image(key), previewBackThumb: await narutoBackThumb(image, key)};
 }
