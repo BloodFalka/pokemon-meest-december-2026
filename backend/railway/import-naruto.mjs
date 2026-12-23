@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {backup, DatabaseSync} from 'node:sqlite';
 import {seedNarutoCovers} from './naruto-collection.mjs';
 import {checkedTransaction} from './schema.mjs';
+import {retainVerifiedBackup} from './verified-backup.mjs';
 
 const migration = await readFile(new URL('../drizzle/0012_naruto_catalog.sql', import.meta.url), 'utf8');
 export async function importNarutoCatalog(catalog, media, filename, backupDirectory) {
@@ -107,12 +108,14 @@ export async function importNarutoCatalog(catalog, media, filename, backupDirect
 
   assert((await stat(filename)).isFile(), 'Collector database file is missing');
   await mkdir(backupDirectory, {recursive: true, mode: 0o700});
-  const stamp = new Date().toISOString().replaceAll(':', '-');
-  const backupFile = join(backupDirectory, 'collector-pre-naruto-' + stamp + '.sqlite');
   const scratch = await mkdtemp(join(tmpdir(), 'poki-naruto-check-'));
   const testFile = join(scratch, 'collector.sqlite');
-  const db = new DatabaseSync(filename, { timeout: 5000 });
+  let backupStage;
+  let db;
   try {
+    backupStage = await mkdtemp(join(backupDirectory, '.collector-backup-'));
+    const backupFile = join(backupStage, 'collector.sqlite');
+    db = new DatabaseSync(filename, {timeout: 5000});
     assert.equal(db.prepare('PRAGMA user_version').get().user_version, 10, 'Unexpected collector database format');
     await backup(db, backupFile);
     const original = new DatabaseSync(backupFile, { readOnly: true });
@@ -129,10 +132,14 @@ export async function importNarutoCatalog(catalog, media, filename, backupDirect
     } finally {
       candidate.close();
     }
-    return {backupFile, ...initializeCatalog(db)};
+    const retained = retainVerifiedBackup(filename, backupFile, backupDirectory);
+    return {backupFile: retained, ...initializeCatalog(db)};
   } finally {
-    db.close();
-    await rm(scratch, {recursive: true, force: true});
+    db?.close();
+    await Promise.all([
+      rm(scratch, {recursive: true, force: true}),
+      backupStage && rm(backupStage, {recursive: true, force: true}),
+    ]);
   }
 }
 

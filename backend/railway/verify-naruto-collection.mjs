@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import worker from '../dist/server/index.js';
 import mediaWorker from '../worker/naruto-media-gateway.js';
+import {migrateCollectionShares} from './collection-shares.mjs';
 import {openCollectorDatabase} from './database.mjs';
 import {migrateNarutoCollection} from './naruto-collection.mjs';
 import {installLegacySchema} from './schema.mjs';
@@ -49,9 +50,19 @@ try {
   member.run('promo', printId(2));
   setup.close();
 
+  await migrateCollectionShares(filename);
   await migrateNarutoCollection(filename);
   await migrateNarutoCollection(filename);
-  assert.equal(readdirSync(staging).filter(name => name.startsWith('before-naruto-collection-')).length, 1);
+  assert.equal(readdirSync(staging).some(name => name.startsWith('before-')), false);
+  const retained = new DatabaseSync(join(staging, 'collector-last-verified.sqlite'), {readOnly: true});
+  try {
+    const hasTable = name => retained.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name);
+    assert.ok(hasTable('collector_collection_shares'));
+    assert.equal(hasTable('naruto_collection'), undefined);
+    assert.equal(retained.prepare('PRAGMA integrity_check(1)').get().integrity_check, 'ok');
+  } finally {
+    retained.close();
+  }
   db = openCollectorDatabase(filename);
   db.prepare("INSERT INTO naruto_release_covers VALUES ('tier-1-wave-1', ?, 'https://example.test/box')")
     .bind(cover).run();

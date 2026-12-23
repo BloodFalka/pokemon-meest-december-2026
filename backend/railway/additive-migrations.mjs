@@ -2,6 +2,7 @@ import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {backup, DatabaseSync} from 'node:sqlite';
 import {checkedTransaction} from './schema.mjs';
+import {retainVerifiedBackup} from './verified-backup.mjs';
 
 export async function migrateTables(filename, name, migrations) {
   const database = new DatabaseSync(filename, {timeout: 5000});
@@ -29,10 +30,10 @@ export async function migrateTables(filename, name, migrations) {
       } finally {
         copy.close();
       }
+      retainVerifiedBackup(filename, backupFile);
       checkedTransaction(database, () => database.exec(sql));
-    } catch (error) {
+    } finally {
       rmSync(backupDir, {recursive: true, force: true});
-      throw error;
     }
     console.log('Verified the SQLite backup and applied the ' + name + ' migration.');
   } finally {

@@ -42,9 +42,8 @@ try {
 
   await migrateCollectionShares(filename);
   await migrateCollectionShares(filename);
-  const backups = readdirSync(staging).filter(name => name.startsWith('before-collection-shares-'));
-  assert.equal(backups.length, 1);
-  const original = new DatabaseSync(join(staging, backups[0], 'collector.sqlite'), {readOnly: true});
+  assert.equal(readdirSync(staging).some(name => name.startsWith('before-collection-shares-')), false);
+  const original = new DatabaseSync(join(staging, 'collector-last-verified.sqlite'), {readOnly: true});
   assert.equal(original.prepare("SELECT name FROM sqlite_schema WHERE name = 'collector_collection_shares'").get(), undefined);
   assert.equal(original.prepare('SELECT COUNT(*) AS count FROM collector_cards').get().count, 40);
   original.close();

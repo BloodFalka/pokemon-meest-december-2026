@@ -1,5 +1,5 @@
 import {timingSafeEqual} from 'node:crypto';
-import {dirname, join} from 'node:path';
+import {dirname} from 'node:path';
 import {importNarutoCatalog} from './import-naruto.mjs';
 
 const maxRequest = 6 * 1024 * 1024;
@@ -59,7 +59,7 @@ export async function narutoAdmin(request, filename, db) {
   try {
     const payload = await readImport(request);
     if (!payload?.catalog || !payload?.media) return reply({error: 'invalid_import'}, 400);
-    const result = await importNarutoCatalog(payload.catalog, payload.media, filename, join(dirname(filename), 'naruto-backups'));
+    const result = await importNarutoCatalog(payload.catalog, payload.media, filename, dirname(filename));
     return reply(result);
   } catch (error) {
     if (error.name === 'AssertionError' || error instanceof TypeError) {
