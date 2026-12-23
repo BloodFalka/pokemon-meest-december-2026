@@ -73,8 +73,7 @@ export interface PhotoReview {
 
 export interface PhotoRequest extends GalleryPhoto {
   review?: PhotoReview;
-  toolbar?: ReactNode;
-  showFlipControl?: boolean;
+  fitCardScan?: boolean;
   card: boolean;
   thumbnail: HTMLElement;
   input: 'pointer' | 'keyboard';
@@ -90,7 +89,6 @@ export interface ViewerState {
   photoState: 'idle' | 'loading' | 'ready' | 'failed';
   position?: {index: number; length: number; more?: boolean};
   galleryItem?: GalleryPhoto;
-  lenticular?: {index: number; length: number};
   rarity?: string;
   wish?: WishCard;
   printing?: PricePrinting;

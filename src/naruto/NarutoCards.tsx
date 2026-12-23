@@ -293,7 +293,7 @@ export function NarutoCards({release = '', view, query = '', rarity = '', finish
       ...item,
       photos: [{url}],
       card: !!links.front,
-      showFlipControl: true,
+      fitCardScan: true,
       thumbnail,
       input,
       gallery,

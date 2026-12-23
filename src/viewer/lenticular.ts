@@ -10,6 +10,7 @@ export function prepareLenticular(
   if (!context) return;
   canvas.width = frames[0][2];
   canvas.height = frames[0][3];
+  canvas.toggleAttribute('data-landscape-scan', canvas.width > canvas.height);
 
   const draw = (index: number, opacity: number) => {
     const [x, y, w, h] = frames[index];

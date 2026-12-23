@@ -6,7 +6,7 @@ import { VariantPicker, VariantPrice } from '../app/VariantPicker';
 import { WishButton } from '../wishlist/WishButton';
 import { CardThumbnail } from './CardThumbnail';
 import { cardBackUrl } from './cardBack';
-import { clearScanTurn, isLandscapeScan, orientCardScan } from './cardScan';
+import { orientCardScan } from './cardScan';
 import { PriceHistory } from '../cards/PriceHistory';
 import type { PhotoRequest, PhotoReview, ViewerState } from './models';
 import { connectPhotoMotion } from './photoMotion';
@@ -26,7 +26,7 @@ function retryBack(photo: HTMLImageElement) {
   const example = photo.dataset.exampleSrc;
   delete photo.dataset.exampleSrc;
   if (example) {
-    clearScanTurn(photo);
+    orientCardScan(photo, false);
     photo.setAttribute('data-back-example', '');
     photo.src = example;
   } else photo.removeAttribute('src');
@@ -51,8 +51,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
   const [state, setState] = useState(initial);
   const [tab, setTab] = useState<'card' | 'prices'>('card');
   const [review, setReview] = useState<PhotoReview>();
-  const [toolbar, setToolbar] = useState<ReactNode>();
-  const [showFlipControl, setShowFlipControl] = useState(false);
+  const [fitCardScan, setFitCardScan] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [zoom, setZoom] = useState<{src: string; label: string}>();
   const [enlarged, setEnlarged] = useState(false);
@@ -78,13 +77,9 @@ export function PhotoViewer({children}: {children: ReactNode}) {
 
   const open = useCallback((request: PhotoRequest) => {
     if (!motionRef.current || !dialog.current || dialog.current.open) return;
-    clearScanTurn(image.current);
-    clearScanTurn(lensCanvas.current);
-    clearScanTurn(backImage.current);
     setTab('card');
     setReview(request.review);
-    setToolbar(request.toolbar);
-    setShowFlipControl(Boolean(request.showFlipControl));
+    setFitCardScan(Boolean(request.fitCardScan));
     motionRef.current.open(request);
   }, []);
 
@@ -98,24 +93,6 @@ export function PhotoViewer({children}: {children: ReactNode}) {
     setZoom({src, label});
   }
 
-  function rotateScan() {
-    const photo = state.face === 'back' ? backImage.current : state.lenticular ? lensCanvas.current : image.current;
-    if (!photo || photo instanceof HTMLImageElement && !photo.naturalWidth) return;
-    const turns = (Number(photo.dataset.scanTurns ?? 0) + 1) % 4;
-    if (turns === 0) {
-      clearScanTurn(photo);
-      return;
-    }
-    if (state.face === 'front') preview.current?.removeAttribute('src');
-    const landscapeViewer = frame.current?.hasAttribute('data-photo-landscape');
-    const autoTurn = photo instanceof HTMLImageElement &&
-      (landscapeViewer ? state.face === 'back' && !isLandscapeScan(photo) : isLandscapeScan(photo));
-    const angle = (autoTurn ? -90 : 0) + 90 * turns;
-    photo.dataset.scanTurns = String(turns);
-    photo.dataset.scanAxis = Math.abs(angle / 90) % 2 ? 'sideways' : 'upright';
-    photo.style.setProperty('--scan-rotation', angle + 'deg');
-  }
-
   function finishReview(action: () => void) {
     if (reviewAction.current) return;
     reviewAction.current = action;
@@ -126,13 +103,12 @@ export function PhotoViewer({children}: {children: ReactNode}) {
     const action = reviewAction.current;
     reviewAction.current = undefined;
     setReview(undefined);
-    setToolbar(undefined);
-    setShowFlipControl(false);
+    setFitCardScan(false);
     setComparing(false);
     zoomDialog.current?.close();
     action?.();
   }
-  const {label, labelLanguage, originalName, card, face, photoState, position, lenticular, galleryItem, rarity, variant, variants, wish, defaultVariant, printing} = state;
+  const {label, labelLanguage, originalName, card, face, photoState, position, galleryItem, rarity, variant, variants, wish, defaultVariant, printing} = state;
   const loading = photoState === 'loading';
   const hasHistory = Boolean(!review && printing && variant);
   const hasControls = hasHistory || Boolean(!review && (wish || galleryItem?.favoriteControl));
@@ -146,7 +122,7 @@ export function PhotoViewer({children}: {children: ReactNode}) {
       {children}
       <dialog ref={dialog} id="photo-dialog" aria-labelledby="photo-caption" data-view={showPrices ? 'prices' : 'card'}
         data-photo-controls={hasControls || undefined} data-scan-comparing={comparing || undefined}
-        data-scan-controls={showFlipControl || undefined}
+        data-fit-card-scan={fitCardScan || undefined}
         onClose={closeReview} onKeyDownCapture={event => {
           if (comparing && event.key === 'Escape') {
             event.preventDefault();
@@ -273,26 +249,6 @@ export function PhotoViewer({children}: {children: ReactNode}) {
           </div>}
         </div>
         <div className="photo-toolbar" inert={showPrices}>
-          {lenticular && face === 'front' && photoState === 'ready' &&
-            <div className="photo-scan-controls photo-lenticular-controls" role="group" aria-label="Кадри лентикулярної карти">
-              <button type="button" className="photo-flip-control" aria-label="Попередній кадр"
-                onClick={() => motionRef.current?.stepLenticular(-1)}>‹</button>
-              <span>Кадр {lenticular.index + 1} / {lenticular.length}</span>
-              <button type="button" className="photo-flip-control" aria-label="Наступний кадр"
-                onClick={() => motionRef.current?.stepLenticular(1)}>›</button>
-            </div>}
-          {showFlipControl && card && <div className="photo-scan-controls">
-            <button type="button" className="photo-flip-control" disabled={photoState !== 'ready'}
-              onClick={() => motionRef.current?.flip()}>{face === 'front' ? 'Показати зворот' : 'Показати лице'}</button>
-            <button type="button" className="photo-flip-control photo-rotate-control" aria-label="Повернути скан на 90 градусів"
-              disabled={photoState !== 'ready' || face === 'back' && !backImage.current?.getAttribute('src')} onClick={rotateScan}>
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
-                strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 11a8 8 0 1 1 3 7M4 11V5m0 6h6" />
-              </svg>
-            </button>
-          </div>}
-          {toolbar}
           {!review && wish && <div className="photo-collector"><span>У колекції</span><CollectorQuantity card={wish} /><CollectorNotice /></div>}
           {!review && galleryItem?.collectionControl}
           {!review && variant && variants && <VariantPicker variants={variants} selected={variant} defaultVariant={defaultVariant} label="Варіант карти" language={wish?.lang} printing={printing}
