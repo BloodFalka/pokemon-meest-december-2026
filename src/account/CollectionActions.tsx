@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import { readCollectionExport, readCollectionShare, setCollectionShare } from './store';
 import type { CollectionEntry } from './store';
 
+const publicCollectionPage = 'https://bloodfalka.github.io/pokemon-meest-december-2026/collection.html';
+
 const errorText = (error: unknown, fallback: string) =>
   error instanceof Error && error.constructor !== TypeError && error.name === 'Error' ? error.message : fallback;
 
@@ -40,7 +42,7 @@ export function CollectionActions() {
   const [exportError, setExportError] = useState('');
 
   const link = share?.token
-    ? new URL(import.meta.env.BASE_URL + 'collection.html#' + share.token, location.origin).href : '';
+    ? publicCollectionPage + '#' + share.token : '';
 
   async function updateShare(enabled?: boolean) {
     setSharing(true);
