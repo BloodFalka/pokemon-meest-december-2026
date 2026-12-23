@@ -626,22 +626,25 @@ async function mirrorCorpusThumbnail(origin, key) {
 async function mirrorSetArtwork(origin, storedCorpus) {
   const indexes = await Promise.all(languages.map(language => readSnapshot(language)));
   const sources = new Set(indexes.flat().flatMap(set => [
-    set.referenceLogo, set.logo, set.referenceSymbol, set.symbol,
+    set.referenceLogo, set.logo, set.referenceSymbol, set.symbol, set.coverPreview,
   ]).filter(Boolean));
   const corpus = new Set();
   const tcgdex = new Map();
   for (const source of sources) {
     const match = /^https:\/\/img\.cardcorpus\.com\/(s1\/(?:240|480|960)\/[a-f\d]{32}\.avif)$/.exec(source);
     if (match) corpus.add('cardcorpus/' + match[1]);
-    const image = source + '.webp';
-    const key = assetKey(source, '.webp') || universalSetArtworkKey(image);
+    const suffix = source.endsWith('.webp') ? '' : '.webp';
+    const image = source + suffix;
+    const key = assetKey(source, suffix) || universalSetArtworkKey(image);
     if (key) tcgdex.set(key, image);
   }
 
   const pendingCorpus = [...corpus].filter(key => !storedCorpus.has(key));
   const counts = {existing: corpus.size - pendingCorpus.length, saved: 0, unavailable: 0, transient: 0};
   await across(pendingCorpus, 12, async key => {
-    counts[await mirrorCorpusThumbnail(origin, key)]++;
+    const result = await mirrorCorpusThumbnail(origin, key);
+    counts[result]++;
+    if (result === 'saved') storedCorpus.add(key);
   });
 
   await across(group([...tcgdex], 12), 4, async batch => {
@@ -681,7 +684,7 @@ async function mirrorMedia() {
 
   const batch = Number(process.env.CARD_CORPUS_IMAGE_BATCH ?? 6000);
   if (!Number.isSafeInteger(batch) || batch < 0 || batch > 12000) throw new Error('Invalid CardCorpus image batch');
-  const stored = await listMedia(origin, {cardCorpus: true});
+  const stored = new Set((await listMedia(origin, {cardCorpus: true})).keys());
   const artworkRetries = await mirrorSetArtwork(origin, stored);
   const {cardCorpus} = await imageInventory();
   const pending = [...cardCorpus].filter(key => !stored.has(key));
@@ -690,7 +693,7 @@ async function mirrorMedia() {
     counts[await mirrorCorpusThumbnail(origin, key)]++;
   });
   console.log('CardCorpus previews:', JSON.stringify({total: cardCorpus.size, ...counts, queued: pending.length - counts.saved}));
-  if (artworkRetries) throw new Error(artworkRetries + ' set logos or symbols remain queued for retry');
+  if (artworkRetries) throw new Error(artworkRetries + ' set images remain queued for retry');
   if (counts.transient) throw new Error(counts.transient + ' CardCorpus thumbnails remain queued for retry');
 }
 
