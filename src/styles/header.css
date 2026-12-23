@@ -1,11 +1,22 @@
-.site-header { padding-top: clamp(8px, 1.4vw, 15px); }
+:root {
+  --masthead-height: 72px;
+  --header-top-padding: max(clamp(8px, 1.4vw, 15px), env(safe-area-inset-top, 0px));
+  scroll-padding-block-start: calc(var(--masthead-height) + var(--header-top-padding) + 8px);
+}
+
+.site-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 50;
+  padding-block-start: var(--header-top-padding);
+}
 
 .masthead {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 14px;
-  min-height: 72px;
+  min-height: var(--masthead-height);
   padding: 8px 11px;
   border: 1px solid transparent;
   border-radius: 19px;
@@ -175,7 +186,8 @@
 .account-icon { display: grid; place-items: center; color: var(--indigo-dark); }
 
 @media (max-width: 759px) {
-  .masthead { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; min-height: 60px; padding: 6px 7px; border-radius: 14px; }
+  :root { --masthead-height: 60px; }
+  .masthead { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 6px 7px; border-radius: 14px; }
   .masthead-nav, .brand-tagline { display: none; }
   .brand { gap: 7px; }
   .brand-emblem { width: 40px; border-radius: 10px; }
